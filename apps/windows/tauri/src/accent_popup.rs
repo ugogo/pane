@@ -104,6 +104,9 @@ mod imp {
 
     static PENDING: Lazy<Mutex<Option<PendingKey>>> = Lazy::new(|| Mutex::new(None));
 
+    /// The timer thread, parked while no key is pending; the hook wakes it.
+    static TIMER: OnceCell<std::thread::Thread> = OnceCell::new();
+
     // ── Accent map ────────────────────────────────────────────────────────────
 
     fn accents_for(vk: u32, shift: bool) -> Option<&'static [&'static str]> {
@@ -378,15 +381,19 @@ mod imp {
     // ── Timer thread ──────────────────────────────────────────────────────────
 
     fn timer_loop() {
+        let _ = TIMER.set(std::thread::current());
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(30));
-
             // Snapshot state under the lock.
             let snapshot = {
                 let guard = PENDING.lock().unwrap();
                 guard.clone()
             };
-            let Some(pk) = snapshot else { continue };
+            let Some(pk) = snapshot else {
+                // An unpark that lands before this returns at once: no key is missed.
+                std::thread::park();
+                continue;
+            };
+            std::thread::sleep(std::time::Duration::from_millis(30));
             if pk.popup_shown {
                 continue;
             }
@@ -799,6 +806,9 @@ mod imp {
                         since: Instant::now(),
                         popup_shown: false,
                     });
+                    if let Some(timer) = TIMER.get() {
+                        timer.unpark();
+                    }
                     // Fall through: deliver this first press so it types now.
                 }
             }
