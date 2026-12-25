@@ -187,7 +187,7 @@ fn encode_bmp_preview(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<String, St
     push_u32(&mut buf, 0);
     push_u32(&mut buf, 0);
 
-    for pixel in img.as_raw().chunks_exact(4) {
+    for pixel in img.as_raw().as_chunks::<4>().0 {
         buf.push(pixel[2]);
         buf.push(pixel[1]);
         buf.push(pixel[0]);
