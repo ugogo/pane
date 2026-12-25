@@ -17,6 +17,19 @@
       "groupName": "cargo"
     },
     {
+      "description": "Held at 0.2 until a stable ddc-winapi 0.3 (see the note in Cargo.toml).",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["ddc"],
+      "enabled": false
+    },
+    {
+      "description": "Every 0.x minor breaks the code: no PR, and no CI run, until its box is ticked in the Dependency Dashboard.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["windows", "windows-core"],
+      "groupName": "windows crates",
+      "dependencyDashboardApproval": true
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "github-actions"
     },
