@@ -1,72 +1,149 @@
-name: CI experiment (temporary)
+# Temporary: ci.yml with each push compared to its previous commit, to time
+# frontend-only and docs-only changes. Removed before this pull request is ready.
+name: CI replay (temporary)
 
-# Temporary: measures variants of the Windows job side by side. Removed before
-# this pull request is ready.
 on:
   push:
     branches: [claude/faster-ci]
 
+# Cancel superseded runs on the same ref so rapid pushes don't pile up.
+concurrency:
+  group: ci-replay-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege default for all jobs; widen per-job only if a step needs more.
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_PROFILE_DEV_DEBUG: 0
-
+# Every job always runs and always reports. When a pull request does not touch
+# what a step checks, the step is skipped inside the job, so these jobs can be
+# made required checks. Pushes to main always run everything, which also keeps
+# the Rust caches that pull requests restore up to date.
 jobs:
-  windows:
-    name: ${{ matrix.name }}
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # A pull request is checked out as its merge commit; the second level
+          # is the base branch, which the next step compares against.
+          fetch-depth: 2
+
+      - name: Detect code changes
+        id: changes
+        # If the comparison itself fails, run everything.
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs' ':(exclude,glob)**/*.md'; then
+            echo 'code=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      # No pnpm cache: downloading the packages takes 2-3 s, as long as
+      # restoring them does.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install pnpm dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting (Prettier)
+        run: pnpm run format:check
+
+      - name: Type-check, lint (ESLint) and build frontend
+        if: steps.changes.outputs.code == 'true'
+        # Runs the three scripts at the same time; any failure fails the step.
+        run: pnpm run --no-bail "/^(typecheck|lint|build)$/"
+
+  # Rust is Windows-only (windows / ddc-winapi / windows-sys), so clippy and the
+  # tests run on Windows, side by side: they share no build output.
+  rust:
+    name: rust (${{ matrix.check }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: lld, edit: '' }
-          - { name: lld-rlib-only, edit: rlib }
-          - { name: stale-schema-must-fail, edit: capability }
+        check: [clippy, test]
     env:
-      RUSTUP_HOME: D:\rustup
-      CARGO_HOME: D:\cargo
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+      # Nothing here reads debug info, and without it the build is faster and
+      # the cache is a third of the size.
+      CARGO_PROFILE_DEV_DEBUG: 0
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # See the frontend job.
 
-      - name: Fresh toolchain on D
-        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+      - name: Detect Rust changes
+        id: changes
+        shell: bash
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- \
+            apps/windows/tauri .cargo 'rust-toolchain*' .gitattributes .github/workflows/ci.yml ':(exclude,glob)**/*.md'; then
+            echo 'rust=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'rust=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      # The preinstalled toolchain is on the C: drive, which is slow enough to
+      # double compile times. Keep the toolchain and crates on the work drive.
+      - name: Move Rust to the work drive
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          "RUSTUP_HOME=$env:RUNNER_TEMP\rustup" >> $env:GITHUB_ENV
+          "CARGO_HOME=$env:RUNNER_TEMP\cargo" >> $env:GITHUB_ENV
+
+      - name: Setup Rust
+        if: steps.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
 
       - name: Cache Rust build
+        if: steps.changes.outputs.rust == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/windows/tauri
-          shared-key: exp1-test-fresh-toolchain
+          # Keep the key independent of the job name, so renaming the job does
+          # not force a full compile.
+          shared-key: ${{ matrix.check }}
 
-      - name: Placeholders
+      - name: Stage placeholder resources
+        if: steps.changes.outputs.rust == 'true'
         run: |
+          # The build needs these configured paths to exist, but debug builds do not read them: the frontend job builds the real
+          # dist/, and release builds generate the signed identity artifacts before packaging.
           New-Item -ItemType Directory -Force apps/windows/dist, apps/windows/tauri/resources/identity | Out-Null
           New-Item -ItemType File -Force apps/windows/dist/index.html, apps/windows/tauri/resources/identity/Pane-identity.msix, apps/windows/tauri/resources/identity/pane-codesign.cer | Out-Null
 
-      - name: cargo fetch
+      - name: Check Rust formatting (rustfmt)
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
-        run: cargo fetch --locked --target x86_64-pc-windows-msvc
+        run: cargo fmt -- --check
 
-      - name: Edit
-        shell: bash
+      - name: cargo clippy
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
-        run: |
-          case '${{ matrix.edit }}' in
-            rlib) sed -i 's/^crate-type = .*/crate-type = ["rlib"]/' Cargo.toml; grep crate-type Cargo.toml ;;
-            capability) sed -i '0,/"core:default"/s//"core:default", "core:window:allow-center"/' capabilities/main.json; git diff --stat -- capabilities ;;
-          esac
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: cargo test
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
         working-directory: apps/windows/tauri
-        run: cargo test --timings
+        run: cargo test
 
-      - name: Schemas
-        run: git diff --exit-code --stat -- apps/windows/tauri/gen/schemas/
-
-      - name: Timings
-        if: always()
-        shell: bash
-        run: grep -A400 'const UNIT_DATA' apps/windows/tauri/target/cargo-timings/cargo-timing.html | grep -E '"(name|target|start|duration)"|mode' | paste - - - - - | grep pane || true
+      # Same check as `pnpm run tauri:gen:check`, minus its `cargo build`: the
+      # build script that writes the schemas has just run for `cargo test`.
+      - name: Check Tauri generated schemas match capabilities
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
+        run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
