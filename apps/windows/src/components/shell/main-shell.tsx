@@ -7,6 +7,7 @@ import { AppTitlebar } from './app-titlebar';
 import { rememberPage } from './last-page';
 import { modules } from './modules';
 import { UpdateNotice } from './update-notice';
+import { useOutsideChanges } from './use-outside-changes';
 
 export function MainShell({
   appVersion,
@@ -19,6 +20,8 @@ export function MainShell({
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  useOutsideChanges();
+
   const active = modules.find(({ path }) => path === pathname) ?? modules[0];
 
   useLayoutEffect(() => {

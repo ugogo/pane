@@ -18,5 +18,6 @@ pub mod sleep;
 pub mod startup;
 pub mod store;
 pub mod strip;
+pub mod tray;
 
 pub use error::{Error, ErrorCode, Result};

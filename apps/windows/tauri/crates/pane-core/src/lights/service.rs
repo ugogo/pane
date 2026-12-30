@@ -147,6 +147,19 @@ impl<'a> Lights<'a> {
             .collect()
     }
 
+    /// Turn off every light, until the user turns it on again.
+    pub fn turn_all_off(&self) -> Outcomes<LightState> {
+        self.scan()
+            .lights
+            .into_iter()
+            .filter(|light| light.disabled_reason.is_none())
+            .map(|light| {
+                let outcome = self.turn_off(&light.id).map(|change| change.state);
+                (light.id, outcome)
+            })
+            .collect()
+    }
+
     /// Turn off every light without forgetting its state, so that
     /// [`restore_all`](Self::restore_all) can bring it back.
     pub fn turn_all_off_until_restored(&self) -> Outcomes {
@@ -392,6 +405,24 @@ mod tests {
         lights.turn_off(&id("msi")).unwrap();
 
         assert_eq!(states.get()[&id("msi")], off(1, 2, 3));
+    }
+
+    #[test]
+    fn all_lights_can_be_turned_off_for_good() {
+        let states = no_states();
+        let mut broken = fake("msi", &["msi"]);
+        broken.broken = true;
+        let lights = lights(vec![fake("usb", &["usb:a", "usb:b"]), broken], &states);
+        lights.set(&id("usb:a"), (1, 2, 3), 0.5).unwrap();
+
+        let outcomes = lights.turn_all_off();
+
+        let failed = |(_, outcome): &(LightId, Result<LightState>)| outcome.is_err();
+        assert_eq!(
+            outcomes.iter().map(failed).collect::<Vec<_>>(),
+            [false, false, true]
+        );
+        assert_eq!(states.get()[&id("usb:a")], off(1, 2, 3));
     }
 
     #[test]

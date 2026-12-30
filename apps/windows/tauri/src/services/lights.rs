@@ -1,9 +1,11 @@
 use std::sync::LazyLock;
 
-use pane_core::lights::{Lights, Outcomes};
+use pane_core::lights::{LightState, Lights, Outcomes};
+use pane_core::{presets, Result};
 
 use crate::platform::dynamic_lighting::DynamicLighting;
 use crate::platform::msi_light::MsiLight;
+use crate::services::screen_sync;
 use crate::services::strip::StripLight;
 use crate::settings::settings;
 
@@ -22,6 +24,20 @@ pub fn lights() -> &'static Lights<'static> {
     });
 
     &LIGHTS
+}
+
+pub fn apply_preset(name: &str) -> Result<Outcomes<LightState>> {
+    let presets = settings().light_presets.get();
+    Ok(lights().apply(presets::find(&presets, name)?))
+}
+
+/// Also stops screen sync, which would keep the strip on.
+pub fn turn_all_off() -> Result<Outcomes<LightState>> {
+    if screen_sync::is_running() {
+        screen_sync::stop()?;
+    }
+
+    Ok(lights().turn_all_off())
 }
 
 pub fn log_failures(action: &str, outcomes: Outcomes) {

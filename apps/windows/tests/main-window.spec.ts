@@ -288,3 +288,33 @@ test('Pane opens on the last page', async ({ pane, page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/sound$/);
 });
+
+test('the pages show what the tray menu changed', async ({ pane, page }) => {
+  await pane.open('display');
+  const brightness = pane.slider('Brightness');
+  await expect(brightness).toBeVisible();
+  const dimmed = monitors.map((monitor) => ({
+    ...monitor,
+    brightness: { ...monitor.brightness, value: 12 },
+  }));
+
+  await pane.emit('monitors-changed', dimmed);
+  await expect(brightness).toHaveValue('12');
+
+  // Also while another page is open.
+  await pane.goTo('Sound');
+  await expect(pane.slider('Volume')).toBeVisible();
+  await pane.emit('monitors-changed', monitors);
+  await pane.goTo('Display');
+  await expect(brightness).toHaveValue(String(monitors[0].brightness.value));
+
+  const reads = pane.calls('list_audio_devices').length;
+  await pane.emit('audio-devices-changed');
+  await pane.goTo('Sound');
+  await expect
+    .poll(() => pane.calls('list_audio_devices').length)
+    .toBeGreaterThan(reads);
+
+  await pane.emit('tray-notice', 'The strip is unplugged.');
+  await expect(page.getByText('The strip is unplugged.')).toBeVisible();
+});

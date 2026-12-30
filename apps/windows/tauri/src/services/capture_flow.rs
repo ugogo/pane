@@ -15,7 +15,7 @@ use crate::popups::{self, Popup};
 use crate::services::captures::{self, captures};
 
 /// How long Windows takes to fade a window or a menu out.
-const FADE_OUT: Duration = Duration::from_millis(250);
+pub const FADE_OUT: Duration = Duration::from_millis(250);
 
 /// Why the last capture failed. The preview shows this until it is closed, because
 /// no other window may be open to tell the user.

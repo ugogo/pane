@@ -136,6 +136,7 @@ Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `Settin
 - `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it.
 - To add a module, add its route there and its entry in `components/shell/modules.ts`.
 - A stylesheet lies next to the only component that uses it.
+- `components/shell/use-outside-changes.ts` updates the pages when the tray, a key or Windows changes something. A page does not listen itself.
 - `src/components/` and `src/lib/` hold what several modules use. For presets, use `usePresets` and `PresetBar` from `components/presets/`.
 
 ## Rust / Tauri guidelines
@@ -167,6 +168,8 @@ These modules own a decision that several threads or pages need. Ask them; don't
 
 - `pane-core/src/strip.rs`: what the light strip shows. Nothing else writes to the strip.
 - `pane-core/src/accents.rs`: what a key press does while a letter is held. The keyboard hook only carries it out.
+- `pane-core/src/startup.rs`: whether Pane starts in the tray.
+- `pane-core/src/tray.rs`: what the items of the tray menu do. Call `tray::refresh` when something that the menu lists has changed.
 - `services/capture_flow.rs`: which window a capture shows in, and where its errors go.
 - `Lights::preset` and `Monitors::preset`: what a saved preset holds. A page only sends a name, and shows the state that a command returns.
 
