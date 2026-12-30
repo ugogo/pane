@@ -21,6 +21,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { useNotify } from '@/lib/use-notify';
 import { CaptureCard } from './capture-card';
 import { FolderCard } from './folder-card';
+import { keyLabels } from './shortcut';
 import { useCaptureFolder } from './use-capture-folder';
 
 const captures = [
@@ -38,7 +39,21 @@ const captures = [
   },
 ] as const;
 
-const noShortcuts: CaptureHotkeys = { fullscreen: '', area: '' };
+const noShortcuts: CaptureHotkeys = {
+  fullscreen: '',
+  area: '',
+  inactive: [],
+};
+
+function describeInactive(shortcuts: CaptureHotkeys) {
+  const taken = shortcuts.inactive.map((kind) =>
+    keyLabels(shortcuts[kind]).join('+'),
+  );
+
+  if (taken.length === 0) return null;
+
+  return `Another app already uses ${taken.join(' and ')}. Close that app and start Pane again, or choose another shortcut.`;
+}
 
 async function saveShortcut(kind: CaptureAction, shortcut: string) {
   await (shortcut
@@ -69,7 +84,12 @@ export function CapturePage() {
     onSuccess(_, { kind, shortcut }) {
       queryClient.setQueryData<CaptureHotkeys>(
         queryKeys.captureHotkeys,
-        (saved = noShortcuts) => ({ ...saved, [kind]: shortcut }),
+        (saved = noShortcuts) => ({
+          ...saved,
+          [kind]: shortcut,
+          // Rust refuses one that another app holds.
+          inactive: saved.inactive.filter((action) => action !== kind),
+        }),
       );
     },
     onError: notifyError,
@@ -94,7 +114,7 @@ export function CapturePage() {
       <PageStatus status="warn">
         {query.isError
           ? `Could not load saved hotkeys: ${formatAppError(query.error)}`
-          : null}
+          : describeInactive(shortcuts)}
       </PageStatus>
 
       <Grid

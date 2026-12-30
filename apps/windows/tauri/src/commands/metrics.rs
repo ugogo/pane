@@ -1,23 +1,40 @@
 use pane_core::{Error, Result};
 use serde::Serialize;
-use std::time::Instant;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 use tauri::State;
 
 use crate::hardware::SYSTEM;
 
-/// Captured at the very top of `run()` in lib.rs — before the Tauri builder
-/// starts — so `startup_elapsed_ms` covers Rust init, plugin setup, WebView2
-/// spin-up, and the first IPC round-trip.
-pub struct StartTime(pub Instant);
+/// How long Pane took to start: from the very top of `run()` in lib.rs until the
+/// page is ready. That covers Rust, the plugins, WebView2 and the first render.
+pub struct StartTime {
+    boot: Instant,
+    took: OnceLock<Duration>,
+}
+
+impl StartTime {
+    pub fn new(boot: Instant) -> Self {
+        Self {
+            boot,
+            took: OnceLock::new(),
+        }
+    }
+
+    /// Only the first call counts.
+    pub fn page_ready(&self) {
+        let _ = self.took.set(self.boot.elapsed());
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessMetrics {
     /// OS process ID — cross-reference with Task Manager.
     pid: u32,
-    /// Milliseconds since `StartTime` was captured.
-    startup_elapsed_ms: u64,
+    /// `None` until the page is ready.
+    startup_ms: Option<u64>,
     /// Physical RAM in the working set (bytes).
     working_set_bytes: u64,
     /// Working set in MB (pre-divided for the frontend).
@@ -30,12 +47,12 @@ pub struct ProcessMetrics {
 
 #[tauri::command]
 pub async fn get_process_metrics(start_time: State<'_, StartTime>) -> Result<ProcessMetrics> {
-    let elapsed_ms = start_time.0.elapsed().as_millis() as u64;
+    let startup_ms = start_time.took.get().map(|took| took.as_millis() as u64);
 
-    SYSTEM.run(move || read_process_metrics(elapsed_ms)).await
+    SYSTEM.run(move || read_process_metrics(startup_ms)).await
 }
 
-fn read_process_metrics(elapsed_ms: u64) -> Result<ProcessMetrics> {
+fn read_process_metrics(startup_ms: Option<u64>) -> Result<ProcessMetrics> {
     let pid = std::process::id();
 
     let mut sys = System::new().map_err(Error::failed)?;
@@ -50,7 +67,7 @@ fn read_process_metrics(elapsed_ms: u64) -> Result<ProcessMetrics> {
 
     Ok(ProcessMetrics {
         pid,
-        startup_elapsed_ms: elapsed_ms,
+        startup_ms,
         working_set_bytes,
         working_set_mb: working_set_bytes as f64 / 1_048_576.0,
         virtual_memory_bytes,

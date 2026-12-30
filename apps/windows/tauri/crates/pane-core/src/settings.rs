@@ -14,6 +14,7 @@ pub struct Settings {
     pub light_states: StoredValue<lights::LightStates>,
     pub monitor_presets: StoredValue<Vec<display::MonitorPreset>>,
     pub screen_sync: StoredValue<screen_sync::AmbientSettings>,
+    pub screen_sync_switch: StoredValue<screen_sync::SyncSwitch>,
 }
 
 impl Settings {
@@ -41,6 +42,7 @@ impl Settings {
                 display::default_presets,
             ),
             screen_sync: StoredValue::open_moved(screen_sync, old_screen_sync),
+            screen_sync_switch: StoredValue::open(folder.join("screen-sync-switch.json")),
         }
     }
 }
@@ -64,6 +66,7 @@ mod tests {
             settings.screen_sync.get(),
             screen_sync::AmbientSettings::default()
         );
+        assert!(!settings.screen_sync_switch.get().on);
         assert!(!folder.exists(), "reading must not write anything");
     }
 

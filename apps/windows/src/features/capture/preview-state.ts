@@ -34,7 +34,9 @@ export type PreviewAction =
   | { type: 'hide' }
   /** Something new is tried, so the last error says nothing any more. */
   | { type: 'retry' }
-  | { type: 'fail'; error: string };
+  | { type: 'fail'; error: string }
+  /** There is nothing to show: the capture on screen is an older one. */
+  | { type: 'fail-to-load'; error: string };
 
 export function isMoving(phase: Phase) {
   return !['hidden', 'painting', 'shown'].includes(phase);
@@ -94,6 +96,19 @@ export function previewReducer(
       return { ...state, error: null };
 
     case 'fail':
-      return { ...state, phase: 'shown', error: action.error };
+      return {
+        phase: 'shown',
+        capture: next ?? capture,
+        next: null,
+        error: action.error,
+      };
+
+    case 'fail-to-load':
+      return {
+        phase: 'shown',
+        capture: null,
+        next: null,
+        error: action.error,
+      };
   }
 }

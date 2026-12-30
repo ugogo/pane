@@ -3,12 +3,12 @@
 
 use std::sync::Mutex;
 
-use pane_core::placement::{Placement, Screen};
+use pane_core::placement::{Display, PhysicalPlacement, Placement, Screen};
 use pane_core::{Error, Result};
 use tauri::webview::Color;
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition,
+    PhysicalSize, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
@@ -86,22 +86,21 @@ pub fn open_zoom(app: &AppHandle, size: (u32, u32)) -> Result<WebviewWindow> {
     )
 }
 
-/// The caret is in physical pixels. The accents go into the address of the page,
-/// because events only arrive once it has loaded.
-pub fn open_accents(
-    app: &AppHandle,
-    accents: &[char],
-    (x, y): (i32, i32),
-) -> Result<WebviewWindow> {
-    let (scale, screen) = main_screen(app)?;
-    let caret = (f64::from(x) / scale, f64::from(y) / scale);
+/// Opens on the monitor of the caret, which is in physical pixels. The accents go
+/// into the address of the page, because events only arrive once it has loaded.
+pub fn open_accents(app: &AppHandle, accents: &[char], caret: (i32, i32)) -> Result<WebviewWindow> {
+    let (_, main) = main_screen(app)?;
+    let display = display_at(app, caret)?;
 
-    open_with(
+    let window = open_with(
         app,
         Popup::Accents,
-        screen.accents(caret, accents.len()),
+        main.accents((0.0, 0.0), accents.len()),
         accents,
-    )
+    )?;
+
+    place_physical(&window, display.accents(caret, accents.len()))?;
+    Ok(window)
 }
 
 fn open_with(
@@ -118,8 +117,8 @@ fn open_with(
         return build(app, popup, placement, accents);
     };
 
-    // The editor stays where the user moved it.
-    if popup != Popup::ImageEditor {
+    // The editor stays where the user moved it, and the accents go to the caret.
+    if !matches!(popup, Popup::ImageEditor | Popup::Accents) {
         place(&window, placement)?;
     }
 
@@ -143,7 +142,12 @@ fn build(
         .skip_taskbar(!matches!(popup, Popup::CapturePreview | Popup::ImageEditor))
         .resizable(!matches!(popup, Popup::Accents | Popup::AreaSelector))
         .focused(false)
-        .visible(false);
+        .visible(false)
+        // A capture must not show the preview of the one before it.
+        .content_protected(matches!(
+            popup,
+            Popup::AreaSelector | Popup::CapturePreview | Popup::CaptureZoom
+        ));
 
     let window = if popup == Popup::ImageEditor {
         window.min_inner_size(560.0, 420.0)
@@ -173,6 +177,24 @@ fn place(window: &WebviewWindow, placement: Placement) -> Result<()> {
     window
         .set_size(LogicalSize::new(width, height))
         .and_then(|()| window.set_position(LogicalPosition::new(x, y)))
+        .map_err(Error::failed)
+}
+
+/// For any monitor. Windows changes the size when a window gets to a monitor with
+/// another scale, and can shift it, so the size comes second and the place again.
+fn place_physical(window: &WebviewWindow, placement: PhysicalPlacement) -> Result<()> {
+    let PhysicalPlacement {
+        x,
+        y,
+        width,
+        height,
+    } = placement;
+    let position = PhysicalPosition::new(x, y);
+
+    window
+        .set_position(position)
+        .and_then(|()| window.set_size(PhysicalSize::new(width, height)))
+        .and_then(|()| window.set_position(position))
         .map_err(Error::failed)
 }
 
@@ -228,18 +250,42 @@ fn main_screen(app: &AppHandle) -> Result<(f64, Screen)> {
         .primary_monitor()
         .map_err(Error::failed)?
         .ok_or("There is no main screen.")?;
+
+    Ok((monitor.scale_factor(), screen_of(&monitor)))
+}
+
+/// The monitor that shows this point, or else the main one.
+fn display_at(app: &AppHandle, (x, y): (i32, i32)) -> Result<Display> {
+    let monitor = app
+        .monitor_from_point(f64::from(x), f64::from(y))
+        .map_err(Error::failed)?;
+
+    let monitor = match monitor {
+        Some(monitor) => monitor,
+        None => app
+            .primary_monitor()
+            .map_err(Error::failed)?
+            .ok_or("There is no main screen.")?,
+    };
+
+    Ok(Display {
+        origin: (*monitor.position()).into(),
+        scale: monitor.scale_factor(),
+        screen: screen_of(&monitor),
+    })
+}
+
+fn screen_of(monitor: &Monitor) -> Screen {
     let scale = monitor.scale_factor();
     let size = monitor.size().to_logical(scale);
     let work = monitor.work_area();
-    let work_bottom = f64::from(work.position.y) + f64::from(work.size.height);
+    let work_top = f64::from(work.position.y - monitor.position().y);
 
-    let screen = Screen {
+    Screen {
         width: size.width,
         height: size.height,
-        work_bottom: work_bottom / scale,
-    };
-
-    Ok((scale, screen))
+        work_bottom: (work_top + f64::from(work.size.height)) / scale,
+    }
 }
 
 fn disable_transitions(window: &WebviewWindow) {

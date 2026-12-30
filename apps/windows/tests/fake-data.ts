@@ -78,7 +78,7 @@ export const replies = {
 
   get_process_metrics: {
     pid: 4242,
-    startupElapsedMs: 812,
+    startupMs: 812,
     workingSetBytes: 9e7,
     workingSetMb: 90,
     virtualMemoryBytes: 2e8,
@@ -89,6 +89,7 @@ export const replies = {
   get_capture_hotkeys: {
     fullscreen: 'Ctrl+Shift+1',
     area: '',
+    inactive: [],
   } satisfies Reply<'getCaptureHotkeys'>,
   get_capture_folder: {
     path: 'C:\\Users\\Sam\\Pictures\\Captures',

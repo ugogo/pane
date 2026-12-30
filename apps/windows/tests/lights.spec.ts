@@ -6,8 +6,18 @@ import { expect, test } from './pane';
 const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
 
 /** What a preset did to a light. */
-const reached = (id: string, state: LightState) => ({ id, state, error: null });
-const busyStrip = { id: 'dxlight', state: null, error: 'device is busy' };
+const reached = (id: string, state: LightState) => ({
+  id,
+  state,
+  error: null,
+  warning: null,
+});
+const busyStrip = {
+  id: 'dxlight',
+  state: null,
+  error: 'device is busy',
+  warning: null,
+};
 
 function lightCard(page: Page, name: string) {
   const swatch = page.getByRole('button', { name: `Color for ${name}` });
@@ -109,6 +119,32 @@ test('a preset reports the lights that failed', async ({ pane, page }) => {
   await expect(
     page.getByText('Applied 1/2; failed: dxlight (device is busy)'),
   ).toBeVisible();
+});
+
+test('a preset tells that the strip follows the screen for now', async ({
+  pane,
+  page,
+}) => {
+  const warning = 'It shows this once screen sync stops.';
+  pane.reply('apply_light_preset', [{ ...reached('dxlight', blue), warning }]);
+  await pane.open('lights');
+  await page.getByRole('button', { name: 'Evening', exact: true }).click();
+
+  await expect(page.getByText(`dxlight: ${warning}`)).toBeVisible();
+});
+
+test('screen sync that goes on by itself shows on the page', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('ambient_sync_status', false);
+  await pane.open('lights');
+  const sync = page.getByRole('switch', { name: 'Screen sync' });
+  await expect(sync).not.toBeChecked();
+
+  pane.reply('ambient_sync_status', true);
+  await pane.emit('lights-changed');
+  await expect(sync).toBeChecked();
 });
 
 test('a kind of light that cannot be listed does not hide the others', async ({

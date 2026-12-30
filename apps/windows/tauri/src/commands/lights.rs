@@ -17,16 +17,26 @@ pub struct LightPresetResult {
     pub id: LightId,
     pub state: Option<LightState>,
     pub error: Option<String>,
+    /// What did not work, when the light only partly followed.
+    pub warning: Option<String>,
 }
 
 impl LightPresetResult {
-    fn new(id: LightId, outcome: Result<LightState>) -> Self {
-        let (state, error) = match outcome {
-            Ok(state) => (Some(state), None),
-            Err(e) => (None, Some(e.message)),
-        };
-
-        Self { id, state, error }
+    fn new(id: LightId, outcome: Result<LightChange>) -> Self {
+        match outcome {
+            Ok(LightChange { state, warning }) => Self {
+                id,
+                state: Some(state),
+                error: None,
+                warning,
+            },
+            Err(e) => Self {
+                id,
+                state: None,
+                error: Some(e.message),
+                warning: None,
+            },
+        }
     }
 }
 

@@ -46,6 +46,8 @@ export interface CaptureFolder {
 export interface CaptureHotkeys {
   fullscreen: string;
   area: string;
+  /** Those whose shortcut does nothing, because another app holds it. */
+  inactive: CaptureAction[];
 }
 
 /** The size is that of the capture: the image can be smaller. */
@@ -113,6 +115,8 @@ export interface LightPresetResult {
   id: LightId;
   state: LightState | null;
   error: string | null;
+  /** What did not work, when the light only partly followed. */
+  warning: string | null;
 }
 
 /** What a preset does to one light. */
@@ -195,8 +199,8 @@ export interface MonitorPresetResult {
 export interface ProcessMetrics {
   /** OS process ID — cross-reference with Task Manager. */
   pid: number;
-  /** Milliseconds since `StartTime` was captured. */
-  startupElapsedMs: number;
+  /** `None` until the page is ready. */
+  startupMs: number | null;
   /** Physical RAM in the working set (bytes). */
   workingSetBytes: number;
   /** Working set in MB (pre-divided for the frontend). */

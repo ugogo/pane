@@ -19,7 +19,10 @@ function fmtMb(mb: number) {
   return mb < 1 ? `${Math.round(mb * 1024)} KB` : `${mb.toFixed(1)} MB`;
 }
 
-function fmtMs(ms: number) {
+/** Without a time as long as Pane is still starting. */
+function fmtMs(ms: number | null) {
+  if (ms === null) return '…';
+
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
 }
 
@@ -70,10 +73,7 @@ export function DiagnosticsPage() {
                 label="Virtual mem"
                 value={fmtMb(metrics.virtualMemoryMb)}
               />
-              <Metric
-                label="Startup elapsed"
-                value={fmtMs(metrics.startupElapsedMs)}
-              />
+              <Metric label="Startup time" value={fmtMs(metrics.startupMs)} />
               <Metric label="PID" value={String(metrics.pid)} />
             </Grid>
           </Card.Content>

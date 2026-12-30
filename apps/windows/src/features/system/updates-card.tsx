@@ -60,6 +60,11 @@ function describe(state: UpdateState): StatusMessage {
         status: 'pass',
         message: `Pane ${state.version} is ready. Restart to finish the update.`,
       };
+    case 'unchecked':
+      return {
+        status: 'warn',
+        message: `Could not check for updates: ${state.message}`,
+      };
     case 'failed':
       return { status: 'fail', message: `Update failed: ${state.message}` };
   }

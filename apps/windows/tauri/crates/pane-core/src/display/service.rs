@@ -3,7 +3,7 @@
 //! step from them without a new read.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{MonitorControl, MonitorFeature, MonitorInfo, MonitorPreset, MonitorPresetResult};
 use crate::presets::clean_name;
@@ -35,9 +35,20 @@ const NEXT_READ_TRIES: u8 = 2;
 
 const PAUSE_BETWEEN_TRIES: Duration = Duration::from_millis(60);
 
+/// Some monitors never answer. Trying them again for every press of a brightness
+/// key would make it slow.
+const KEY_RETRIES_AFTER: Duration = Duration::from_secs(5);
+
 pub struct Monitors {
     driver: Box<dyn MonitorDriver>,
-    known: Mutex<Vec<MonitorInfo>>,
+    known: Mutex<Known>,
+}
+
+#[derive(Default)]
+struct Known {
+    monitors: Vec<MonitorInfo>,
+    /// When the monitors that do not answer were last tried.
+    tried: Option<Instant>,
 }
 
 impl Monitors {
@@ -51,8 +62,8 @@ impl Monitors {
     /// Read every control of every monitor.
     pub fn scan(&self) -> Vec<MonitorInfo> {
         let mut known = self.known();
-        self.read_all(&mut known);
-        known.clone()
+        known.read_all(&mut self.driver.connected());
+        known.monitors.clone()
     }
 
     /// Set one control of one monitor. Values above its maximum are lowered.
@@ -65,7 +76,16 @@ impl Monitors {
         let not_found = || Error::new(ErrorCode::NotFound, format!("monitor {id} not found"));
 
         let mut known = self.known();
-        let feature = known.get_mut(index).ok_or_else(not_found)?.feature(control);
+        let mut screens = self.driver.connected();
+
+        // The number of a monitor changes when another one is plugged in or out.
+        if !known.matches(&screens) {
+            let message = "The monitors changed. Refresh to see them.";
+            return Err(Error::new(ErrorCode::NotFound, message));
+        }
+
+        let monitor = known.monitors.get_mut(index).ok_or_else(not_found)?;
+        let feature = monitor.feature(control);
 
         if !feature.supported {
             let message = format!("monitor {id} does not support this control");
@@ -73,7 +93,6 @@ impl Monitors {
         }
 
         let value = value.min(feature.max);
-        let mut screens = self.driver.connected();
         let screen = screens.get_mut(index).ok_or_else(not_found)?;
         screen.write(control, value)?;
         feature.value = value;
@@ -82,7 +101,7 @@ impl Monitors {
 
     /// Move the brightness of every monitor by `delta`.
     pub fn step_brightness(&self, delta: i32) -> Vec<MonitorInfo> {
-        self.change_all(|control, feature| {
+        self.change_all(KEY_RETRIES_AFTER, |control, feature| {
             (control == MonitorControl::Brightness).then(|| feature.stepped(delta))
         })
         .monitors
@@ -92,12 +111,16 @@ impl Monitors {
     /// does not have stays out: 0 would turn it down on another monitor.
     pub fn preset(&self, name: &str) -> Result<MonitorPreset> {
         let name = clean_name(name)?;
-        let known = self.known_or_read();
+        let (known, _) = self.up_to_date(Duration::ZERO);
 
-        let monitor = known.iter().find(|monitor| monitor.ready).ok_or_else(|| {
-            let message = "No monitor answers, so there is nothing to save.";
-            Error::new(ErrorCode::NotConnected, message)
-        })?;
+        let monitor = known
+            .monitors
+            .iter()
+            .find(|monitor| monitor.ready)
+            .ok_or_else(|| {
+                let message = "No monitor answers, so there is nothing to save.";
+                Error::new(ErrorCode::NotConnected, message)
+            })?;
 
         Ok(MonitorPreset {
             name,
@@ -110,20 +133,22 @@ impl Monitors {
     }
 
     pub fn apply(&self, preset: &MonitorPreset) -> MonitorPresetResult {
-        self.change_all(|control, feature| preset.pct(control).map(|pct| feature.from_pct(pct)))
+        self.change_all(Duration::ZERO, |control, feature| {
+            preset.pct(control).map(|pct| feature.from_pct(pct))
+        })
     }
 
     /// Set each control to what `target` returns for it. A monitor that
     /// refuses keeps its value and does not stop the others.
     fn change_all(
         &self,
+        retry_after: Duration,
         target: impl Fn(MonitorControl, &MonitorFeature) -> Option<u16>,
     ) -> MonitorPresetResult {
-        let mut known = self.known_or_read();
+        let (mut known, mut screens) = self.up_to_date(retry_after);
         let mut refused = Vec::new();
-        let mut screens = self.driver.connected();
 
-        for (monitor, screen) in known.iter_mut().zip(&mut screens) {
+        for (monitor, screen) in known.monitors.iter_mut().zip(&mut screens) {
             let mut accepted = true;
 
             for control in MonitorControl::ALL {
@@ -148,33 +173,71 @@ impl Monitors {
         }
 
         MonitorPresetResult {
-            monitors: known.clone(),
+            monitors: known.monitors.clone(),
             refused,
         }
     }
 
-    fn known_or_read(&self) -> MutexGuard<'_, Vec<MonitorInfo>> {
+    /// The last values, with a new read of what they miss: a monitor that was
+    /// plugged in since, or one that did not answer when last tried, `retry_after`
+    /// ago or earlier.
+    fn up_to_date(&self, retry_after: Duration) -> (MutexGuard<'_, Known>, Vec<Box<dyn Screen>>) {
         let mut known = self.known();
+        let mut screens = self.driver.connected();
 
-        if known.is_empty() {
-            self.read_all(&mut known);
+        if !known.matches(&screens) {
+            known.read_all(&mut screens);
+        } else if known
+            .tried
+            .is_none_or(|tried| tried.elapsed() >= retry_after)
+        {
+            known.read_silent(&mut screens);
         }
 
-        known
+        (known, screens)
     }
 
-    fn known(&self) -> MutexGuard<'_, Vec<MonitorInfo>> {
+    fn known(&self) -> MutexGuard<'_, Known> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
 
-    fn read_all(&self, known: &mut Vec<MonitorInfo>) {
-        *known = self
-            .driver
-            .connected()
-            .into_iter()
+impl Known {
+    fn matches(&self, screens: &[Box<dyn Screen>]) -> bool {
+        self.monitors.len() == screens.len()
+            && self
+                .monitors
+                .iter()
+                .zip(screens)
+                .all(|(monitor, screen)| monitor.name == screen.name())
+    }
+
+    fn read_all(&mut self, screens: &mut [Box<dyn Screen>]) {
+        self.monitors = screens
+            .iter_mut()
             .enumerate()
-            .map(|(index, mut screen)| read_monitor(index, screen.as_mut()))
+            .map(|(index, screen)| read_monitor(index, screen.as_mut()))
             .collect();
+
+        self.tried = Some(Instant::now());
+    }
+
+    /// One quick try for each monitor that did not answer.
+    fn read_silent(&mut self, screens: &mut [Box<dyn Screen>]) {
+        let silent = self
+            .monitors
+            .iter_mut()
+            .zip(screens)
+            .enumerate()
+            .filter(|(_, (monitor, _))| !monitor.ready);
+
+        for (index, (monitor, screen)) in silent {
+            if screen.read(MonitorControl::Brightness).is_some() {
+                *monitor = read_monitor(index, screen.as_mut());
+            }
+        }
+
+        self.tried = Some(Instant::now());
     }
 }
 
@@ -388,6 +451,51 @@ mod tests {
         assert_eq!(value(&desk, 1, MonitorControl::Brightness), 60);
         assert_eq!(value(&desk, 1, MonitorControl::BlueGain), 32);
     }
+
+    #[test]
+    fn a_preset_reaches_a_monitor_that_answers_late() {
+        let mut late = monitor(&[(MonitorControl::Brightness, 70, 100)]);
+        // Every try of the first scan fails.
+        late.asleep_for = 8;
+        let (monitors, desk) = desk(vec![
+            monitor(&[(MonitorControl::Brightness, 70, 100)]),
+            late,
+        ]);
+
+        assert!(!monitors.scan()[1].ready);
+
+        // Not again right away: it would slow down each press of a key.
+        assert!(!monitors.step_brightness(10)[1].ready);
+        assert_eq!(desk.lock().unwrap()[1].reads, 8);
+
+        // The user picked a preset, so it may take a moment.
+        let after = monitors.apply(&default_presets()[1]).monitors;
+        let expected = after[1].brightness.value;
+
+        assert!(after[1].ready);
+        assert_ne!(expected, 70);
+        assert_eq!(value(&desk, 1, MonitorControl::Brightness), expected);
+    }
+
+    #[test]
+    fn a_monitor_plugged_in_later_is_noticed() {
+        let (monitors, desk) = desk(vec![monitor(&[(MonitorControl::Brightness, 70, 100)])]);
+        monitors.scan();
+
+        let new = monitor(&[(MonitorControl::Brightness, 30, 100)]);
+        desk.lock().unwrap().push(new);
+
+        // The page still shows the old list, so its numbers may be wrong.
+        let error = monitors
+            .set("0", MonitorControl::Brightness, 1)
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotFound);
+
+        assert_eq!(monitors.step_brightness(10).len(), 2);
+        assert_eq!(value(&desk, 1, MonitorControl::Brightness), 40);
+        monitors.set("0", MonitorControl::Brightness, 1).unwrap();
+    }
+
     #[test]
     fn a_saved_preset_leaves_missing_controls_alone() {
         let (monitors, desk) = desk(vec![

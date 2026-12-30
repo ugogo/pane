@@ -67,7 +67,8 @@ export function PreviewPage() {
       })
       .catch((e: unknown) => {
         // The image of a capture is gone once there is another one.
-        if (turn === latestRequest.current) showError(e);
+        if (turn !== latestRequest.current) return;
+        dispatch({ type: 'fail-to-load', error: formatAppError(e) });
       });
   }
 

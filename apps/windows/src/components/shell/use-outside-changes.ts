@@ -16,17 +16,18 @@ export function useOutsideChanges() {
   const queryClient = useQueryClient();
   const { notify } = useNotify();
 
-  /** The tray menu applied a preset, or turned the lights off. */
+  /** The tray menu applied a preset. */
   useTauriEvent<MonitorInfo[]>('monitors-changed', ({ payload }) => {
     // A read already under way would bring back the values from before.
     void queryClient.cancelQueries({ queryKey: queryKeys.displayMonitors });
     queryClient.setQueryData(queryKeys.displayMonitors, payload);
   });
 
-  useTauriEvent(
-    'lights-changed',
-    () => void queryClient.invalidateQueries({ queryKey: queryKeys.lights }),
-  );
+  /** The tray menu changed the lights, or screen sync went on by itself. */
+  useTauriEvent('lights-changed', () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.lights });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.ambientSync });
+  });
 
   /** A brightness key was pressed. */
   useTauriEvent<MonitorInfo[]>('brightness-changed', ({ payload }) => {

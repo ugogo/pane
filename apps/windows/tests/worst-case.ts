@@ -26,6 +26,7 @@ export const worstCase: Record<string, unknown> = {
   get_capture_hotkeys: {
     fullscreen: 'CmdOrCtrl+Alt+Shift+Super+PageDown',
     area: 'CmdOrCtrl+Alt+Shift+Super+NumpadMultiply',
+    inactive: ['fullscreen', 'area'],
   },
   list_monitors: [
     {
@@ -66,7 +67,7 @@ export const worstCase: Record<string, unknown> = {
     direction === 'input' ? null : { volume: 1, muted: false },
   get_process_metrics: {
     pid: 4294967,
-    startupElapsedMs: 0,
+    startupMs: 0,
     workingSetBytes: 9e9,
     workingSetMb: 8593.4,
     virtualMemoryBytes: 2e12,

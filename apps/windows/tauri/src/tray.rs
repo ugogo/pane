@@ -211,6 +211,13 @@ async fn perform(app: &AppHandle, action: TrayAction) -> Result<()> {
 
         TrayAction::LightPreset(name) => {
             let outcomes = LIGHTS.run(move || lights::apply_preset(&name)).await?;
+
+            for (id, outcome) in &outcomes {
+                if let Ok(Some(warning)) = outcome.as_ref().map(|change| &change.warning) {
+                    notify(app, &format!("{id}: {warning}"));
+                }
+            }
+
             report_lights(app, outcomes)
         }
 

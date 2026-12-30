@@ -36,9 +36,38 @@ pub fn is_running() -> bool {
     strip().is_syncing()
 }
 
+/// The user turned it on: it comes back after a restart. Blocks, as [`start`] does.
+pub fn turn_on(settings: AmbientSettings) -> Result<()> {
+    start(settings)?;
+    remember(true);
+    Ok(())
+}
+
+/// The user turned it off, for good. Blocks: run it on the `LIGHTS` queue.
+pub fn turn_off() -> Result<()> {
+    remember(false);
+    stop()
+}
+
+/// Goes on if the user had it on. Returns whether it started now. Blocks, as
+/// [`start`] does.
+pub fn resume() -> Result<bool> {
+    if is_running() || !settings().screen_sync_switch.get().on {
+        return Ok(false);
+    }
+
+    start(saved_settings()).map(|()| true)
+}
+
+fn remember(on: bool) {
+    settings()
+        .screen_sync_switch
+        .update_even_if_unsaved(|switch| switch.on = on);
+}
+
 /// Returns once the strip and the screen both work. Does nothing when it already
 /// runs. Blocks: run it on the `LIGHTS` queue.
-pub fn start(settings: AmbientSettings) -> Result<()> {
+fn start(settings: AmbientSettings) -> Result<()> {
     if is_running() {
         return Ok(());
     }
@@ -91,8 +120,8 @@ fn start_worker(settings: AmbientSettings) -> Result<Worker> {
     Ok(Worker { settings, thread })
 }
 
-/// Gives the strip its own color back. Blocks: run it on the `LIGHTS` queue.
-pub fn stop() -> Result<()> {
+/// Gives the strip its own color back.
+fn stop() -> Result<()> {
     let stopped = strip().stop_sync();
     let worker = worker().take();
 
