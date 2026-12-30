@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::commands::{capture, capture_sound, windows};
+use crate::store;
 
 /// Two capture actions can be bound to global shortcuts. The map is
 /// `accelerator string` → action so the plugin handler can dispatch.
@@ -55,10 +56,7 @@ fn load_settings(app: &AppHandle) -> HotkeySettings {
     let Ok(path) = settings_path(app) else {
         return HotkeySettings::default();
     };
-    let Ok(text) = fs::read_to_string(path) else {
-        return HotkeySettings::default();
-    };
-    serde_json::from_str(&text).unwrap_or_default()
+    store::load(&path).unwrap_or_default()
 }
 
 fn save_settings(app: &AppHandle) -> Result<(), String> {
@@ -69,9 +67,7 @@ fn save_settings(app: &AppHandle) -> Result<(), String> {
     };
     drop(b);
 
-    let path = settings_path(app)?;
-    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    store::save(&settings_path(app)?, &settings)
 }
 
 fn canonical_accelerator(accelerator: &str) -> Result<String, String> {

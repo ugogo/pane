@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::store;
+
 #[cfg(windows)]
 use ddc::Ddc;
 #[cfg(windows)]
@@ -403,16 +405,11 @@ fn load_presets(app: &AppHandle) -> Vec<Preset> {
 }
 
 fn load_presets_at(path: &Path) -> Vec<Preset> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return default_presets();
-    };
-    serde_json::from_str(&text).unwrap_or_else(|_| default_presets())
+    store::load(path).unwrap_or_else(default_presets)
 }
 
 fn store_presets(app: &AppHandle, presets: &[Preset]) -> Result<(), String> {
-    let path = presets_path(app)?;
-    let text = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    store::save(&presets_path(app)?, presets)
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────

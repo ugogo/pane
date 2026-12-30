@@ -62,6 +62,8 @@ mod imp {
     };
     use windows_core::BOOL;
 
+    use crate::store;
+
     const POPUP_LABEL: &str = "accent-popup";
     // The window is sized to the variant count: each cell is BTN_W wide and the
     // pill content fills the whole window (see the AccentPopup view).
@@ -199,18 +201,17 @@ mod imp {
 
     fn load_enabled(app: &AppHandle) -> bool {
         settings_path(app)
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
-            .map(|s| s.enabled)
-            .unwrap_or(true)
+            .and_then(|path| store::load::<Settings>(&path))
+            .unwrap_or_default()
+            .enabled
     }
 
     fn save_enabled(app: &AppHandle, enabled: bool) {
         let Some(path) = settings_path(app) else {
             return;
         };
-        if let Ok(text) = serde_json::to_string_pretty(&Settings { enabled }) {
-            let _ = std::fs::write(path, text);
+        if let Err(e) = store::save(&path, &Settings { enabled }) {
+            eprintln!("[accent-popup] {e}");
         }
     }
 

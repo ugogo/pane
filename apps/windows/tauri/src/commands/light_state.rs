@@ -17,13 +17,14 @@
 //! unit tests) it falls back to the legacy `%LocalAppData%\Pane\lights.json`.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use once_cell::sync::{Lazy, OnceCell};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
+
+use crate::store;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,20 +92,15 @@ fn state_path() -> Option<PathBuf> {
 }
 
 fn load_from_disk() -> Option<HashMap<String, LightState>> {
-    let path = state_path()?;
-    let data = fs::read_to_string(&path).ok()?;
-    serde_json::from_str(&data).ok()
+    store::load(&state_path()?)
 }
 
 fn save_to_disk(states: &HashMap<String, LightState>) {
     let Some(path) = state_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(states) {
-        let _ = fs::write(&path, json);
+    if let Err(e) = store::save(&path, states) {
+        eprintln!("[light_state] {e}");
     }
 }
 
