@@ -1,3 +1,4 @@
+use pane_core::lights::LightState;
 use serde::Serialize;
 use windows::core::HSTRING;
 use windows::Devices::Enumeration::DeviceInformation;
@@ -399,7 +400,7 @@ async fn apply_dynamic_lighting_inner(
         } else {
             crate::commands::light_state::record(
                 &device_key,
-                crate::commands::light_state::LightState {
+                LightState {
                     r,
                     g,
                     b,

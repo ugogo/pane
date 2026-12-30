@@ -65,7 +65,20 @@ jobs:
         # Runs the three scripts at the same time; any failure fails the step.
         run: pnpm run --no-bail "/^(typecheck|lint|build)$/"
 
-  # Rust is Windows-only (windows / ddc-winapi / windows-sys), so clippy and the
+  # Compiling pane-core here is what keeps Windows and Tauri out of it.
+  rust-core:
+    name: rust (pane-core on Linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test pane-core
+        working-directory: apps/windows/tauri
+        run: cargo test --locked -p pane-core
+
+  # The app is Windows-only (windows / ddc-winapi / windows-sys), so clippy and the
   # tests run on Windows, side by side: they share no build output.
   rust:
     name: rust (${{ matrix.check }})
@@ -130,17 +143,17 @@ jobs:
       - name: Check Rust formatting (rustfmt)
         if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
-        run: cargo fmt -- --check
+        run: cargo fmt --all -- --check
 
       - name: cargo clippy
         if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: cargo test
         if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
         working-directory: apps/windows/tauri
-        run: cargo test
+        run: cargo test --workspace
 
       # Also the only step that links the real pane.exe. Uses the runner's own
       # Node: the script needs no packages.

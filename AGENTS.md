@@ -6,7 +6,7 @@
 **CleanShot** in one modular hub, with more modules expected over time.
 
 - **Frontend**: TypeScript + React + Vite + TanStack Router + Pickle UI/Tailwind
-- **Backend**: Rust + Tauri 2
+- **Backend**: Rust + Tauri 2. Models and rules live in `apps/windows/tauri/crates/pane-core`, which has no Tauri or Windows code
 - **Entry point**: `apps/windows/src/main.tsx` -> `apps/windows/tauri/src/lib.rs`
 
 ## Running the app
@@ -58,7 +58,7 @@ pnpm run lint:fix       # eslint . --fix --max-warnings 0
 pnpm run format         # prettier --write .
 pnpm run format:check   # prettier --check .
 pnpm run rust:fmt       # cargo fmt
-pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
+pnpm run rust:clippy    # cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 - **Format on save**: `.vscode/settings.json` enables format-on-save (Prettier
@@ -130,6 +130,15 @@ Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection` in
 `page-status.tsx`.
 
 ## Rust / Tauri guidelines
+
+### `pane-core`
+
+Put models, validation, calculations and file formats in `pane-core`, with tests. It must not depend on `tauri` or `windows`, so its tests run anywhere:
+
+```powershell
+cd apps/windows/tauri
+cargo test -p pane-core
+```
 
 ### Sync commands deadlock window creation
 

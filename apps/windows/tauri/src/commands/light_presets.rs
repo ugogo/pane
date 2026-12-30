@@ -6,111 +6,29 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use pane_core::lights::{Preset, Target};
+use pane_core::{presets, store};
 use tauri::{AppHandle, Manager};
 
 use crate::hardware::LIGHTS;
-use crate::store;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LightPresetTarget {
-    pub key: String,
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-    #[serde(default = "default_brightness")]
-    pub brightness: f64,
-    #[serde(default = "default_on")]
-    pub on: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LightPreset {
-    pub name: String,
-    #[serde(default)]
-    pub targets: Vec<LightPresetTarget>,
-}
-
-fn default_brightness() -> f64 {
-    1.0
-}
-
-fn default_on() -> bool {
-    true
-}
-
-fn normalize_brightness(brightness: f64) -> f64 {
-    if brightness.is_finite() {
-        brightness.clamp(0.0, 1.0)
-    } else {
-        default_brightness()
-    }
-}
-
-fn presets_path_for_config_dir(config_dir: &Path) -> PathBuf {
-    config_dir.join("light-presets.json")
-}
-
-fn presets_path(app: &AppHandle) -> Result<PathBuf, String> {
+fn path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(presets_path_for_config_dir(&dir))
+    Ok(dir.join("light-presets.json"))
 }
 
-fn normalize_preset(preset: LightPreset) -> Result<LightPreset, String> {
-    let name = preset.name.trim().to_string();
-    if name.is_empty() {
-        return Err("preset name cannot be empty".into());
-    }
-
-    let mut targets = Vec::with_capacity(preset.targets.len());
-    for target in preset.targets {
-        let key = target.key.trim().to_string();
-        if key.is_empty() {
-            return Err("preset target key cannot be empty".into());
-        }
-        targets.push(LightPresetTarget {
-            key,
-            r: target.r,
-            g: target.g,
-            b: target.b,
-            brightness: normalize_brightness(target.brightness),
-            on: target.on,
-        });
-    }
-
-    Ok(LightPreset { name, targets })
+fn load(app: &AppHandle) -> Result<Vec<Preset>, String> {
+    Ok(store::load(&path(app)?).unwrap_or_default())
 }
 
-fn load_presets_at(path: &Path) -> Vec<LightPreset> {
-    store::load(path).unwrap_or_default()
-}
-
-fn save_preset_at(path: &Path, preset: LightPreset) -> Result<Vec<LightPreset>, String> {
-    let preset = normalize_preset(preset)?;
-    let mut presets = load_presets_at(path);
-
-    match presets
-        .iter_mut()
-        .find(|existing| existing.name.eq_ignore_ascii_case(&preset.name))
-    {
-        Some(existing) => *existing = preset,
-        None => presets.push(preset),
-    }
-
-    store::save(path, &presets)?;
-    Ok(presets)
-}
-
-fn delete_preset_at(path: &Path, name: &str) -> Result<Vec<LightPreset>, String> {
-    let mut presets = load_presets_at(path);
-    presets.retain(|preset| !preset.name.eq_ignore_ascii_case(name));
-    store::save(path, &presets)?;
-    Ok(presets)
+fn update(app: &AppHandle, change: impl FnOnce(&mut Vec<Preset>)) -> Result<Vec<Preset>, String> {
+    let mut saved = load(app)?;
+    change(&mut saved);
+    store::save(&path(app)?, &saved)?;
+    Ok(saved)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,7 +58,7 @@ async fn connected_dynamic_ids() -> Result<HashSet<String>, String> {
         .map(|devices| devices.into_iter().map(|device| device.id).collect())
 }
 
-async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
+async fn apply_target(target: Target) -> Result<(), String> {
     match match_target(&target.key) {
         TargetMatch::Dynamic(device_id) => {
             let connected = connected_dynamic_ids().await?;
@@ -185,26 +103,23 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn get_light_presets(app: AppHandle) -> Result<Vec<LightPreset>, String> {
+pub async fn get_light_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
+    LIGHTS.run(move || load(&app)).await
+}
+
+#[tauri::command]
+pub async fn save_light_preset(app: AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
+    let preset = preset.validated()?;
+
     LIGHTS
-        .run(move || Ok(load_presets_at(&presets_path(&app)?)))
+        .run(move || update(&app, |saved| presets::upsert(saved, preset)))
         .await
 }
 
 #[tauri::command]
-pub async fn save_light_preset(
-    app: AppHandle,
-    preset: LightPreset,
-) -> Result<Vec<LightPreset>, String> {
+pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<Preset>, String> {
     LIGHTS
-        .run(move || save_preset_at(&presets_path(&app)?, preset))
-        .await
-}
-
-#[tauri::command]
-pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>, String> {
-    LIGHTS
-        .run(move || delete_preset_at(&presets_path(&app)?, &name))
+        .run(move || update(&app, |saved| presets::remove(saved, &name)))
         .await
 }
 
@@ -213,11 +128,7 @@ pub async fn apply_light_preset(
     app: AppHandle,
     name: String,
 ) -> Result<Vec<(String, Option<String>)>, String> {
-    let path = presets_path(&app)?;
-    let preset = load_presets_at(&path)
-        .into_iter()
-        .find(|preset| preset.name.eq_ignore_ascii_case(&name))
-        .ok_or_else(|| format!("preset '{name}' not found"))?;
+    let preset = presets::find(&load(&app)?, &name)?.clone();
 
     let mut results = Vec::with_capacity(preset.targets.len());
     for target in preset.targets {
@@ -231,95 +142,6 @@ pub async fn apply_light_preset(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn temp_path(name: &str) -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir()
-            .join("pane-light-presets-tests")
-            .join(format!("{name}-{nonce}"))
-            .join("light-presets.json")
-    }
-
-    fn preset(name: &str, key: &str, brightness: f64) -> LightPreset {
-        LightPreset {
-            name: name.to_string(),
-            targets: vec![LightPresetTarget {
-                key: key.to_string(),
-                r: 255,
-                g: 170,
-                b: 96,
-                brightness,
-                on: true,
-            }],
-        }
-    }
-
-    #[test]
-    fn round_trips_json_presets() {
-        let path = temp_path("round-trip");
-        let saved = save_preset_at(&path, preset("Night", "dxlight", 0.28)).unwrap();
-        let loaded = load_presets_at(&path);
-
-        assert_eq!(saved, loaded);
-        assert_eq!(loaded[0].targets[0].key, "dxlight");
-        assert_eq!(loaded[0].targets[0].brightness, 0.28);
-    }
-
-    #[test]
-    fn overwrites_presets_by_case_insensitive_name() {
-        let path = temp_path("overwrite");
-        save_preset_at(&path, preset("Night", "dxlight", 0.28)).unwrap();
-        let saved = save_preset_at(&path, preset("night", "msi", 2.0)).unwrap();
-
-        assert_eq!(saved.len(), 1);
-        assert_eq!(saved[0].name, "night");
-        assert_eq!(saved[0].targets[0].key, "msi");
-        assert_eq!(saved[0].targets[0].brightness, 1.0);
-    }
-
-    #[test]
-    fn saving_keeps_an_unreadable_preset_file() {
-        let path = temp_path("unreadable");
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, r#"[{"name":"Night""#).unwrap();
-
-        save_preset_at(&path, preset("Day", "msi", 1.0)).unwrap();
-
-        let backup = path.with_file_name("light-presets.json.unreadable-1");
-        assert_eq!(fs::read_to_string(backup).unwrap(), r#"[{"name":"Night""#);
-    }
-
-    #[test]
-    fn deletes_presets_by_case_insensitive_name() {
-        let path = temp_path("delete");
-        save_preset_at(&path, preset("Night", "dxlight", 0.28)).unwrap();
-        save_preset_at(&path, preset("Day", "msi", 1.0)).unwrap();
-
-        let saved = delete_preset_at(&path, "night").unwrap();
-
-        assert_eq!(saved.len(), 1);
-        assert_eq!(saved[0].name, "Day");
-    }
-
-    #[test]
-    fn constructs_identifier_scoped_config_path() {
-        let config_dir = PathBuf::from(r"C:\Users\Home\AppData\Roaming\com.ugogo.pane.dev");
-        let path = presets_path_for_config_dir(&config_dir);
-
-        assert_eq!(path, config_dir.join("light-presets.json"));
-    }
-
-    #[test]
-    fn rejects_empty_names_and_target_keys() {
-        let path = temp_path("reject-empty");
-
-        assert!(save_preset_at(&path, preset(" ", "dxlight", 0.5)).is_err());
-        assert!(save_preset_at(&path, preset("Night", " ", 0.5)).is_err());
-    }
 
     #[test]
     fn matches_target_keys() {
