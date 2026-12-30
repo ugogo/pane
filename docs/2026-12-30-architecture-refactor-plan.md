@@ -57,7 +57,7 @@ Rust, the signed companion protocol, TanStack Query, and the strict lint rules.
 | #   | Finding                                                                                                                                                                                                                                      | Confidence |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | O1  | **React Compiler does not run on Windows.** `vite.config.ts` passes its preset as a plain Vite plugin, which does nothing; it needs `@rolldown/plugin-babel`. The lint rules still forbid manual memoization, so nothing is memoized at all. | Confirmed  |
-| O2  | **CI runs no tests.** The 16 Rust tests are never run, nor compiled: CI's clippy lacks `--all-targets`. The frontend has none.                                                                                                               | Confirmed  |
+| O2  | **CI ran no tests.** The 16 Rust tests were never run, nor compiled. Fixed alongside this plan; the frontend still has none.                                                                                                                 | Confirmed  |
 | O3  | **The commit message hook never runs.** It lives in `.githooks`; Husky points Git at `.husky/_`.                                                                                                                                             | Read       |
 
 ### Structure that makes changes expensive
@@ -108,7 +108,7 @@ one pull request.
 
 ### Phase 0: Safety net
 
-1. CI: `cargo test`, and clippy with `--all-targets`.
+1. ~~CI: `cargo test`, and clippy with `--all-targets`.~~ Done.
 2. Frontend tests: Vitest for logic, plus Playwright against the built app with a
    mocked Tauri IPC, comparing screenshots of 15 views. A prototype of
    that harness found this migration's visual regressions, so the older advice
