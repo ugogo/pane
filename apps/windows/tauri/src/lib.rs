@@ -11,6 +11,8 @@ mod tray;
 
 use commands::metrics::StartTime;
 use hardware::LIGHTS;
+use popups::Popup;
+use services::capture_flow;
 use services::lights::{lights, log_failures};
 use std::time::Instant;
 use tauri::Manager;
@@ -83,11 +85,14 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Close button hides the main window to tray rather than exiting.
-            // Other windows (area-selector, capture-preview) close normally.
+            // The editor asks about unsaved changes. Other windows close normally.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == Popup::ImageEditor.label() {
+                    api.prevent_close();
+                    capture_flow::ask_to_close_editor(window.app_handle());
                 }
             }
         })
@@ -104,6 +109,7 @@ pub fn run() {
             commands::capture::copy_capture_to_clipboard,
             commands::capture::save_capture_to_desktop,
             commands::capture::replace_latest_capture_with_edit,
+            commands::capture::finish_edit,
             commands::lights::list_lights,
             commands::lights::set_light,
             commands::lights::turn_off_light,

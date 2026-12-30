@@ -89,6 +89,65 @@ test('an edit that cannot be saved stays open', async ({ pane, page }) => {
   expect(pane.calls('hide_image_editor')).toEqual([]);
 });
 
+test('an edit can be saved and copied with the keyboard', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('image-editor');
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled();
+  await page.keyboard.press('Control+C');
+  await expect.poll(() => pane.calls('finish_edit')).toEqual([{ copy: 8 }]);
+
+  await page.keyboard.press('Control+S');
+  await expect
+    .poll(() => pane.calls('finish_edit'))
+    .toEqual([{ copy: 8 }, { copy: null }]);
+});
+
+test('Escape asks before it drops an edit', async ({ pane, page }) => {
+  await pane.open('image-editor');
+  const closed = () => pane.calls('hide_image_editor').length;
+  const dialog = page.getByRole('alertdialog', { name: 'Discard changes?' });
+
+  await pane.slider('Padding').press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(closed()).toBe(0);
+  await expect(pane.slider('Padding')).toHaveValue('2');
+
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await expect.poll(closed).toBe(1);
+  await expect(pane.slider('Padding')).toHaveValue('0');
+
+  // Nothing is left to lose.
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect.poll(closed).toBe(2);
+});
+
+test('another capture does not replace an unsaved edit', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('image-editor');
+  await pane.slider('Padding').press('ArrowRight');
+  await pane.emit('refresh-capture');
+
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  expect(pane.calls('take_latest_capture_edit')).toHaveLength(1);
+
+  await pane.emit('refresh-capture');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect
+    .poll(() => pane.calls('take_latest_capture_edit'))
+    .toHaveLength(2);
+  expect(pane.calls('hide_image_editor')).toEqual([]);
+});
+
 test('Ctrl and the wheel zoom the capture', async ({ pane, page }) => {
   await pane.open('image-editor');
   const canvas = page.getByLabel('Capture annotation canvas');

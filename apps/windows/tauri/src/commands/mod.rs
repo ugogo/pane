@@ -33,6 +33,7 @@ fn owner(command: &str) -> &'static str {
         "hide_capture_zoom" | "take_latest_capture_full" => "capture-zoom",
 
         "commit_latest_capture_edit"
+        | "finish_edit"
         | "hide_image_editor"
         | "replace_latest_capture_with_edit"
         | "take_latest_capture_edit" => "image-editor",

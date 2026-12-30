@@ -69,24 +69,30 @@ pub fn take_latest_capture_edit() -> Result<CaptureEdit> {
     })
 }
 
-/// Only crops, so the user can still change the crop later. Closes the editor.
+/// Only crops, so the user can still change the crop later. Returns the number of
+/// the new capture.
 #[tauri::command]
-pub async fn commit_latest_capture_edit(
-    app: AppHandle,
-    session_id: u64,
-    crop: CropArea,
-) -> Result<()> {
-    capture_flow::save_crop(&app, session_id, crop)
+pub async fn commit_latest_capture_edit(session_id: u64, crop: CropArea) -> Result<u64> {
+    captures::crop(session_id, crop)
 }
 
-/// Replaces the latest capture with this PNG, from the editor. Closes the editor.
+/// Replaces the latest capture with this PNG, from the editor. Returns the number
+/// of the new capture.
 #[tauri::command]
-pub async fn replace_latest_capture_with_edit(app: AppHandle, request: Request<'_>) -> Result<()> {
+pub async fn replace_latest_capture_with_edit(request: Request<'_>) -> Result<u64> {
     let InvokeBody::Raw(png) = request.body() else {
         return Err(Error::new(ErrorCode::InvalidInput, "This is not an image."));
     };
 
-    capture_flow::save_edit(&app, png.clone()).await
+    let png = png.clone();
+    CAPTURE.run(move || captures::replace(&png)).await
+}
+
+/// Closes the editor and shows the saved edit in the preview. With a number, that
+/// capture is copied first. The editor stays open when this fails.
+#[tauri::command]
+pub async fn finish_edit(app: AppHandle, copy: Option<u64>) -> Result<()> {
+    capture_flow::finish_edit(&app, copy).await
 }
 
 /// By number, so that a newer capture never takes the place of the one in view.

@@ -27,6 +27,14 @@ const views: View[] = [
       await page.getByLabel('Preset name').fill('Night');
     },
   },
+  {
+    name: 'preset-options',
+    route: 'display',
+    async ready(page) {
+      await page.getByRole('button', { name: 'Night preset options' }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+    },
+  },
   { name: 'sound', ready: text('Speakers (Realtek)') },
   {
     name: 'lights',
@@ -52,6 +60,16 @@ const views: View[] = [
     size: { width: 1280, height: 800 },
     async ready(page) {
       await expect(page.getByLabel('Capture annotation canvas')).toBeVisible();
+    },
+  },
+  {
+    name: 'image-editor-discard',
+    route: 'image-editor',
+    size: { width: 1280, height: 800 },
+    async ready(page) {
+      await page.getByRole('slider', { name: 'Padding' }).press('ArrowRight');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('alertdialog')).toBeVisible();
     },
   },
   {

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use pane_core::capture::{Capture, CropArea};
+use pane_core::capture::Capture;
 use pane_core::hotkeys::CaptureAction;
 use pane_core::{Error, ErrorCode, Result};
 use tauri::{AppHandle, Emitter};
@@ -168,20 +168,18 @@ pub fn open_editor(app: &AppHandle) -> Result<()> {
     popups::show(&window)
 }
 
-/// Only crops, so the user can still change the crop later.
-pub fn save_crop(app: &AppHandle, session: u64, crop: CropArea) -> Result<()> {
-    captures::crop(session, crop)?;
-    close_editor(app)
-}
+/// The editor saves first: closing it any sooner would lose the edit.
+pub async fn finish_edit(app: &AppHandle, copy: Option<u64>) -> Result<()> {
+    if let Some(id) = copy {
+        CAPTURE.run(move || captures::copy(id)).await?;
+    }
 
-/// Replaces the latest capture with this PNG, from the editor.
-pub async fn save_edit(app: &AppHandle, png: Vec<u8>) -> Result<()> {
-    CAPTURE.run(move || captures::replace(&png)).await?;
-    close_editor(app)
-}
-
-/// Only once the edit is saved: the user would lose it otherwise.
-fn close_editor(app: &AppHandle) -> Result<()> {
     popups::hide(app, Popup::ImageEditor)?;
     popups::refresh(app, Popup::CapturePreview)
+}
+
+/// The window does not close by itself, because the page first asks what to do with
+/// unsaved changes.
+pub fn ask_to_close_editor(app: &AppHandle) {
+    let _ = app.emit_to(Popup::ImageEditor.label(), "close-editor", ());
 }

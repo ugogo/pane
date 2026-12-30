@@ -16,11 +16,14 @@ pub fn captures() -> &'static Captures {
     &CAPTURES
 }
 
-fn keep(capture: Capture) {
+/// Returns the number of the capture.
+fn keep(capture: Capture) -> u64 {
     let capture = captures().keep(capture);
+    let id = capture.id();
 
     // It takes the longest, so have it ready before the user asks for it.
     thread::spawn(move || capture.view(View::Zoom));
+    id
 }
 
 pub fn take_screen() -> Result<()> {
@@ -35,14 +38,14 @@ pub fn take_area(x: i32, y: i32, width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn crop(session: u64, crop: CropArea) -> Result<()> {
-    keep(captures().edited(session)?.with_crop(crop)?);
-    Ok(())
+/// Returns the number of the new capture.
+pub fn crop(session: u64, crop: CropArea) -> Result<u64> {
+    Ok(keep(captures().edited(session)?.with_crop(crop)?))
 }
 
-pub fn replace(png: &[u8]) -> Result<()> {
-    keep(Capture::from_png(png)?);
-    Ok(())
+/// Returns the number of the new capture.
+pub fn replace(png: &[u8]) -> Result<u64> {
+    Ok(keep(Capture::from_png(png)?))
 }
 
 pub fn copy(id: u64) -> Result<()> {

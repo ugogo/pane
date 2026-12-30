@@ -253,9 +253,12 @@ export function takeLatestCaptureEdit() {
   return invoke<CaptureEdit>('take_latest_capture_edit');
 }
 
-/** Only crops, so the user can still change the crop later. Closes the editor. */
+/**
+ * Only crops, so the user can still change the crop later. Returns the number of
+ * the new capture.
+ */
 export function commitLatestCaptureEdit(sessionId: number, crop: CropArea) {
-  return invoke<void>('commit_latest_capture_edit', { sessionId, crop });
+  return invoke<number>('commit_latest_capture_edit', { sessionId, crop });
 }
 
 /** By number, so that a newer capture never takes the place of the one in view. */
@@ -267,9 +270,20 @@ export function saveCaptureToDesktop(id: number) {
   return invoke<string>('save_capture_to_desktop', { id });
 }
 
-/** Replaces the latest capture with this PNG, from the editor. Closes the editor. */
+/**
+ * Replaces the latest capture with this PNG, from the editor. Returns the number
+ * of the new capture.
+ */
 export function replaceLatestCaptureWithEdit(bytes: Uint8Array) {
-  return invoke<void>('replace_latest_capture_with_edit', bytes);
+  return invoke<number>('replace_latest_capture_with_edit', bytes);
+}
+
+/**
+ * Closes the editor and shows the saved edit in the preview. With a number, that
+ * capture is copied first. The editor stays open when this fails.
+ */
+export function finishEdit(copy: number | null) {
+  return invoke<void>('finish_edit', { copy });
 }
 
 export function listLights() {

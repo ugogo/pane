@@ -97,6 +97,8 @@ export const replies = {
     sessionId: 1,
     crop: { x: 160, y: 90, width: 900, height: 500 },
   } satisfies Reply<'takeLatestCaptureEdit'>,
+  commit_latest_capture_edit: 8,
+  replace_latest_capture_with_edit: 9,
   area_selector_origin: [100, 50] satisfies Reply<'areaSelectorOrigin'>,
 
   list_monitors: monitors,

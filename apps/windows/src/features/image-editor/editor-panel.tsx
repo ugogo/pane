@@ -1,5 +1,6 @@
 import {
   CheckIcon,
+  ClipboardIcon,
   Redo2Icon,
   RotateCcwIcon,
   SaveIcon,
@@ -22,10 +23,12 @@ const saveLabels = { idle: 'Save', busy: 'Saving...', done: 'Saved' };
 export function EditorPanel({
   state,
   dispatch,
+  onCopy,
   onSave,
 }: {
   state: EditorState;
   dispatch: Dispatch;
+  onCopy: () => void;
   onSave: () => void;
 }) {
   const { capture, edit, padding, redo, save, tool, undo } = state;
@@ -88,19 +91,29 @@ export function EditorPanel({
 
       <div className="flex-1" />
 
+      <Button
+        disabled={isUnchanged}
+        variant="ghost"
+        onClick={() => dispatch({ type: 'reset' })}
+      >
+        <Button.Icon icon={RotateCcwIcon} />
+        Reset
+      </Button>
       <div className="flex gap-2">
         <Button
           className="flex-1"
-          disabled={isUnchanged}
+          disabled={!capture || save === 'busy'}
+          title="Save and copy (Ctrl+C)"
           variant="secondary"
-          onClick={() => dispatch({ type: 'reset' })}
+          onClick={onCopy}
         >
-          <Button.Icon icon={RotateCcwIcon} />
-          Reset
+          <Button.Icon icon={ClipboardIcon} />
+          Copy
         </Button>
         <Button
           className="flex-1"
           disabled={!capture || save === 'busy'}
+          title="Save (Ctrl+S)"
           onClick={onSave}
         >
           <Button.Icon icon={save === 'done' ? CheckIcon : SaveIcon} />
