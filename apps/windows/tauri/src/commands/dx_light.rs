@@ -21,6 +21,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use hidapi::HidApi;
 use serde::Serialize;
 
+use crate::hardware::LIGHTS;
+
 const VID: u16 = 0x1A86;
 const PID: u16 = 0xFE07;
 
@@ -163,8 +165,7 @@ pub struct DxLightPresence {
     pub product_id: u16,
 }
 
-#[tauri::command]
-pub fn detect_dx_light() -> Result<DxLightPresence, String> {
+pub(crate) fn find_dx_light() -> Result<DxLightPresence, String> {
     let api = HidApi::new().map_err(|e| e.to_string())?;
     let present = api
         .device_list()
@@ -176,23 +177,22 @@ pub fn detect_dx_light() -> Result<DxLightPresence, String> {
     })
 }
 
+#[tauri::command]
+pub async fn detect_dx_light() -> Result<DxLightPresence, String> {
+    LIGHTS.run(find_dx_light).await
+}
+
 /// Push a solid color at the requested brightness to the entire strip.
 /// Brightness is sent as a separate `SetBrightness` packet (Robobloq has a
 /// real brightness register), then color goes via `SetSectionLed`.
 #[tauri::command]
-pub fn apply_dx_light(
-    window: tauri::WebviewWindow,
-    r: u8,
-    g: u8,
-    b: u8,
-    brightness: f64,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    apply_dx_light_inner(r, g, b, brightness)
+pub async fn apply_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+    LIGHTS
+        .run(move || apply_dx_light_inner(r, g, b, brightness))
+        .await
 }
 
-/// Hardware write + state record, callable internally (e.g. wake-restore)
-/// without a caller-window check.
+/// Hardware write + state record, for jobs and background threads.
 pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
     write_dx_light(r, g, b, brightness)?;
     crate::commands::light_state::record(
@@ -256,9 +256,8 @@ pub(crate) fn write_zones(
 }
 
 #[tauri::command]
-pub fn dx_light_off(window: tauri::WebviewWindow) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    dx_light_off_inner()
+pub async fn dx_light_off() -> Result<(), String> {
+    LIGHTS.run(dx_light_off_inner).await
 }
 
 pub(crate) fn dx_light_off_inner() -> Result<(), String> {

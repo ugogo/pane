@@ -2,6 +2,7 @@ mod accent_popup;
 mod brightness_keys;
 mod child_webview_url;
 mod commands;
+mod hardware;
 mod power_notify;
 mod store;
 mod tray;
@@ -100,7 +101,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(commands::restrict_to_owner(tauri::generate_handler![
             commands::metrics::get_process_metrics,
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
@@ -186,7 +187,7 @@ pub fn run() {
             commands::accent::accent_popup_ready,
             commands::accent::get_accent_popup_enabled,
             commands::accent::set_accent_popup_enabled,
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running Pane");
 }

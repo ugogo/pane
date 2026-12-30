@@ -219,6 +219,8 @@ pub fn restore_capture_hotkeys(app: &AppHandle) {
         .restore(app.global_shortcut(), settings);
 }
 
+/// Call from the main thread only. Registering waits for the main thread, where
+/// `on_shortcut` takes the same lock, so any other thread could deadlock.
 fn change_hotkey(
     app: &AppHandle,
     action: CaptureAction,
@@ -296,12 +298,10 @@ pub fn get_capture_hotkeys() -> CaptureHotkeys {
 
 #[tauri::command]
 pub fn set_capture_hotkey(
-    window: tauri::WebviewWindow,
     app: AppHandle,
     action: CaptureAction,
     accelerator: String,
 ) -> Result<HotkeyResult, String> {
-    crate::commands::require_window(&window, &["main"])?;
     let accelerator = accelerator.trim().to_string();
     let binding = Some(accelerator.clone()).filter(|a| !a.is_empty());
     change_hotkey(&app, action, binding)?;
@@ -313,12 +313,7 @@ pub fn set_capture_hotkey(
 }
 
 #[tauri::command]
-pub fn clear_capture_hotkey(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    action: CaptureAction,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub fn clear_capture_hotkey(app: AppHandle, action: CaptureAction) -> Result<(), String> {
     change_hotkey(&app, action, None)
 }
 

@@ -156,6 +156,9 @@ function DisplayPage() {
   const schedule = useDebouncedWrite();
 
   function patchMonitors(updater: (list: MonitorInfo[]) => MonitorInfo[]) {
+    // A read already under way would bring back the value from before the change.
+    void queryClient.cancelQueries({ queryKey: queryKeys.displayMonitors });
+
     queryClient.setQueryData(
       queryKeys.displayMonitors,
       (prev: MonitorInfo[] | undefined) => updater(prev ?? []),
@@ -333,6 +336,7 @@ function DisplayPage() {
             <MonitorRow
               key={m.id}
               monitor={m}
+              disabled={actionBusy}
               onSlide={onSlide}
               onWarmth={onWarmth}
             />
@@ -432,10 +436,12 @@ function MonitorPending({ monitor }: { monitor: MonitorInfo }) {
 
 function MonitorRow({
   monitor: m,
+  disabled,
   onSlide,
   onWarmth,
 }: {
   monitor: MonitorInfo;
+  disabled: boolean;
   onSlide: (id: string, feature: FeatureKey, value: number) => void;
   onWarmth: (id: string, t: number) => void;
 }) {
@@ -458,6 +464,7 @@ function MonitorRow({
                   min={0}
                   max={f.max}
                   step={1}
+                  disabled={disabled}
                   value={f.value}
                   formatValue={(n) => `${pct(n, f.max)}%`}
                   onValueChange={(value) => onSlide(m.id, key, value)}
@@ -484,6 +491,7 @@ function MonitorRow({
               min={0}
               max={100}
               step={1}
+              disabled={disabled}
               value={gainsToWarmth(m)}
               formatValue={(n) => (n === 0 ? 'Default' : `${n}%`)}
               onValueChange={(value) => onWarmth(m.id, value)}

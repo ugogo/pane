@@ -17,11 +17,7 @@ fn format_run_value(exe: &std::path::Path) -> String {
 }
 
 #[tauri::command]
-pub fn set_run_at_startup(
-    window: tauri::WebviewWindow,
-    enabled: bool,
-) -> Result<StartupResult, String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub fn set_run_at_startup(enabled: bool) -> Result<StartupResult, String> {
     apply(enabled)?;
     Ok(StartupResult {
         enabled,

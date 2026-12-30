@@ -1,4 +1,5 @@
 use crate::commands::capture_sound;
+use crate::hardware::CAPTURE;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use image::{imageops::FilterType, ImageBuffer, ImageFormat, Rgba};
 use serde::{Deserialize, Serialize};
@@ -401,21 +402,37 @@ pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<CaptureResult, Stri
 }
 
 #[tauri::command]
-pub fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult, String> {
-    let result = perform_fullscreen_capture(&app)?;
-    capture_sound::play_capture_sound(&app);
-    Ok(result)
+pub async fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult, String> {
+    CAPTURE
+        .run(move || {
+            let result = perform_fullscreen_capture(&app)?;
+            capture_sound::play_capture_sound(&app);
+            Ok(result)
+        })
+        .await
 }
 
 #[tauri::command]
-pub fn capture_region(
+pub async fn capture_region(
     app: AppHandle,
     x: i32,
     y: i32,
     width: u32,
     height: u32,
-    latest: State<'_, LatestCapture>,
 ) -> Result<CaptureResult, String> {
+    CAPTURE
+        .run(move || perform_region_capture(&app, x, y, width, height))
+        .await
+}
+
+fn perform_region_capture(
+    app: &AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<CaptureResult, String> {
+    let latest = app.state::<LatestCapture>();
     if width == 0 || height == 0 {
         return Err("Region width/height must be > 0.".into());
     }
@@ -439,33 +456,33 @@ pub fn capture_region(
     let result = stored.result.clone();
     *latest.0.lock().unwrap() = Some(stored);
     prewarm_latest_capture_full(app.clone());
-    capture_sound::play_capture_sound(&app);
+    capture_sound::play_capture_sound(app);
     Ok(result)
 }
 
 /// Fetched by the preview window after it opens.
 #[tauri::command]
-pub fn take_latest_capture(latest: State<'_, LatestCapture>) -> Option<CaptureResult> {
-    latest
-        .0
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|capture| capture.result.clone())
+pub async fn take_latest_capture(app: AppHandle) -> Result<Option<CaptureResult>, String> {
+    CAPTURE.run(move || read_latest_capture(&app)).await
+}
+
+fn read_latest_capture(app: &AppHandle) -> Result<Option<CaptureResult>, String> {
+    let latest = app.state::<LatestCapture>();
+    let capture = latest.0.lock().unwrap();
+
+    Ok(capture.as_ref().map(|capture| capture.result.clone()))
 }
 
 /// Full-resolution capture as a PNG data URL, for the enlarged preview. The card
 /// uses the cheap downscaled preview; the enlarged view fetches this on demand so
 /// it stays crisp when scaled up.
 #[tauri::command]
-pub fn take_latest_capture_full(
-    window: tauri::WebviewWindow,
-    latest: State<'_, LatestCapture>,
-) -> Result<CaptureResult, String> {
-    crate::commands::require_window(
-        &window,
-        &["capture-zoom", "capture-preview", "image-editor", "main"],
-    )?;
+pub async fn take_latest_capture_full(app: AppHandle) -> Result<CaptureResult, String> {
+    CAPTURE.run(move || encode_latest_capture_full(&app)).await
+}
+
+fn encode_latest_capture_full(app: &AppHandle) -> Result<CaptureResult, String> {
+    let latest = app.state::<LatestCapture>();
     let snapshot = {
         let guard = latest.0.lock().unwrap();
         let capture = guard
@@ -507,12 +524,9 @@ pub fn take_latest_capture_full(
 // instead of blocking the main UI thread while the editor window opens.
 #[tauri::command]
 pub async fn take_latest_capture_edit(
-    window: tauri::WebviewWindow,
     latest: State<'_, LatestCapture>,
     edit_sessions: State<'_, CaptureEditSessions>,
 ) -> Result<CaptureEditResult, String> {
-    crate::commands::require_window(&window, &["image-editor", "main"])?;
-
     // Resolve the edit source and (re)use the cached editor data URL, computing
     // it once per capture. The guard is never held across an await.
     let (source, data_url) = {
@@ -564,8 +578,6 @@ pub async fn commit_latest_capture_edit(
     session_id: u64,
     crop: EditRect,
 ) -> Result<(), String> {
-    crate::commands::require_window(&window, &["image-editor", "main"])?;
-
     if crop.width == 0 || crop.height == 0 {
         return Err("Crop width/height must be > 0.".into());
     }
@@ -615,11 +627,12 @@ pub async fn commit_latest_capture_edit(
 }
 
 #[tauri::command]
-pub fn copy_latest_capture_to_clipboard(
-    window: tauri::WebviewWindow,
-    latest: State<'_, LatestCapture>,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["capture-preview", "main"])?;
+pub async fn copy_latest_capture_to_clipboard(app: AppHandle) -> Result<(), String> {
+    CAPTURE.run(move || copy_latest_capture(&app)).await
+}
+
+fn copy_latest_capture(app: &AppHandle) -> Result<(), String> {
+    let latest = app.state::<LatestCapture>();
     let capture = latest_capture(latest)?;
     let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     clipboard
@@ -632,12 +645,12 @@ pub fn copy_latest_capture_to_clipboard(
 }
 
 #[tauri::command]
-pub fn save_latest_capture_to_desktop(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    latest: State<'_, LatestCapture>,
-) -> Result<String, String> {
-    crate::commands::require_window(&window, &["capture-preview", "main"])?;
+pub async fn save_latest_capture_to_desktop(app: AppHandle) -> Result<String, String> {
+    CAPTURE.run(move || save_latest_capture(&app)).await
+}
+
+fn save_latest_capture(app: &AppHandle) -> Result<String, String> {
+    let latest = app.state::<LatestCapture>();
     let capture = latest_capture(latest)?;
     let bytes = encode_png_bytes(&capture)?;
     let desktop = app.path().desktop_dir().map_err(|e| e.to_string())?;
@@ -654,13 +667,16 @@ pub fn save_latest_capture_to_desktop(
 /// editor renders the result client-side and hands back a `data:image/png`
 /// (or jpeg) URL; we decode the base64 payload and write the raw bytes as-is.
 #[tauri::command]
-pub fn save_edited_capture_to_desktop(
-    window: tauri::WebviewWindow,
+pub async fn save_edited_capture_to_desktop(
     app: AppHandle,
     data_url: String,
 ) -> Result<String, String> {
-    crate::commands::require_window(&window, &["image-editor", "main"])?;
+    CAPTURE
+        .run(move || save_edited_capture(&app, &data_url))
+        .await
+}
 
+fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String, String> {
     let comma = data_url
         .find(',')
         .ok_or_else(|| "Edited image is not a valid data URL.".to_string())?;
@@ -691,14 +707,17 @@ pub fn save_edited_capture_to_desktop(
 /// Replace the latest capture with an edited image from the image editor and
 /// ask the floating preview to refresh against the new capture state.
 #[tauri::command]
-pub fn replace_latest_capture_with_edit(
-    window: tauri::WebviewWindow,
+pub async fn replace_latest_capture_with_edit(
     app: AppHandle,
-    latest: State<'_, LatestCapture>,
     data_url: String,
 ) -> Result<(), String> {
-    crate::commands::require_window(&window, &["image-editor", "main"])?;
+    CAPTURE
+        .run(move || replace_latest_capture(&app, &data_url))
+        .await
+}
 
+fn replace_latest_capture(app: &AppHandle, data_url: &str) -> Result<(), String> {
+    let latest = app.state::<LatestCapture>();
     let comma = data_url
         .find(',')
         .ok_or_else(|| "Edited image is not a valid data URL.".to_string())?;
