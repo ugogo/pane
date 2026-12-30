@@ -29,12 +29,7 @@ export const Route = createFileRoute('/preview')({
 });
 
 type Phase =
-  | 'hidden'
-  | 'slide-in'
-  | 'idle'
-  | 'scale-out'
-  | 'scale-in'
-  | 'closing';
+  'hidden' | 'slide-in' | 'idle' | 'scale-out' | 'scale-in' | 'closing';
 type ActState = 'idle' | 'busy' | 'success';
 
 const CAPTURE_KEYFRAMES = `
