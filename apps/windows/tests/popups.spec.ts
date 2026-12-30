@@ -25,7 +25,7 @@ test('the preview copies, saves, edits, enlarges and closes', async ({
   for (const command of [
     'toggle_capture_zoom',
     'copy_capture_to_clipboard',
-    'save_capture_to_desktop',
+    'save_capture',
     'show_image_editor',
     'hide_capture_preview',
   ]) {
@@ -50,7 +50,7 @@ test('the preview works with the keyboard alone', async ({ pane, page }) => {
   await expect(card).toHaveAttribute('data-phase', 'hidden');
 
   expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
-  expect(pane.calls('save_capture_to_desktop')).toEqual([{ id: 7 }]);
+  expect(pane.calls('save_capture')).toEqual([{ id: 7 }]);
   expect(pane.calls('show_image_editor')).toHaveLength(1);
 });
 
@@ -117,8 +117,18 @@ test('the preview closes after a copy', async ({ pane, page }) => {
   await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
 });
 
+test('a saved capture can be shown in its folder', async ({ pane, page }) => {
+  await pane.open('preview');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Saved' }).click();
+
+  await expect.poll(() => pane.calls('show_saved_capture')).toHaveLength(1);
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
+  expect(pane.calls('save_capture')).toHaveLength(1);
+});
+
 test('the preview shows why an action failed', async ({ pane, page }) => {
-  pane.fail('save_capture_to_desktop', 'The disk is full.');
+  pane.fail('save_capture', 'The disk is full.');
   await pane.open('preview');
   await page.getByRole('button', { name: 'Save' }).click();
 

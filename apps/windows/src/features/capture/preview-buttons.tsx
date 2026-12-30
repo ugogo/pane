@@ -48,6 +48,7 @@ export function ActionButton({
   letter,
   doneLabel,
   run,
+  afterwards,
   onDone,
   onError,
 }: {
@@ -56,11 +57,18 @@ export function ActionButton({
   letter: string;
   doneLabel: string;
   run: () => Promise<unknown>;
+  /** What the button does once its action is done. Otherwise the same again. */
+  afterwards?: {
+    icon: LucideIcon;
+    hint: string;
+    run: () => Promise<unknown>;
+  };
   onDone: () => void;
   onError: (error: unknown) => void;
 }) {
   const [status, setStatus] = useState<'idle' | 'busy' | 'done'>('idle');
   const isDone = status === 'done';
+  const next = isDone ? afterwards : undefined;
 
   function start() {
     setStatus('busy');
@@ -79,7 +87,7 @@ export function ActionButton({
   useKeyDown((event) => {
     if (!isCtrl(event, letter)) return;
     event.preventDefault();
-    if (!event.repeat && status !== 'busy') start();
+    if (!event.repeat && status !== 'busy' && !next) start();
   });
 
   return (
@@ -88,11 +96,11 @@ export function ActionButton({
       data-busy={status === 'busy' ? '' : undefined}
       data-done={isDone ? '' : undefined}
       disabled={status === 'busy'}
-      title={`${label} (Ctrl+${letter})`}
+      title={next ? next.hint : `${label} (Ctrl+${letter})`}
       variant="outline"
-      onClick={start}
+      onClick={() => (next ? void next.run().catch(onError) : start())}
     >
-      <Button.Icon icon={isDone ? CheckIcon : icon} />
+      <Button.Icon icon={isDone ? (next?.icon ?? CheckIcon) : icon} />
       {isDone ? doneLabel : label}
     </Button>
   );

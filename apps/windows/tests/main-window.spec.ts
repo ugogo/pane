@@ -262,3 +262,19 @@ test('Rust decides whether the window shows at the start', async ({ pane }) => {
   await expect.poll(() => pane.calls('main_window_ready')).toHaveLength(1);
   expect(pane.calls('plugin:window|show')).toEqual([]);
 });
+
+test('the folder for captures can be changed', async ({ pane, page }) => {
+  pane.reply('save_captures_to_desktop', {
+    path: 'C:\\Users\\Sam\\Desktop',
+    isDesktop: true,
+  });
+  pane.reply('choose_capture_folder', { path: 'D:\\Shots', isDesktop: false });
+  await pane.open('capture');
+
+  await page.getByRole('button', { name: 'Use Desktop' }).click();
+  await expect(page.getByText('C:\\Users\\Sam\\Desktop')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use Desktop' })).toBeHidden();
+
+  await page.getByRole('button', { name: 'Change…' }).click();
+  await expect(page.getByText('D:\\Shots')).toBeVisible();
+});

@@ -22,6 +22,7 @@ import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import { useActionStatus } from '@/lib/use-action-status';
 import { CaptureCard } from './capture-card';
+import { FolderCard } from './folder-card';
 
 const captures = [
   {
@@ -138,6 +139,8 @@ export function CapturePage() {
           />
         ))}
       </Grid>
+
+      <FolderCard onError={showError} />
 
       <Card>
         <Card.Content>

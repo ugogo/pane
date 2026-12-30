@@ -37,6 +37,12 @@ export interface CaptureEdit {
   crop: CropArea;
 }
 
+/** Where captures are saved. */
+export interface CaptureFolder {
+  path: string;
+  isDesktop: boolean;
+}
+
 export interface CaptureHotkeys {
   fullscreen: string;
   area: string;
@@ -266,8 +272,26 @@ export function copyCaptureToClipboard(id: number) {
   return invoke<void>('copy_capture_to_clipboard', { id });
 }
 
-export function saveCaptureToDesktop(id: number) {
-  return invoke<string>('save_capture_to_desktop', { id });
+export function saveCapture(id: number) {
+  return invoke<void>('save_capture', { id });
+}
+
+/** Shows the file that was saved last in Explorer. */
+export function showSavedCapture() {
+  return invoke<void>('show_saved_capture');
+}
+
+export function getCaptureFolder() {
+  return invoke<CaptureFolder>('get_capture_folder');
+}
+
+/** Lets the user choose a folder. Nothing changes when they cancel. */
+export function chooseCaptureFolder() {
+  return invoke<CaptureFolder>('choose_capture_folder');
+}
+
+export function saveCapturesToDesktop() {
+  return invoke<CaptureFolder>('save_captures_to_desktop');
 }
 
 /**

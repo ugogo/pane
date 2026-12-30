@@ -90,6 +90,10 @@ export const replies = {
     fullscreen: 'Ctrl+Shift+1',
     area: '',
   } satisfies Reply<'getCaptureHotkeys'>,
+  get_capture_folder: {
+    path: 'C:\\Users\\Sam\\Pictures\\Captures',
+    isDesktop: false,
+  } satisfies Reply<'getCaptureFolder'>,
   take_latest_capture: capture,
   take_latest_capture_full: capture,
   take_latest_capture_edit: {

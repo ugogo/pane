@@ -5,7 +5,13 @@ import {
   useRef,
   type AnimationEvent,
 } from 'react';
-import { ClipboardIcon, DownloadIcon, PenIcon, XIcon } from 'lucide-react';
+import {
+  ClipboardIcon,
+  DownloadIcon,
+  FolderOpenIcon,
+  PenIcon,
+  XIcon,
+} from 'lucide-react';
 import { Badge } from '@pickle-ui/react/badge';
 import { afterPaint } from '@/lib/after-paint';
 import { cn } from '@/lib/cn';
@@ -13,8 +19,9 @@ import {
   copyCaptureToClipboard,
   hideCapturePreview,
   previewReady,
-  saveCaptureToDesktop,
+  saveCapture,
   showImageEditor,
+  showSavedCapture,
   takeLatestCapture,
   toggleCaptureZoom,
 } from '@/lib/commands';
@@ -27,8 +34,10 @@ import { ActionButton, CornerButton, onHover } from './preview-buttons';
 import { initialState, previewReducer } from './preview-state';
 import './preview.css';
 
-/** After a copy or a save, in milliseconds. */
-const CLOSE_DELAY = 2200;
+/** After a copy, in milliseconds. */
+const COPIED_CLOSE_DELAY = 2200;
+/** Leaves time to open the folder. */
+const SAVED_CLOSE_DELAY = 4000;
 
 /** Waits for the image too, so that the window never shows without it. */
 async function loadCapture() {
@@ -117,9 +126,9 @@ export function PreviewPage() {
     dispatch({ type: 'animation-end' });
   }
 
-  function closeSoon() {
+  function closeSoon(delay: number) {
     window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(close, CLOSE_DELAY);
+    closeTimer.current = window.setTimeout(close, delay);
   }
 
   return (
@@ -154,7 +163,7 @@ export function PreviewPage() {
                 letter="C"
                 doneLabel="Copied"
                 run={() => copyCaptureToClipboard(capture.id)}
-                onDone={closeSoon}
+                onDone={() => closeSoon(COPIED_CLOSE_DELAY)}
                 onError={showError}
               />
               <ActionButton
@@ -162,8 +171,13 @@ export function PreviewPage() {
                 label="Save"
                 letter="S"
                 doneLabel="Saved"
-                run={() => saveCaptureToDesktop(capture.id)}
-                onDone={closeSoon}
+                run={() => saveCapture(capture.id)}
+                afterwards={{
+                  icon: FolderOpenIcon,
+                  hint: 'Show in folder',
+                  run: () => showSavedCapture().then(close),
+                }}
+                onDone={() => closeSoon(SAVED_CLOSE_DELAY)}
                 onError={showError}
               />
             </div>

@@ -30,6 +30,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(StartTime(boot))
         .register_asynchronous_uri_scheme_protocol(capture_images::SCHEME, capture_images::respond)
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
@@ -107,7 +108,11 @@ pub fn run() {
             commands::capture::take_latest_capture_edit,
             commands::capture::commit_latest_capture_edit,
             commands::capture::copy_capture_to_clipboard,
-            commands::capture::save_capture_to_desktop,
+            commands::capture::save_capture,
+            commands::capture::show_saved_capture,
+            commands::capture::get_capture_folder,
+            commands::capture::choose_capture_folder,
+            commands::capture::save_captures_to_desktop,
             commands::capture::replace_latest_capture_with_edit,
             commands::capture::finish_edit,
             commands::lights::list_lights,
