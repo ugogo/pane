@@ -150,6 +150,10 @@ function connectToBackend(label: string) {
   let lastId = 0;
   window.__callbacks = new Map();
 
+  // The page sends its calls to the test as JSON.
+  const toBase64 = (bytes: Uint8Array) =>
+    btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+
   Object.assign(window, {
     __TAURI_INTERNALS__: {
       metadata: {
@@ -162,8 +166,11 @@ function connectToBackend(label: string) {
         return lastId;
       },
       unregisterCallback: (id: number) => window.__callbacks.delete(id),
-      async invoke(command: string, args?: Args) {
-        const answer = await window.__callBackend(command, args);
+      async invoke(command: string, args?: Args | Uint8Array) {
+        const answer = await window.__callBackend(
+          command,
+          args instanceof Uint8Array ? { bytes: toBase64(args) } : args,
+        );
         if ('error' in answer) throw answer.error;
         return answer.value;
       },

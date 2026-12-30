@@ -183,6 +183,10 @@ Return `pane_core::Result`. Give an error a precise `ErrorCode` when the UI or a
 
 `async fn` is required for any command that creates, closes, or reconfigures a window. Sync commands run on the main thread; `WebviewWindowBuilder::build()` also needs the main thread — you get a silent deadlock, the window appears as `about:blank`, and all subsequent IPC hangs.
 
+### Images
+
+Do not send an image through a command: as base64 in JSON it is a third larger and has to be read twice. A command returns an address (`http://capture.localhost/…`), which `apps/windows/tauri/src/capture_images.rs` serves, and an `<img crossOrigin="anonymous">` loads it. The other way, a command takes a `tauri::ipc::Request` and gets the plain bytes.
+
 ### Slow work freezes every window
 
 A plain `fn` command runs on the main thread. A command that talks to a device, encodes an image or may wait must be an `async fn` that hands its work to a queue in `apps/windows/tauri/src/hardware.rs`:

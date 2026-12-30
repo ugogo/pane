@@ -5,6 +5,7 @@ mod error;
 
 pub mod accents;
 pub mod audio;
+pub mod capture;
 pub mod display;
 pub mod hotkeys;
 pub mod lights;

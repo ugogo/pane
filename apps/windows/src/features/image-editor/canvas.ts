@@ -8,15 +8,6 @@ const HIGHLIGHT_OPACITY = 0.35;
 /** The shadow of the capture on its background. */
 export const SHADOW = { blur: 32, y: 12, color: 'rgba(15, 23, 42, 0.35)' };
 
-export function loadImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Unable to load capture image.'));
-    image.src = src;
-  });
-}
-
 /** Draws one part of the capture, with its annotations, at full size. */
 export function drawCapture(
   canvas: HTMLCanvasElement,
@@ -38,8 +29,8 @@ export function drawCapture(
   context.restore();
 }
 
-/** The edited capture as a PNG, in a data URL. */
-export function renderEdit(
+/** The edited capture as a PNG. */
+export async function renderEdit(
   image: HTMLImageElement,
   { crop, annotations }: Edit,
   padding: number,
@@ -48,9 +39,19 @@ export function renderEdit(
   const canvas = document.createElement('canvas');
   drawCapture(canvas, image, crop, annotations);
 
-  return padding > 0
-    ? withBackground(canvas, padding, background).toDataURL()
-    : canvas.toDataURL();
+  return toPng(
+    padding > 0 ? withBackground(canvas, padding, background) : canvas,
+  );
+}
+
+async function toPng(canvas: HTMLCanvasElement) {
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve),
+  );
+
+  if (!blob) throw new Error('The edited capture is too large.');
+
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 function withBackground(

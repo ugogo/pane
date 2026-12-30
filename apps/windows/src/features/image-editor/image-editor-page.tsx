@@ -4,8 +4,8 @@ import { Alert } from '@pickle-ui/react/alert';
 import { ChildWindowTitlebar } from '@/components/shell/child-window-titlebar';
 import { hideImageEditor, takeLatestCaptureEdit } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
+import { loadImage } from '@/lib/load-image';
 import { useTauriEvent } from '@/lib/use-tauri-event';
-import { loadImage } from './canvas';
 import { EditorPanel } from './editor-panel';
 import { EditorStage } from './editor-stage';
 import { editorReducer, initialState, type Capture } from './editor-state';
@@ -15,9 +15,8 @@ import { useShortcuts } from './use-shortcuts';
 import './image-editor.css';
 
 async function takeCapture(): Promise<{ capture: Capture; crop: Rect }> {
-  const { crop, dataUrl, height, sessionId, width } =
-    await takeLatestCaptureEdit();
-  const image = await loadImage(dataUrl);
+  const { crop, height, sessionId, url, width } = await takeLatestCaptureEdit();
+  const image = await loadImage(url);
 
   return {
     capture: { image, sessionId, size: { width, height } },

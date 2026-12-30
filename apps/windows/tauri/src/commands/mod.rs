@@ -6,7 +6,6 @@ pub mod accent;
 pub mod ambient;
 pub mod audio;
 pub mod capture;
-pub mod capture_sound;
 pub mod hotkeys;
 pub mod lights;
 pub mod metrics;

@@ -1,5 +1,6 @@
 mod accent_popup;
 mod brightness_keys;
+mod capture_images;
 mod commands;
 mod hardware;
 mod platform;
@@ -10,7 +11,6 @@ mod settings;
 mod tray;
 
 use commands::ambient::AmbientSync;
-use commands::capture::{CaptureEditSessions, LatestCapture};
 use commands::metrics::StartTime;
 use hardware::LIGHTS;
 use services::lights::{lights, log_failures};
@@ -29,9 +29,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(StartTime(boot))
-        .manage(LatestCapture::default())
-        .manage(CaptureEditSessions::default())
         .manage(AmbientSync::default())
+        .register_asynchronous_uri_scheme_protocol(capture_images::SCHEME, capture_images::respond)
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(

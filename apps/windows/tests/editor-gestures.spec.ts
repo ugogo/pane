@@ -122,8 +122,8 @@ test('annotations are drawn and saved in the image', async ({ pane, page }) => {
   const saves = () => pane.calls('replace_latest_capture_with_edit');
   await expect.poll(saves).toHaveLength(1);
 
-  const [, data] = String(saves()[0].dataUrl).split(',');
-  expect(Buffer.from(data, 'base64')).toMatchSnapshot('editor-saved.png', {
+  const saved = Buffer.from(String(saves()[0].bytes), 'base64');
+  expect(saved).toMatchSnapshot('editor-saved.png', {
     maxDiffPixels: 10,
   });
 });

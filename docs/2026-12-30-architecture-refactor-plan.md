@@ -166,7 +166,10 @@ unchanged except where intended.
 
 1. ~~One capture path with one retry policy.~~ Done early, in phase 3.
 2. ~~Shared window placement code.~~ Done: `popups.rs` and `pane-core/placement.rs`.
-3. Send images as binary rather than base64, and measure before and after.
+3. ~~Send images as binary rather than base64, and measure before and after.~~
+   Done: Rust serves them at `http://capture.localhost`. With a 4K picture, on the
+   build machine: 50 ms before and 28 ms after from the picture to the preview, and
+   115 ms before and 75 ms after to load the image in the editor.
 
 _Done when:_ both capture entry points run the same code, and time-to-preview is
 no worse than today.

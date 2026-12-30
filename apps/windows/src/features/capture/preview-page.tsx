@@ -19,6 +19,7 @@ import {
   toggleCaptureZoom,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
+import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
@@ -27,6 +28,14 @@ import './preview.css';
 
 /** After a copy or a save, in milliseconds. */
 const CLOSE_DELAY = 2200;
+
+/** Waits for the image too, so that the window never shows without it. */
+async function loadCapture() {
+  const capture = await takeLatestCapture();
+  if (capture) await loadImage(capture.url);
+
+  return capture;
+}
 
 /** The latest capture in a small window that slides in over the desktop. */
 export function PreviewPage() {
@@ -44,14 +53,17 @@ export function PreviewPage() {
     latestRequest.current += 1;
     const id = latestRequest.current;
 
-    takeLatestCapture()
+    loadCapture()
       .then((latest) => {
         if (id !== latestRequest.current) return;
         if (latest) dispatch({ type: 'show', capture: { ...latest, id } });
         // An empty window would only be in the way of the desktop.
         else return hideCapturePreview();
       })
-      .catch(showError);
+      .catch((e: unknown) => {
+        // The image of a capture is gone once there is another one.
+        if (id === latestRequest.current) showError(e);
+      });
   }
 
   const loadFirst = useEffectEvent(load);
@@ -116,8 +128,9 @@ export function PreviewPage() {
             <img
               alt="Capture preview"
               className="pointer-events-none size-full object-contain outline -outline-offset-1 outline-white/10"
+              crossOrigin="anonymous"
               draggable={false}
-              src={capture.dataUrl}
+              src={capture.url}
             />
             <div
               key={capture.id}
