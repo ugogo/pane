@@ -51,7 +51,7 @@ function labelFromStatus(status: Status) {
     case 'fail':
       return 'Error';
     case 'disabled':
-      return 'Off';
+      return 'Unavailable';
     case 'idle':
       return null;
   }

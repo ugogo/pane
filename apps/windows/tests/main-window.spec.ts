@@ -195,9 +195,9 @@ test('a capture shortcut can be recorded and cleared', async ({
 
   await shortcut.click();
   await page.keyboard.down('Control');
-  await expect(shortcut).toHaveText('CmdOrCtrl');
+  await expect(shortcut).toHaveText('Ctrl');
   await page.keyboard.press('Shift+ArrowUp');
-  await expect(shortcut).toHaveText('CmdOrCtrl+Shift+Up');
+  await expect(shortcut).toHaveText('Ctrl+Shift+Up');
   await page.keyboard.up('Control');
 
   await shortcut.click();
@@ -277,4 +277,14 @@ test('the folder for captures can be changed', async ({ pane, page }) => {
 
   await page.getByRole('button', { name: 'Change…' }).click();
   await expect(page.getByText('D:\\Shots')).toBeVisible();
+});
+
+test('Pane opens on the last page', async ({ pane, page }) => {
+  await pane.open('');
+  await expect(page).toHaveURL(/capture$/);
+  await pane.goTo('Sound');
+  await expect(page).toHaveURL(/sound$/);
+
+  await page.goto('/');
+  await expect(page).toHaveURL(/sound$/);
 });

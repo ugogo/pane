@@ -4,6 +4,7 @@ import { Text } from '@pickle-ui/react/text';
 import { AppNavLink } from './app-nav-link';
 import { AppSidebar } from './app-sidebar';
 import { AppTitlebar } from './app-titlebar';
+import { rememberPage } from './last-page';
 import { modules } from './modules';
 import { UpdateNotice } from './update-notice';
 
@@ -22,6 +23,7 @@ export function MainShell({
 
   useLayoutEffect(() => {
     scroller.current?.scrollTo({ top: 0, behavior: 'instant' });
+    rememberPage(pathname);
   }, [pathname]);
 
   return (

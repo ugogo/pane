@@ -31,6 +31,13 @@ export function keyName({ code }: KeyboardEvent): string | null {
   return names[code] ?? (SAME_NAME.test(code) ? code : null);
 }
 
+const shown: Record<string, string> = { CmdOrCtrl: 'Ctrl', Super: 'Win' };
+
+/** The keys of a shortcut as they are called on a Windows keyboard. */
+export function keyLabels(shortcut: string) {
+  return shortcut.split('+').map((key) => shown[key] ?? key);
+}
+
 export function heldModifiers(event: KeyboardEvent) {
   const { altKey, ctrlKey, metaKey, shiftKey } = event;
 

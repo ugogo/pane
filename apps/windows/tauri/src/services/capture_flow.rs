@@ -7,12 +7,15 @@ use std::time::Duration;
 use pane_core::capture::Capture;
 use pane_core::hotkeys::CaptureAction;
 use pane_core::{Error, ErrorCode, Result};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::hardware::CAPTURE;
 use crate::platform::capture_sound;
 use crate::popups::{self, Popup};
 use crate::services::captures::{self, captures};
+
+/// How long Windows takes to fade a window or a menu out.
+const FADE_OUT: Duration = Duration::from_millis(250);
 
 /// Why the last capture failed. The preview shows this until it is closed, because
 /// no other window may be open to tell the user.
@@ -49,6 +52,22 @@ pub async fn run_shortcut(app: &AppHandle, action: CaptureAction) {
 
 pub async fn take_screen(app: &AppHandle) -> Result<()> {
     CAPTURE.run(captures::take_screen).await?;
+    show_new_capture(app)
+}
+
+/// For the button in the main window, which would otherwise be in the picture.
+pub async fn take_screen_behind_pane(app: &AppHandle) -> Result<()> {
+    let main = app
+        .get_webview_window("main")
+        .ok_or("The main window is missing.")?;
+
+    main.hide().map_err(Error::failed)?;
+    tokio::time::sleep(FADE_OUT).await;
+    let taken = CAPTURE.run(captures::take_screen).await;
+    let shown = main.show().map_err(Error::failed);
+
+    taken?;
+    shown?;
     show_new_capture(app)
 }
 

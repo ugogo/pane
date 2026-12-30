@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@pickle-ui/react/button';
-import { heldModifiers, keyName } from './shortcut';
+import { heldModifiers, keyLabels, keyName } from './shortcut';
 
 /** Records the next shortcut pressed. Escape cancels, Backspace clears. */
 export function ShortcutInput({
@@ -62,8 +62,8 @@ export function ShortcutInput({
       onKeyUp={(event) => setHeld((keys) => keys && heldModifiers(event))}
     >
       {held
-        ? held.join('+') || 'Press a chord…'
-        : value || 'Click and press a chord'}
+        ? keyLabels(held.join('+')).join('+') || 'Press a chord…'
+        : keyLabels(value).join('+') || 'Click and press a chord'}
     </Button>
   );
 }
