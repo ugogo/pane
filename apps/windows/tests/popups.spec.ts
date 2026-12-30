@@ -33,6 +33,27 @@ test('the preview copies, saves, edits, enlarges and closes', async ({
   }
 });
 
+test('the preview works with the keyboard alone', async ({ pane, page }) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  await page.keyboard.press('Control+C');
+  // Nothing is hovered, so this only shows because of the key.
+  const copied = page.getByRole('button', { name: 'Copied' });
+  await expect(copied.locator('..')).toHaveCSS('opacity', '1');
+
+  await page.keyboard.press('Control+S');
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await page.keyboard.press('e');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+
+  expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
+  expect(pane.calls('save_capture_to_desktop')).toEqual([{ id: 7 }]);
+  expect(pane.calls('show_image_editor')).toHaveLength(1);
+});
+
 test('the preview shows again after it was closed', async ({ pane, page }) => {
   await pane.open('preview');
   const card = page.locator('.capture-preview');

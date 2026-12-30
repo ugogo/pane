@@ -6,6 +6,7 @@ import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
+import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
 async function loadCapture() {
@@ -44,17 +45,11 @@ export function CaptureZoomPage() {
     load();
   });
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space' && event.code !== 'Escape') return;
-      event.preventDefault();
-      void hideCaptureZoom();
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useKeyDown((event) => {
+    if (event.code !== 'Space' && event.code !== 'Escape') return;
+    event.preventDefault();
+    void hideCaptureZoom();
+  });
 
   return (
     <div

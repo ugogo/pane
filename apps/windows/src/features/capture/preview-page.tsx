@@ -21,6 +21,7 @@ import {
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
+import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
 import { initialState, previewReducer } from './preview-state';
@@ -83,31 +84,37 @@ export function PreviewPage() {
     return () => cancel();
   }, [phase, capture]);
 
-  const toggleZoom = useEffectEvent(() => {
-    if (capture) toggleCaptureZoom().catch(showError);
-  });
+  function close() {
+    window.clearTimeout(closeTimer.current);
+    dispatch({ type: 'close' });
+  }
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space') return;
-      event.preventDefault();
-      toggleZoom();
+  function edit() {
+    void showImageEditor().catch(showError);
+  }
+
+  useKeyDown((event) => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+
+    switch (event.code) {
+      case 'Escape':
+        close();
+        break;
+      case 'KeyE':
+        if (capture) edit();
+        break;
+      case 'Space':
+        // It would also press the button that has the focus.
+        event.preventDefault();
+        if (capture) toggleCaptureZoom().catch(showError);
+        break;
     }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  });
 
   function onAnimationEnd(event: AnimationEvent) {
     if (event.target !== event.currentTarget) return;
     if (phase === 'closing') hideCapturePreview().catch(showError);
     dispatch({ type: 'animation-end' });
-  }
-
-  function close() {
-    window.clearTimeout(closeTimer.current);
-    dispatch({ type: 'close' });
   }
 
   function closeSoon() {
@@ -137,11 +144,14 @@ export function PreviewPage() {
               className={cn(
                 'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay backdrop-blur-[1px]',
                 onHover,
+                // A key can run an action while nothing is hovered.
+                'has-data-busy:opacity-100 has-data-done:opacity-100',
               )}
             >
               <ActionButton
                 icon={ClipboardIcon}
                 label="Copy"
+                letter="C"
                 doneLabel="Copied"
                 run={() => copyCaptureToClipboard(capture.id)}
                 onDone={closeSoon}
@@ -150,6 +160,7 @@ export function PreviewPage() {
               <ActionButton
                 icon={DownloadIcon}
                 label="Save"
+                letter="S"
                 doneLabel="Saved"
                 run={() => saveCaptureToDesktop(capture.id)}
                 onDone={closeSoon}
@@ -160,7 +171,8 @@ export function PreviewPage() {
               className="left-1.5"
               icon={PenIcon}
               label="Edit capture"
-              onClick={() => void showImageEditor().catch(showError)}
+              hint="Edit (E)"
+              onClick={edit}
             />
             <Badge
               className={cn(
@@ -185,6 +197,7 @@ export function PreviewPage() {
           className="right-1.5"
           icon={XIcon}
           label="Close preview"
+          hint="Close (Esc)"
           onClick={close}
         />
       </div>

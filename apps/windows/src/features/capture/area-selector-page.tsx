@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { Badge } from '@pickle-ui/react/badge';
 import { cn } from '@/lib/cn';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { overlayControl } from '@/lib/overlay-control';
+import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
 /** A smaller area counts as a click, which cancels. */
@@ -61,15 +62,9 @@ export function AreaSelectorPage() {
     setError(null);
   });
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') void hideAreaSelector();
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useKeyDown((event) => {
+    if (event.key === 'Escape') void hideAreaSelector();
+  });
 
   function onPointerDown(event: PointerEvent) {
     if (isCapturing.current) return;

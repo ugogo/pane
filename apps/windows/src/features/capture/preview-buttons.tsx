@@ -3,6 +3,7 @@ import { CheckIcon, type LucideIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
 import { cn } from '@/lib/cn';
 import { overlayControl } from '@/lib/overlay-control';
+import { isCtrl, useKeyDown } from '@/lib/use-key-down';
 
 /** For what shows only while the preview is hovered or has the focus. */
 export const onHover =
@@ -12,11 +13,13 @@ export function CornerButton({
   className,
   icon,
   label,
+  hint,
   onClick,
 }: {
   className: string;
   icon: LucideIcon;
   label: string;
+  hint: string;
   onClick: () => void;
 }) {
   return (
@@ -29,6 +32,7 @@ export function CornerButton({
         className,
       )}
       size="icon-sm"
+      title={hint}
       variant="outline"
       onClick={onClick}
     >
@@ -37,10 +41,11 @@ export function CornerButton({
   );
 }
 
-/** A button that says when its action is done. */
+/** A button that says when its action is done. Ctrl and the letter do the same. */
 export function ActionButton({
   icon,
   label,
+  letter,
   doneLabel,
   run,
   onDone,
@@ -48,6 +53,7 @@ export function ActionButton({
 }: {
   icon: LucideIcon;
   label: string;
+  letter: string;
   doneLabel: string;
   run: () => Promise<unknown>;
   onDone: () => void;
@@ -70,10 +76,19 @@ export function ActionButton({
     );
   }
 
+  useKeyDown((event) => {
+    if (!isCtrl(event, letter)) return;
+    event.preventDefault();
+    if (!event.repeat && status !== 'busy') start();
+  });
+
   return (
     <Button
       className={overlayControl}
+      data-busy={status === 'busy' ? '' : undefined}
+      data-done={isDone ? '' : undefined}
       disabled={status === 'busy'}
+      title={`${label} (Ctrl+${letter})`}
       variant="outline"
       onClick={start}
     >
