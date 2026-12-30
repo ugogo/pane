@@ -9,7 +9,7 @@
  * content cards so feedback reads consistently across shell routes.
  */
 import type { ReactNode } from 'react';
-import { StatusText } from '@/components/features/status-ui';
+import { StatusText } from '@/components/status-ui';
 import type { Status } from '@/lib/status';
 
 export function PageStatus({

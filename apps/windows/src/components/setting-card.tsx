@@ -1,0 +1,39 @@
+import type { ReactNode } from 'react';
+import { Card } from '@pickle-ui/react/card';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
+
+/** One setting: what it does on the left, its control on the right. */
+export function SettingCard({
+  title,
+  description,
+  control,
+  children,
+}: {
+  title: string;
+  description: string;
+  control: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <Card>
+      <Card.Content>
+        <YStack gap={2}>
+          <XStack align="center" gap={4} justify="between">
+            <div className="min-w-0 flex-1">
+              <YStack gap={1}>
+                <Text as="h2" weight="bold">
+                  {title}
+                </Text>
+                <Text tone="muted">{description}</Text>
+              </YStack>
+            </div>
+            {control}
+          </XStack>
+          {children}
+        </YStack>
+      </Card.Content>
+    </Card>
+  );
+}

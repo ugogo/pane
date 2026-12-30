@@ -58,9 +58,16 @@ test('saving a preset takes the current state of every light', async ({
   pane,
   page,
 }) => {
-  page.on('dialog', (dialog) => void dialog.accept('Film'));
   await pane.open('lights');
-  await page.getByRole('button', { name: /Save/ }).click();
+  await page.getByRole('button', { name: '+ Save preset' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Save preset' });
+  const save = dialog.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+
+  await dialog.getByLabel('Preset name').fill(' Film ');
+  await save.click();
+  await expect(dialog).toBeHidden();
 
   await expect(page.getByText('Saved "Film".')).toBeVisible();
   expect(pane.calls('save_light_preset')).toEqual([

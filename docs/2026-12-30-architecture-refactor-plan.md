@@ -152,9 +152,10 @@ _Done when:_ renaming a Rust field breaks the TypeScript build.
 
 1. Image editor: extract the geometry and the reducer with tests, then the
    canvas, the gestures and the views.
-2. One preset component for lights and display, with a Pickle dialog in place of
-   `window.prompt`.
-3. Move the remaining routes into `features/`, with a single module list.
+2. ~~One preset component for lights and display, with a Pickle dialog in place
+   of `window.prompt`.~~ Done.
+3. Move the remaining routes into `features/`, with a single module list. Done
+   for the main window; the popups remain.
 4. Use Pickle components where Pane has its own copy, and delete unused tokens.
 
 _Done when:_ no route file exceeds about 150 lines, and the screenshots are

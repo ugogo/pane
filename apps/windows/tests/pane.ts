@@ -21,7 +21,7 @@ class Pane {
   #calls: { command: string; args: Args }[] = [];
   #listeners = new Map<number, string>();
   #replies: Record<string, unknown> = { ...replies };
-  #failures = new Map<string, { code: string; message: string }>();
+  #failures = new Map<string, unknown>();
   #held = new Map<string, (() => void)[]>();
   #window = 'main';
 
@@ -66,7 +66,12 @@ class Pane {
   }
 
   fail(command: string, message: string) {
-    this.#failures.set(command, { code: 'failed', message });
+    // A plugin gives its errors as text, without a code.
+    const isPlugin = command.startsWith('plugin:');
+    this.#failures.set(
+      command,
+      isPlugin ? message : { code: 'failed', message },
+    );
   }
 
   /** Answer new calls to a command with what is known now, but only on `release`. */

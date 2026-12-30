@@ -1,0 +1,64 @@
+import { useState, type KeyboardEvent } from 'react';
+import { Button } from '@pickle-ui/react/button';
+import { heldModifiers, keyName } from './shortcut';
+
+/** Records the next shortcut pressed. Escape cancels, Backspace clears. */
+export function ShortcutInput({
+  label,
+  value,
+  onCommit,
+  onClear,
+}: {
+  label: string;
+  value: string;
+  onCommit: (shortcut: string) => void;
+  onClear: () => void;
+}) {
+  /** The keys held so far, or null while not recording. */
+  const [held, setHeld] = useState<string[] | null>(null);
+
+  function press(event: KeyboardEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.key === 'Escape') {
+      event.currentTarget.blur();
+      return;
+    }
+
+    const modifiers = heldModifiers(event);
+
+    if (modifiers.length === 0 && ['Backspace', 'Delete'].includes(event.key)) {
+      setHeld([]);
+      onClear();
+      return;
+    }
+
+    const key = keyName(event);
+
+    if (!key) {
+      setHeld(modifiers);
+      return;
+    }
+
+    onCommit([...modifiers, key].join('+'));
+    event.currentTarget.blur();
+  }
+
+  return (
+    <Button
+      variant="outline"
+      aria-label={label}
+      aria-pressed={held ? true : undefined}
+      className="w-full justify-start"
+      onFocus={() => setHeld([])}
+      onBlur={() => setHeld(null)}
+      onKeyDown={press}
+      onKeyUp={(event) => setHeld((keys) => keys && heldModifiers(event))}
+    >
+      {held
+        ? held.join('+') || 'Press a chord…'
+        : value || 'Click and press a chord'}
+    </Button>
+  );
+}
