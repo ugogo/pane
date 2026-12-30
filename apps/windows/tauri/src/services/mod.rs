@@ -2,3 +2,4 @@
 //! power events all go through these.
 
 pub mod lights;
+pub mod monitors;

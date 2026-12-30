@@ -5,7 +5,32 @@ use serde::{Deserialize, Serialize};
 use crate::presets::{clean_name, Named};
 use crate::Result;
 
-/// One adjustable DDC/CI control on a monitor.
+mod service;
+
+pub use service::{MonitorDriver, Monitors, Screen};
+
+/// What Pane can change on a monitor. The gains set the white balance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Control {
+    Brightness,
+    Contrast,
+    RedGain,
+    GreenGain,
+    BlueGain,
+}
+
+impl Control {
+    pub const ALL: [Self; 5] = [
+        Self::Brightness,
+        Self::Contrast,
+        Self::RedGain,
+        Self::GreenGain,
+        Self::BlueGain,
+    ];
+}
+
+/// The state of one control on a monitor.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Feature {
@@ -37,16 +62,26 @@ pub struct MonitorInfo {
     /// Enumeration index as a string — stable within a session.
     pub id: String,
     pub name: String,
-    /// True once the monitor's DDC/CI bus answered (the brightness canary read
-    /// succeeded). False means the bus wasn't ready — the other feature values
-    /// are not trustworthy and the UI should keep waiting rather than display
-    /// them. Distinguishes "couldn't read yet" from "control genuinely absent".
+    /// False when the monitor has not answered yet. Its values then mean
+    /// nothing, and the UI should read again instead of showing them.
     pub ready: bool,
     pub brightness: Feature,
     pub contrast: Feature,
     pub red_gain: Feature,
     pub green_gain: Feature,
     pub blue_gain: Feature,
+}
+
+impl MonitorInfo {
+    fn feature(&mut self, control: Control) -> &mut Feature {
+        match control {
+            Control::Brightness => &mut self.brightness,
+            Control::Contrast => &mut self.contrast,
+            Control::RedGain => &mut self.red_gain,
+            Control::GreenGain => &mut self.green_gain,
+            Control::BlueGain => &mut self.blue_gain,
+        }
+    }
 }
 
 /// A reusable target, stored as percentages so it applies across monitors with
@@ -76,6 +111,16 @@ impl Named for Preset {
 }
 
 impl Preset {
+    fn pct(&self, control: Control) -> u8 {
+        match control {
+            Control::Brightness => self.brightness_pct,
+            Control::Contrast => self.contrast_pct,
+            Control::RedGain => self.red_gain_pct,
+            Control::GreenGain => self.green_gain_pct,
+            Control::BlueGain => self.blue_gain_pct,
+        }
+    }
+
     /// Trim the name and cap every percentage at 100. Fails on an empty name.
     pub fn validated(self) -> Result<Self> {
         Ok(Self {

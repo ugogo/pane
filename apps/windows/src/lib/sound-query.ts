@@ -1,33 +1,34 @@
 import {
-  getInputVolume,
-  getOutputVolume,
-  listInputDevices,
-  listOutputDevices,
+  getVolume,
+  listAudioDevices,
   type AudioDevice,
-  type VolumeInfo,
+  type AudioDirection,
+  type Volume,
 } from '@/lib/commands';
 import { readQueryPart } from '@/lib/query-parts';
 import type { Status } from '@/lib/status';
 
-function readVolume(
-  read: () => Promise<VolumeInfo>,
-): Promise<VolumeInfo | null> {
-  return read().catch(() => null);
+function readDevices(direction: AudioDirection) {
+  return readQueryPart(() => listAudioDevices(direction), [] as AudioDevice[]);
+}
+
+function readVolume(direction: AudioDirection): Promise<Volume | null> {
+  return getVolume(direction).catch(() => null);
 }
 
 export interface SoundQueryData {
-  devices: { output: AudioDevice[]; input: AudioDevice[] };
-  volumes: { output: VolumeInfo | null; input: VolumeInfo | null };
+  devices: Record<AudioDirection, AudioDevice[]>;
+  volumes: Record<AudioDirection, Volume | null>;
   status: Status;
   message: string;
 }
 
 export async function fetchSound(): Promise<SoundQueryData> {
   const [outputDevices, inputDevices, outputVol, inputVol] = await Promise.all([
-    readQueryPart(listOutputDevices, [] as AudioDevice[]),
-    readQueryPart(listInputDevices, [] as AudioDevice[]),
-    readVolume(getOutputVolume),
-    readVolume(getInputVolume),
+    readDevices('output'),
+    readDevices('input'),
+    readVolume('output'),
+    readVolume('input'),
   ]);
   const out = outputDevices.data;
   const inp = inputDevices.data;

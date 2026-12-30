@@ -69,7 +69,7 @@ pub fn run() {
             }
             brightness_keys::register(app.handle().clone());
             accent_popup::register(app.handle().clone());
-            commands::audio::start_watch(app.handle().clone());
+            platform::audio::start_watch(app.handle().clone());
             let warm_windows_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -148,28 +148,17 @@ pub fn run() {
             commands::hotkeys::get_capture_hotkeys,
             commands::hotkeys::set_capture_hotkey,
             commands::hotkeys::clear_capture_hotkey,
-            commands::brightness::list_monitors,
-            commands::brightness::refresh_monitors,
-            commands::brightness::set_monitor_brightness,
-            commands::brightness::set_monitor_contrast,
-            commands::brightness::set_monitor_red_gain,
-            commands::brightness::set_monitor_green_gain,
-            commands::brightness::set_monitor_blue_gain,
-            commands::brightness::adjust_all_brightness,
-            commands::brightness::get_monitor_presets,
-            commands::brightness::save_monitor_preset,
-            commands::brightness::delete_monitor_preset,
-            commands::brightness::apply_monitor_preset,
-            commands::audio::list_output_devices,
-            commands::audio::list_input_devices,
-            commands::audio::set_default_output_device,
-            commands::audio::set_default_input_device,
-            commands::audio::get_output_volume,
-            commands::audio::set_output_volume,
-            commands::audio::set_output_mute,
-            commands::audio::get_input_volume,
-            commands::audio::set_input_volume,
-            commands::audio::set_input_mute,
+            commands::monitors::list_monitors,
+            commands::monitors::set_monitor,
+            commands::monitors::get_monitor_presets,
+            commands::monitors::save_monitor_preset,
+            commands::monitors::delete_monitor_preset,
+            commands::monitors::apply_monitor_preset,
+            commands::audio::list_audio_devices,
+            commands::audio::set_default_audio_device,
+            commands::audio::get_volume,
+            commands::audio::set_volume,
+            commands::audio::set_mute,
             commands::accent::accent_select,
             commands::accent::accent_dismiss,
             commands::accent::accent_popup_ready,

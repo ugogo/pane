@@ -18,12 +18,7 @@ import { LabeledSlider } from '@/components/labeled-slider';
 import { PageStatus } from '@/components/page-status';
 import {
   listMonitors,
-  refreshMonitors,
-  setMonitorBrightness,
-  setMonitorContrast,
-  setMonitorRedGain,
-  setMonitorGreenGain,
-  setMonitorBlueGain,
+  setMonitor,
   getMonitorPresets,
   saveMonitorPreset,
   deleteMonitorPreset,
@@ -62,14 +57,6 @@ const sliderMeta: {
   { key: 'brightness', icon: SunIcon, label: 'Brightness' },
   { key: 'contrast', icon: ContrastIcon, label: 'Contrast' },
 ];
-
-const writers: Record<
-  FeatureKey,
-  (id: string, value: number) => Promise<void>
-> = {
-  brightness: setMonitorBrightness,
-  contrast: setMonitorContrast,
-};
 
 function pct(value: number, max: number) {
   return max > 0 ? Math.round((value / max) * 100) : 0;
@@ -175,7 +162,7 @@ function DisplayPage() {
     setActionBusy(true);
     setScanOverride({ status: 'idle', message: '' });
     try {
-      const list = await refreshMonitors();
+      const list = await listMonitors();
       queryClient.setQueryData(queryKeys.displayMonitors, list);
       setScanOverride(null);
     } catch (e) {
@@ -212,7 +199,7 @@ function DisplayPage() {
       ),
     );
     schedule(`${id}:${feature}`, () => {
-      void writers[feature](id, value).catch((e) =>
+      void setMonitor(id, feature, value).catch((e) =>
         setScanOverride({ status: 'fail', message: formatAppError(e) }),
       );
     });
@@ -238,9 +225,9 @@ function DisplayPage() {
       void (async () => {
         try {
           // DDC/CI handles one write at a time, so these stay sequential.
-          await setMonitorRedGain(id, r);
-          await setMonitorGreenGain(id, g);
-          await setMonitorBlueGain(id, b);
+          await setMonitor(id, 'redGain', r);
+          await setMonitor(id, 'greenGain', g);
+          await setMonitor(id, 'blueGain', b);
         } catch (e) {
           setScanOverride({ status: 'fail', message: formatAppError(e) });
         }
