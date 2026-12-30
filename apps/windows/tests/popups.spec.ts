@@ -75,7 +75,7 @@ test('the preview works without motion', async ({ pane, page }) => {
 
   pane.reply('take_latest_capture', await otherCapture(page));
   await pane.emit('refresh-capture');
-  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(page.getByText('640 × 480')).toBeAttached();
   await expect(card).toHaveAttribute('data-phase', 'shown');
 
   await page.getByRole('button', { name: 'Close preview' }).click();
@@ -96,7 +96,7 @@ test('a new capture replaces the one in the preview', async ({
 
   pane.reply('take_latest_capture', await otherCapture(page));
   await pane.emit('refresh-capture');
-  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(page.getByText('640 × 480')).toBeAttached();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeAttached();
 
   expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
@@ -133,6 +133,31 @@ test('the preview shows why an action failed', async ({ pane, page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('The disk is full.')).toBeVisible();
+
+  // The capture is still there, to try again.
+  pane.recover('save_capture');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await expect(page.getByText('The disk is full.')).toBeHidden();
+});
+
+test('the preview can be closed before it came into sight', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await page.getByRole('img', { name: 'Capture preview' }).waitFor();
+
+  // Everything else in the preview is still see-through.
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>('[aria-label="Close preview"]')
+      ?.click();
+  });
+
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
 });
 
 test('the preview shows why a capture failed', async ({ pane, page }) => {

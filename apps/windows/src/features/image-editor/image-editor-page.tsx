@@ -133,16 +133,15 @@ export function ImageEditorPage() {
             />
           ) : null}
           {error ? (
-            <Alert
-              className="absolute inset-x-5 top-5 mx-auto w-auto max-w-md"
-              role="alert"
-              variant="destructive"
-            >
-              <Alert.Icon>
-                <AlertTriangleIcon />
-              </Alert.Icon>
-              <Alert.Title>{error}</Alert.Title>
-            </Alert>
+            // The color of the alert is translucent, and the handles lie on top.
+            <div className="absolute inset-x-5 top-5 z-10 mx-auto max-w-md rounded-xl bg-background">
+              <Alert role="alert" variant="destructive">
+                <Alert.Icon>
+                  <AlertTriangleIcon />
+                </Alert.Icon>
+                <Alert.Title className="wrap-anywhere">{error}</Alert.Title>
+              </Alert>
+            </div>
           ) : null}
         </div>
 

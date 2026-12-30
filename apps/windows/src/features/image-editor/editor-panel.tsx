@@ -18,7 +18,7 @@ import {
 } from './panel-sections';
 import { tools } from './tools';
 
-const saveLabels = { idle: 'Save', busy: 'Saving...', done: 'Saved' };
+const saveLabels = { idle: 'Save', busy: 'Saving…', done: 'Saved' };
 
 export function EditorPanel({
   state,
@@ -40,85 +40,88 @@ export function EditorPanel({
       padding === 0);
 
   return (
-    <div className="flex w-[248px] shrink-0 flex-col gap-3.5 border-l border-border bg-muted p-4">
-      <SectionTitle>Tools</SectionTitle>
-      <div className="-mt-1 grid grid-cols-6 gap-1.5">
-        {tools.map(({ id, label, icon, hint }) => (
+    <div className="flex w-[248px] shrink-0 flex-col border-l border-border bg-muted">
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4 *:shrink-0">
+        <SectionTitle>Tools</SectionTitle>
+        <div className="-mt-1 grid grid-cols-6 gap-1.5">
+          {tools.map(({ id, label, icon, hint }) => (
+            <Button
+              key={id}
+              aria-label={label}
+              aria-pressed={tool === id}
+              className="aspect-square w-full"
+              size="icon-sm"
+              title={`${label} (${hint})`}
+              variant={tool === id ? 'default' : 'secondary'}
+              onClick={() => dispatch({ type: 'set-tool', tool: id })}
+            >
+              <Button.Icon icon={icon} />
+            </Button>
+          ))}
+        </div>
+
+        <div className="mb-1.5 flex gap-1.5">
           <Button
-            key={id}
-            aria-label={label}
-            aria-pressed={tool === id}
-            className="aspect-square w-full"
+            aria-label="Undo"
+            disabled={undo.length === 0}
             size="icon-sm"
-            title={`${label} (${hint})`}
-            variant={tool === id ? 'default' : 'secondary'}
-            onClick={() => dispatch({ type: 'set-tool', tool: id })}
+            title="Undo (Ctrl+Z)"
+            variant="secondary"
+            onClick={() => dispatch({ type: 'undo' })}
           >
-            <Button.Icon icon={icon} />
+            <Button.Icon icon={Undo2Icon} />
           </Button>
-        ))}
+          <Button
+            aria-label="Redo"
+            disabled={redo.length === 0}
+            size="icon-sm"
+            title="Redo (Ctrl+Y)"
+            variant="secondary"
+            onClick={() => dispatch({ type: 'redo' })}
+          >
+            <Button.Icon icon={Redo2Icon} />
+          </Button>
+        </div>
+
+        <Line />
+        <StyleSection state={state} dispatch={dispatch} />
+        <Line />
+        <BackgroundSection state={state} dispatch={dispatch} />
+        <Line />
+        <CropSection state={state} dispatch={dispatch} />
       </div>
 
-      <div className="mb-1.5 flex gap-1.5">
+      {/* Always in sight, however low the window is. */}
+      <div className="flex flex-col gap-2 border-t border-border p-4">
         <Button
-          aria-label="Undo"
-          disabled={undo.length === 0}
-          size="icon-sm"
-          title="Undo"
-          variant="secondary"
-          onClick={() => dispatch({ type: 'undo' })}
+          disabled={isUnchanged}
+          variant="ghost"
+          onClick={() => dispatch({ type: 'reset' })}
         >
-          <Button.Icon icon={Undo2Icon} />
+          <Button.Icon icon={RotateCcwIcon} />
+          Reset
         </Button>
-        <Button
-          aria-label="Redo"
-          disabled={redo.length === 0}
-          size="icon-sm"
-          title="Redo"
-          variant="secondary"
-          onClick={() => dispatch({ type: 'redo' })}
-        >
-          <Button.Icon icon={Redo2Icon} />
-        </Button>
-      </div>
-
-      <Line />
-      <StyleSection state={state} dispatch={dispatch} />
-      <Line />
-      <BackgroundSection state={state} dispatch={dispatch} />
-      <Line />
-      <CropSection state={state} dispatch={dispatch} />
-
-      <div className="flex-1" />
-
-      <Button
-        disabled={isUnchanged}
-        variant="ghost"
-        onClick={() => dispatch({ type: 'reset' })}
-      >
-        <Button.Icon icon={RotateCcwIcon} />
-        Reset
-      </Button>
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          disabled={!capture || save === 'busy'}
-          title="Save and copy (Ctrl+C)"
-          variant="secondary"
-          onClick={onCopy}
-        >
-          <Button.Icon icon={ClipboardIcon} />
-          Copy
-        </Button>
-        <Button
-          className="flex-1"
-          disabled={!capture || save === 'busy'}
-          title="Save (Ctrl+S)"
-          onClick={onSave}
-        >
-          <Button.Icon icon={save === 'done' ? CheckIcon : SaveIcon} />
-          {saveLabels[save]}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            className="flex-1"
+            disabled={!capture || save === 'busy'}
+            title="Save and copy (Ctrl+C)"
+            variant="secondary"
+            onClick={onCopy}
+          >
+            <Button.Icon icon={ClipboardIcon} />
+            Copy
+          </Button>
+          <Button
+            className="flex-1"
+            disabled={!capture || save === 'busy'}
+            title="Save (Ctrl+S)"
+            onClick={onSave}
+          >
+            <Button.Icon icon={save === 'done' ? CheckIcon : SaveIcon} />
+            {saveLabels[save]}
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useReducer,
-  useRef,
-  type AnimationEvent,
-} from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import {
   ClipboardIcon,
   DownloadIcon,
@@ -31,7 +25,7 @@ import { overlayControl } from '@/lib/overlay-control';
 import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
-import { initialState, previewReducer } from './preview-state';
+import { initialState, isMoving, previewReducer } from './preview-state';
 import './preview.css';
 
 /** After a copy, in milliseconds. */
@@ -51,6 +45,7 @@ async function loadCapture() {
 export function PreviewPage() {
   const [state, dispatch] = useReducer(previewReducer, initialState);
   const { capture, error, phase } = state;
+  const card = useRef<HTMLDivElement>(null);
   const latestRequest = useRef(0);
   const closeTimer = useRef<number>(undefined);
 
@@ -85,7 +80,7 @@ export function PreviewPage() {
     previewReady().then(() => dispatch({ type: 'painted' }), showError);
   });
 
-  // Windows would show an empty window if the animation started any sooner.
+  // Windows would show an empty window if the motion started any sooner.
   useEffect(() => {
     if (phase !== 'painting') return;
     const cancel = afterPaint(() => slideIn());
@@ -93,9 +88,37 @@ export function PreviewPage() {
     return () => cancel();
   }, [phase, capture]);
 
+  const settle = useEffectEvent(() => {
+    if (phase === 'closing') hideCapturePreview().catch(showError);
+    dispatch({ type: 'settled' });
+  });
+
+  // An event would not come when there is nothing left to move, for example when the
+  // preview closes before it came into sight.
+  useEffect(() => {
+    if (!isMoving(phase) || !card.current) return;
+    let isCurrent = true;
+    const motions = card.current.getAnimations();
+
+    void Promise.allSettled(motions.map(({ finished }) => finished)).then(
+      () => isCurrent && settle(),
+    );
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [phase]);
+
   function close() {
     window.clearTimeout(closeTimer.current);
     dispatch({ type: 'close' });
+  }
+
+  /** At once: a motion would only make a key feel slow. */
+  function hide() {
+    window.clearTimeout(closeTimer.current);
+    dispatch({ type: 'hide' });
+    hideCapturePreview().catch(showError);
   }
 
   function edit() {
@@ -107,7 +130,7 @@ export function PreviewPage() {
 
     switch (event.code) {
       case 'Escape':
-        close();
+        hide();
         break;
       case 'KeyE':
         if (capture) edit();
@@ -120,12 +143,6 @@ export function PreviewPage() {
     }
   });
 
-  function onAnimationEnd(event: AnimationEvent) {
-    if (event.target !== event.currentTarget) return;
-    if (phase === 'closing') hideCapturePreview().catch(showError);
-    dispatch({ type: 'animation-end' });
-  }
-
   function closeSoon(delay: number) {
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(close, delay);
@@ -134,10 +151,10 @@ export function PreviewPage() {
   return (
     <div className="fixed inset-0 overflow-hidden" data-tauri-drag-region>
       <div
+        ref={card}
         className="capture-preview group absolute bottom-0 left-0 h-[200px] w-[250px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-popup"
         data-phase={phase}
         data-tauri-drag-region
-        onAnimationEnd={onAnimationEnd}
       >
         {capture ? (
           <>
@@ -151,7 +168,7 @@ export function PreviewPage() {
             <div
               key={capture.turn}
               className={cn(
-                'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay backdrop-blur-[1px]',
+                'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay',
                 onHover,
                 // A key can run an action while nothing is hovered.
                 'has-data-busy:opacity-100 has-data-done:opacity-100',
@@ -163,6 +180,7 @@ export function PreviewPage() {
                 letter="C"
                 doneLabel="Copied"
                 run={() => copyCaptureToClipboard(capture.id)}
+                onStart={() => dispatch({ type: 'retry' })}
                 onDone={() => closeSoon(COPIED_CLOSE_DELAY)}
                 onError={showError}
               />
@@ -172,6 +190,7 @@ export function PreviewPage() {
                 letter="S"
                 doneLabel="Saved"
                 run={() => saveCapture(capture.id)}
+                onStart={() => dispatch({ type: 'retry' })}
                 afterwards={{
                   icon: FolderOpenIcon,
                   hint: 'Show in folder',
@@ -193,17 +212,29 @@ export function PreviewPage() {
                 'pointer-events-none absolute bottom-1.5 left-1.5 font-mono',
                 overlayControl,
                 onHover,
+                error && 'hidden',
               )}
               variant="outline"
             >
-              {capture.width} x {capture.height}
+              {capture.width} × {capture.height}
             </Badge>
           </>
         ) : null}
 
         {error ? (
-          <p className="absolute inset-0 flex items-center justify-center bg-card p-3 text-center text-xs text-destructive">
-            {error}
+          <p
+            className={cn(
+              'absolute bg-card p-2 text-center text-xs wrap-anywhere text-destructive-subtle-foreground',
+              // With a capture, its buttons stay in reach to try again.
+              capture
+                ? 'inset-x-0 bottom-0'
+                : 'inset-0 flex items-center justify-center overflow-y-auto',
+            )}
+            role="alert"
+            title={error}
+          >
+            {/* The padding must not show the start of a fourth line. */}
+            <span className={cn(capture && 'line-clamp-3')}>{error}</span>
           </p>
         ) : null}
 

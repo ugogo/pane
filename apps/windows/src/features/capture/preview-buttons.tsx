@@ -5,9 +5,10 @@ import { cn } from '@/lib/cn';
 import { overlayControl } from '@/lib/overlay-control';
 import { isCtrl, useKeyDown } from '@/lib/use-key-down';
 
-/** For what shows only while the preview is hovered or has the focus. */
+/** For what shows only while the preview is hovered or has the focus. A touch screen
+ * has no hover, so there it always shows. */
 export const onHover =
-  'opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100';
+  'opacity-0 transition-opacity ease-[ease] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100';
 
 export function CornerButton({
   className,
@@ -49,6 +50,7 @@ export function ActionButton({
   doneLabel,
   run,
   afterwards,
+  onStart,
   onDone,
   onError,
 }: {
@@ -63,6 +65,7 @@ export function ActionButton({
     hint: string;
     run: () => Promise<unknown>;
   };
+  onStart: () => void;
   onDone: () => void;
   onError: (error: unknown) => void;
 }) {
@@ -72,6 +75,7 @@ export function ActionButton({
 
   function start() {
     setStatus('busy');
+    onStart();
     run().then(
       () => {
         setStatus('done');
@@ -101,7 +105,11 @@ export function ActionButton({
       onClick={() => (next ? void next.run().catch(onError) : start())}
     >
       <Button.Icon icon={isDone ? (next?.icon ?? CheckIcon) : icon} />
-      {isDone ? doneLabel : label}
+      {/* As wide as the longer one, so that the other button stays in place. */}
+      <span className="grid text-center *:col-start-1 *:row-start-1">
+        <span className={cn(isDone && 'invisible')}>{label}</span>
+        <span className={cn(!isDone && 'invisible')}>{doneLabel}</span>
+      </span>
     </Button>
   );
 }

@@ -97,7 +97,7 @@ export function AreaSelectorPage() {
   return (
     <div
       aria-label="Drag to select a capture region"
-      className="fixed inset-0 animate-[area-selector-fade-in_140ms_ease-out_both] cursor-crosshair touch-none select-none motion-reduce:animate-none"
+      className="fixed inset-0 cursor-crosshair touch-none select-none"
       role="application"
       onPointerCancel={() => setDrag(null)}
       onPointerDown={onPointerDown}
@@ -111,14 +111,14 @@ export function AreaSelectorPage() {
         >
           <Badge
             className={cn(
-              'absolute left-0',
+              'absolute left-0 tabular-nums',
               // Above the area, unless that is off the screen.
               area.top < 28 ? 'top-1.5' : '-top-6',
               overlayControl,
             )}
             variant="outline"
           >
-            {Math.round(area.width)} x {Math.round(area.height)}
+            {Math.round(area.width)} × {Math.round(area.height)}
           </Badge>
         </div>
       ) : (
@@ -133,16 +133,16 @@ export function AreaSelectorPage() {
         )}
         variant="outline"
       >
-        Drag to select - Esc to cancel
+        Drag to select · Esc to cancel
       </Badge>
 
       {error ? (
-        <Badge
-          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 bg-destructive text-destructive-foreground"
-          variant="error"
+        <p
+          className="pointer-events-none absolute inset-x-0 bottom-3 mx-auto w-fit max-w-[80vw] rounded-lg bg-destructive px-2.5 py-1.5 text-xs font-medium wrap-anywhere text-destructive-foreground"
+          role="alert"
         >
           {error}
-        </Badge>
+        </p>
       ) : null}
     </div>
   );

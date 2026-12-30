@@ -89,6 +89,21 @@ test('an edit that cannot be saved stays open', async ({ pane, page }) => {
   expect(pane.calls('hide_image_editor')).toEqual([]);
 });
 
+test('Save stays in reach in a low window', async ({ pane, page }) => {
+  await page.setViewportSize({ width: 560, height: 420 });
+  await pane.open('image-editor');
+
+  await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport({
+    ratio: 1,
+  });
+  await page
+    .getByRole('spinbutton', { name: 'Height' })
+    .scrollIntoViewIfNeeded();
+  await expect(page.getByRole('spinbutton', { name: 'Height' })).toBeInViewport(
+    { ratio: 1 },
+  );
+});
+
 test('an edit can be saved and copied with the keyboard', async ({
   pane,
   page,
@@ -97,6 +112,7 @@ test('an edit can be saved and copied with the keyboard', async ({
   await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled();
   await page.keyboard.press('Control+C');
   await expect.poll(() => pane.calls('finish_edit')).toEqual([{ copy: 8 }]);
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
 
   await page.keyboard.press('Control+S');
   await expect

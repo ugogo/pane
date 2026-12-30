@@ -23,7 +23,7 @@ const views: View[] = [
     name: 'save-preset',
     route: 'display',
     async ready(page) {
-      await page.getByRole('button', { name: '+ Save preset' }).click();
+      await page.getByRole('button', { name: 'Save preset' }).click();
       await page.getByLabel('Preset name').fill('Night');
     },
   },
@@ -103,7 +103,7 @@ const views: View[] = [
       await page.mouse.move(200, 150);
       await page.mouse.down();
       await page.mouse.move(600, 420);
-      await text('400 x 270')(page);
+      await text('400 × 270')(page);
     },
   },
   {

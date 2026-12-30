@@ -57,7 +57,7 @@ export function CaptureZoomPage() {
       data-tauri-drag-region
     >
       {error ? (
-        <p className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-destructive">
+        <p className="absolute inset-0 flex items-center justify-center overflow-y-auto p-3 text-center text-xs wrap-anywhere text-destructive-subtle-foreground">
           {error}
         </p>
       ) : null}
@@ -76,6 +76,7 @@ export function CaptureZoomPage() {
         aria-label="Close preview"
         className={cn('absolute top-2 right-2', overlayControl)}
         size="icon"
+        title="Close (Esc)"
         variant="outline"
         onClick={() => void hideCaptureZoom()}
       >
