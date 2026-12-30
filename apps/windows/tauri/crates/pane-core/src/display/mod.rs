@@ -12,7 +12,7 @@ pub use service::{MonitorDriver, Monitors, Screen};
 /// What Pane can change on a monitor. The gains set the white balance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Control {
+pub enum MonitorControl {
     Brightness,
     Contrast,
     RedGain,
@@ -20,7 +20,7 @@ pub enum Control {
     BlueGain,
 }
 
-impl Control {
+impl MonitorControl {
     pub const ALL: [Self; 5] = [
         Self::Brightness,
         Self::Contrast,
@@ -33,14 +33,14 @@ impl Control {
 /// The state of one control on a monitor.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Feature {
+pub struct MonitorFeature {
     pub value: u16,
     pub max: u16,
     /// False when the monitor doesn't expose this control.
     pub supported: bool,
 }
 
-impl Feature {
+impl MonitorFeature {
     /// The monitor's own value for a percentage of this control's range.
     pub fn from_pct(&self, pct: u8) -> u16 {
         let pct = u32::from(pct.min(100));
@@ -65,21 +65,21 @@ pub struct MonitorInfo {
     /// False when the monitor has not answered yet. Its values then mean
     /// nothing, and the UI should read again instead of showing them.
     pub ready: bool,
-    pub brightness: Feature,
-    pub contrast: Feature,
-    pub red_gain: Feature,
-    pub green_gain: Feature,
-    pub blue_gain: Feature,
+    pub brightness: MonitorFeature,
+    pub contrast: MonitorFeature,
+    pub red_gain: MonitorFeature,
+    pub green_gain: MonitorFeature,
+    pub blue_gain: MonitorFeature,
 }
 
 impl MonitorInfo {
-    fn feature(&mut self, control: Control) -> &mut Feature {
+    fn feature(&mut self, control: MonitorControl) -> &mut MonitorFeature {
         match control {
-            Control::Brightness => &mut self.brightness,
-            Control::Contrast => &mut self.contrast,
-            Control::RedGain => &mut self.red_gain,
-            Control::GreenGain => &mut self.green_gain,
-            Control::BlueGain => &mut self.blue_gain,
+            MonitorControl::Brightness => &mut self.brightness,
+            MonitorControl::Contrast => &mut self.contrast,
+            MonitorControl::RedGain => &mut self.red_gain,
+            MonitorControl::GreenGain => &mut self.green_gain,
+            MonitorControl::BlueGain => &mut self.blue_gain,
         }
     }
 }
@@ -88,7 +88,7 @@ impl MonitorInfo {
 /// different ranges.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Preset {
+pub struct MonitorPreset {
     pub name: String,
     pub brightness_pct: u8,
     pub contrast_pct: u8,
@@ -104,20 +104,20 @@ fn full() -> u8 {
     100
 }
 
-impl Named for Preset {
+impl Named for MonitorPreset {
     fn name(&self) -> &str {
         &self.name
     }
 }
 
-impl Preset {
-    fn pct(&self, control: Control) -> u8 {
+impl MonitorPreset {
+    fn pct(&self, control: MonitorControl) -> u8 {
         match control {
-            Control::Brightness => self.brightness_pct,
-            Control::Contrast => self.contrast_pct,
-            Control::RedGain => self.red_gain_pct,
-            Control::GreenGain => self.green_gain_pct,
-            Control::BlueGain => self.blue_gain_pct,
+            MonitorControl::Brightness => self.brightness_pct,
+            MonitorControl::Contrast => self.contrast_pct,
+            MonitorControl::RedGain => self.red_gain_pct,
+            MonitorControl::GreenGain => self.green_gain_pct,
+            MonitorControl::BlueGain => self.blue_gain_pct,
         }
     }
 
@@ -135,9 +135,9 @@ impl Preset {
 }
 
 /// The presets a new user starts with.
-pub fn default_presets() -> Vec<Preset> {
+pub fn default_presets() -> Vec<MonitorPreset> {
     vec![
-        Preset {
+        MonitorPreset {
             name: "Day".into(),
             brightness_pct: 100,
             contrast_pct: 80,
@@ -147,7 +147,7 @@ pub fn default_presets() -> Vec<Preset> {
         },
         // Dim, low-contrast and warm (red full, green eased, blue pulled down) —
         // an amber white point that replaces the old Windows Night Light toggle.
-        Preset {
+        MonitorPreset {
             name: "Night".into(),
             brightness_pct: 30,
             contrast_pct: 50,
@@ -162,8 +162,8 @@ pub fn default_presets() -> Vec<Preset> {
 mod tests {
     use super::*;
 
-    fn feature(value: u16, max: u16) -> Feature {
-        Feature {
+    fn feature(value: u16, max: u16) -> MonitorFeature {
+        MonitorFeature {
             value,
             max,
             supported: true,
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn reads_a_preset_without_the_newer_fields() {
         let json = r#"{"name":"Day","brightnessPct":100,"contrastPct":80}"#;
-        let preset: Preset = serde_json::from_str(json).unwrap();
+        let preset: MonitorPreset = serde_json::from_str(json).unwrap();
 
         assert_eq!(preset, default_presets()[0]);
     }
@@ -198,7 +198,7 @@ mod tests {
     fn validating_trims_the_name_and_caps_percentages() {
         let day = &default_presets()[0];
 
-        let typed = Preset {
+        let typed = MonitorPreset {
             name: " Day ".into(),
             brightness_pct: 250,
             ..day.clone()
@@ -206,7 +206,7 @@ mod tests {
 
         assert_eq!(typed.validated().as_ref(), Ok(day));
 
-        let unnamed = Preset {
+        let unnamed = MonitorPreset {
             name: " ".into(),
             ..day.clone()
         };

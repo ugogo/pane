@@ -1,4 +1,4 @@
-use pane_core::lights::{LightId, Preset, Scan};
+use pane_core::lights::{LightId, LightPreset, LightScan};
 use pane_core::{presets, Result};
 
 use crate::hardware::LIGHTS;
@@ -6,7 +6,7 @@ use crate::services::lights::lights;
 use crate::settings::settings;
 
 #[tauri::command]
-pub async fn list_lights() -> Result<Scan> {
+pub async fn list_lights() -> Result<LightScan> {
     LIGHTS.run(|| Ok(lights().scan())).await
 }
 
@@ -30,12 +30,12 @@ pub async fn turn_off_light(id: LightId) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn get_light_presets() -> Result<Vec<Preset>> {
+pub async fn get_light_presets() -> Result<Vec<LightPreset>> {
     Ok(settings().light_presets.get())
 }
 
 #[tauri::command]
-pub async fn save_light_preset(preset: Preset) -> Result<Vec<Preset>> {
+pub async fn save_light_preset(preset: LightPreset) -> Result<Vec<LightPreset>> {
     let preset = preset.validated()?;
 
     LIGHTS
@@ -48,7 +48,7 @@ pub async fn save_light_preset(preset: Preset) -> Result<Vec<Preset>> {
 }
 
 #[tauri::command]
-pub async fn delete_light_preset(name: String) -> Result<Vec<Preset>> {
+pub async fn delete_light_preset(name: String) -> Result<Vec<LightPreset>> {
     LIGHTS
         .run(move || {
             settings()

@@ -6,8 +6,8 @@ mod service;
 mod state;
 
 pub use id::LightId;
-pub use presets::{Preset, Target};
-pub use service::{Light, LightDriver, Lights, Outcomes, Scan};
+pub use presets::{LightPreset, LightPresetTarget};
+pub use service::{Light, LightDriver, LightScan, Lights, Outcomes};
 pub use state::{LightState, LightStates};
 
 fn full_brightness() -> f64 {

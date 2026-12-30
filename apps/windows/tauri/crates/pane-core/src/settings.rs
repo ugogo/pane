@@ -8,10 +8,10 @@ use crate::{accents, display, hotkeys, lights, screen_sync};
 pub struct Settings {
     pub accents: StoredValue<accents::Settings>,
     pub capture_hotkeys: StoredValue<hotkeys::Settings>,
-    pub light_presets: StoredValue<Vec<lights::Preset>>,
+    pub light_presets: StoredValue<Vec<lights::LightPreset>>,
     pub light_states: StoredValue<lights::LightStates>,
-    pub monitor_presets: StoredValue<Vec<display::Preset>>,
-    pub screen_sync: StoredValue<screen_sync::Settings>,
+    pub monitor_presets: StoredValue<Vec<display::MonitorPreset>>,
+    pub screen_sync: StoredValue<screen_sync::AmbientSettings>,
 }
 
 impl Settings {
@@ -56,7 +56,10 @@ mod tests {
         assert_eq!(settings.monitor_presets.get(), display::default_presets());
         assert_eq!(settings.light_presets.get(), []);
         assert!(settings.light_states.get().is_empty());
-        assert_eq!(settings.screen_sync.get(), screen_sync::Settings::default());
+        assert_eq!(
+            settings.screen_sync.get(),
+            screen_sync::AmbientSettings::default()
+        );
         assert!(!folder.exists(), "reading must not write anything");
     }
 

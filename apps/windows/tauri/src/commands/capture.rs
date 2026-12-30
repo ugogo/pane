@@ -416,26 +416,14 @@ pub async fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult> {
         .await
 }
 
-#[tauri::command]
-pub async fn capture_region(
-    app: AppHandle,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> Result<CaptureResult> {
-    CAPTURE
-        .run(move || perform_region_capture(&app, x, y, width, height))
-        .await
-}
-
-fn perform_region_capture(
+/// Capture part of the main screen, in its physical pixels.
+pub fn perform_region_capture(
     app: &AppHandle,
     x: i32,
     y: i32,
     width: u32,
     height: u32,
-) -> Result<CaptureResult> {
+) -> Result<()> {
     let latest = app.state::<LatestCapture>();
     if width == 0 || height == 0 {
         return Err("Region width/height must be > 0.".into());
@@ -457,11 +445,10 @@ fn perform_region_capture(
 
     let cropped = image::imageops::crop_imm(&full, sx as u32, sy as u32, sw, sh).to_image();
     let stored = make_stored_capture(&cropped)?;
-    let result = stored.result.clone();
     *latest.0.lock().unwrap() = Some(stored);
     prewarm_latest_capture_full(app.clone());
     capture_sound::play_capture_sound(app);
-    Ok(result)
+    Ok(())
 }
 
 /// Fetched by the preview window after it opens.
@@ -663,44 +650,6 @@ fn save_latest_capture(app: &AppHandle) -> Result<String> {
         .map_err(Error::failed)?
         .as_secs();
     let path = desktop.join(format!("pane-capture-{}.png", now));
-    std::fs::write(&path, bytes).map_err(Error::failed)?;
-    Ok(path.to_string_lossy().into_owned())
-}
-
-/// Persist an edited capture (resized in the image editor) to the desktop. The
-/// editor renders the result client-side and hands back a `data:image/png`
-/// (or jpeg) URL; we decode the base64 payload and write the raw bytes as-is.
-#[tauri::command]
-pub async fn save_edited_capture_to_desktop(app: AppHandle, data_url: String) -> Result<String> {
-    CAPTURE
-        .run(move || save_edited_capture(&app, &data_url))
-        .await
-}
-
-fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String> {
-    let comma = data_url
-        .find(',')
-        .ok_or_else(|| "Edited image is not a valid data URL.".to_string())?;
-    let header = &data_url[..comma];
-    if !header.starts_with("data:image/") {
-        return Err("Edited image is not an image data URL.".into());
-    }
-    let bytes = B64
-        .decode(&data_url.as_bytes()[comma + 1..])
-        .map_err(Error::failed)?;
-
-    let extension = if header.contains("image/jpeg") || header.contains("image/jpg") {
-        "jpg"
-    } else {
-        "png"
-    };
-
-    let desktop = app.path().desktop_dir().map_err(Error::failed)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(Error::failed)?
-        .as_secs();
-    let path = desktop.join(format!("pane-capture-edited-{now}.{extension}"));
     std::fs::write(&path, bytes).map_err(Error::failed)?;
     Ok(path.to_string_lossy().into_owned())
 }

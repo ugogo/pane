@@ -5,7 +5,8 @@ use tauri::{
 };
 
 use crate::child_webview_url::{self, routes};
-use crate::commands::capture_sound;
+use crate::commands::capture;
+use crate::hardware::CAPTURE;
 
 const AREA_SELECTOR_LABEL: &str = "area-selector";
 const CAPTURE_PREVIEW_LABEL: &str = "capture-preview";
@@ -327,8 +328,7 @@ fn create_capture_zoom_window(app: &AppHandle) -> Result<WebviewWindow> {
 
 /// Show the enlarged preview window: a larger, draggable, controls-free copy of
 /// the latest capture, centered over the screen. The small card stays put.
-#[tauri::command]
-pub async fn show_capture_zoom(app: AppHandle) -> Result<()> {
+async fn show_capture_zoom(app: AppHandle) -> Result<()> {
     let (win_w, win_h, pos_x, pos_y) = enlarged_geometry(&app)?;
     let window = match app.get_webview_window(CAPTURE_ZOOM_LABEL) {
         Some(existing) => existing,
@@ -497,41 +497,11 @@ pub async fn commit_region_capture(
     }
     tokio::time::sleep(std::time::Duration::from_millis(120)).await;
 
-    use crate::commands::capture::{force_opaque, make_stored_capture, LatestCapture};
-    use tauri::Manager;
+    let capture_app = app.clone();
+    CAPTURE
+        .run(move || capture::perform_region_capture(&capture_app, x, y, width, height))
+        .await?;
 
-    let result = {
-        use xcap::Monitor;
-
-        let monitor = Monitor::all()
-            .map_err(Error::failed)?
-            .into_iter()
-            .find(|m| m.is_primary().unwrap_or(false))
-            .ok_or_else(|| "No primary monitor.".to_string())?;
-        let mut full = monitor.capture_image().map_err(Error::failed)?;
-        force_opaque(&mut full);
-
-        let mw = full.width() as i32;
-        let mh = full.height() as i32;
-        let sx = x.max(0).min(mw);
-        let sy = y.max(0).min(mh);
-        let sw = ((x + width as i32).min(mw) - sx).max(0) as u32;
-        let sh = ((y + height as i32).min(mh) - sy).max(0) as u32;
-        if sw == 0 || sh == 0 {
-            return Err("Region is outside the monitor bounds.".into());
-        }
-
-        let cropped = image::imageops::crop_imm(&full, sx as u32, sy as u32, sw, sh).to_image();
-        make_stored_capture(&cropped)?
-    };
-
-    {
-        let latest = app.state::<LatestCapture>();
-        *latest.0.lock().unwrap() = Some(result);
-    }
-    crate::commands::capture::prewarm_latest_capture_full(app.clone());
-
-    capture_sound::play_capture_sound(&app);
     show_capture_preview(app).await?;
     Ok(())
 }

@@ -1,15 +1,5 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-
-/** Mirrors `ErrorCode` in `pane-core`. */
-export type ErrorCode =
-  | 'failed'
-  | 'invalidInput'
-  | 'notAllowed'
-  | 'notConnected'
-  | 'notFound'
-  | 'notSaved'
-  | 'shortcutUnavailable'
-  | 'unsupported';
+import type { ErrorCode } from '@/lib/commands';
 
 /** A command that Rust refused or could not finish. */
 export class CommandError extends Error {

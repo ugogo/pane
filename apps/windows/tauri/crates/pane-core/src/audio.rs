@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Direction {
+pub enum AudioDirection {
     Input,
     Output,
 }
@@ -32,7 +32,7 @@ pub struct Volume {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VolumeChange {
-    pub direction: Direction,
+    pub direction: AudioDirection,
     #[serde(flatten)]
     pub volume: Volume,
 }
@@ -44,7 +44,7 @@ mod tests {
     #[test]
     fn a_volume_change_is_one_flat_object() {
         let change = VolumeChange {
-            direction: Direction::Output,
+            direction: AudioDirection::Output,
             volume: Volume {
                 volume: 0.25,
                 muted: true,

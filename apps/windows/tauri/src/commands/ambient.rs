@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use pane_core::screen_sync::{finalize_color, zone_colors, Frame, Settings};
+use pane_core::screen_sync::{finalize_color, zone_colors, AmbientSettings, Frame};
 use tauri::{AppHandle, Manager};
 
 use crate::commands::capture;
@@ -46,7 +46,7 @@ enum CaptureSource {
 /// blend at the default 24 fps.
 const SMOOTHING_TAU: f64 = 0.1;
 
-fn current_settings() -> Settings {
+fn current_settings() -> AmbientSettings {
     settings().screen_sync.get().sanitized()
 }
 
@@ -58,7 +58,7 @@ struct Worker {
     running: Arc<AtomicBool>,
     /// Shared so the sliders can retune a live loop without the cost of tearing
     /// the worker down and re-opening the strip.
-    settings: Arc<Mutex<Settings>>,
+    settings: Arc<Mutex<AmbientSettings>>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -73,7 +73,7 @@ impl AmbientSync {
     }
 }
 
-fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
+fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<AmbientSettings>>) {
     // Open the strip once and keep `api` alive for the whole loop (the handle
     // borrows from it). Bail out — leaving `running` flipped off — if either
     // the device or the monitor can't be acquired.
@@ -261,35 +261,19 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
 
 // ── Tauri commands ────────────────────────────────────────────────────────────
 //
-// The live `set_ambient_*` setters only store a value for the loop to read, so
-// they stay synchronous: that keeps a fast slider drag in order.
+// `retune_ambient_sync` only stores values for the loop to read, so it stays
+// synchronous: that keeps a fast slider drag in order.
 
+/// Make the DX Light strip follow the colors of the main screen.
 #[tauri::command]
-pub async fn start_ambient_sync(
-    app: AppHandle,
-    brightness: f64,
-    saturation: Option<f64>,
-    warmth: Option<f64>,
-    zones: Option<usize>,
-    fps: Option<u32>,
-) -> Result<()> {
-    let default = Settings::default();
-
-    let settings = Settings {
-        brightness,
-        saturation: saturation.unwrap_or(default.saturation),
-        warmth: warmth.unwrap_or(default.warmth),
-        zones: zones.unwrap_or(default.zones),
-        fps: fps.unwrap_or(default.fps),
-    };
-
+pub async fn start_ambient_sync(app: AppHandle, settings: AmbientSettings) -> Result<()> {
     LIGHTS
         .run(move || start_with(&app.state::<AmbientSync>(), settings))
         .await
 }
 
 /// Start the loop. Does nothing if one is already live.
-fn start_with(state: &AmbientSync, settings: Settings) -> Result<()> {
+fn start_with(state: &AmbientSync, settings: AmbientSettings) -> Result<()> {
     let mut guard = state.0.lock().unwrap();
     // Reap a previous loop that exited on its own (device unplugged, capture
     // error) before deciding whether one is already live.
@@ -331,41 +315,12 @@ pub(crate) fn restart_from_persisted(state: &AmbientSync) -> Result<()> {
     start_with(state, current_settings())
 }
 
-/// Retune a live loop without restarting it. Does nothing when none is running.
-fn retune(state: &AmbientSync, change: impl FnOnce(&mut Settings)) {
+/// Change a running loop without restarting it. Does nothing when none runs.
+#[tauri::command]
+pub fn retune_ambient_sync(state: tauri::State<'_, AmbientSync>, settings: AmbientSettings) {
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        change(&mut worker.settings.lock().unwrap());
+        *worker.settings.lock().unwrap() = settings;
     }
-}
-
-#[tauri::command]
-pub fn set_ambient_brightness(state: tauri::State<'_, AmbientSync>, brightness: f64) -> Result<()> {
-    retune(&state, |settings| settings.brightness = brightness);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_ambient_saturation(state: tauri::State<'_, AmbientSync>, saturation: f64) -> Result<()> {
-    retune(&state, |settings| settings.saturation = saturation);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_ambient_warmth(state: tauri::State<'_, AmbientSync>, warmth: f64) -> Result<()> {
-    retune(&state, |settings| settings.warmth = warmth);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_ambient_zones(state: tauri::State<'_, AmbientSync>, zones: usize) -> Result<()> {
-    retune(&state, |settings| settings.zones = zones);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_ambient_fps(state: tauri::State<'_, AmbientSync>, fps: u32) -> Result<()> {
-    retune(&state, |settings| settings.fps = fps);
-    Ok(())
 }
 
 #[tauri::command]
@@ -397,15 +352,13 @@ pub fn ambient_sync_status(state: tauri::State<'_, AmbientSync>) -> bool {
 
 /// The persisted screen-sync settings, used to seed the UI sliders on load.
 #[tauri::command]
-pub fn get_ambient_settings() -> Settings {
+pub fn get_ambient_settings() -> AmbientSettings {
     current_settings()
 }
 
-/// Persist screen-sync settings. The UI calls this (debounced) as the sliders
-/// move, so the tuning survives restarts. Independent of whether a loop is
-/// running — the live `set_ambient_*` commands handle retuning an active loop.
+/// Save the settings for the next start. Does not change a running loop.
 #[tauri::command]
-pub async fn save_ambient_settings(settings: Settings) -> Result<()> {
+pub async fn save_ambient_settings(settings: AmbientSettings) -> Result<()> {
     let new = settings.sanitized();
 
     LIGHTS

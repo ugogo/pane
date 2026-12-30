@@ -19,7 +19,7 @@ pub mod windows;
 /// belongs to the main window, so popups get no access by default.
 fn owner(command: &str) -> &'static str {
     match command {
-        "accent_dismiss" | "accent_popup_ready" | "accent_select" => "accent-popup",
+        "accent_popup_ready" | "accent_select" => "accent-popup",
 
         "area_selector_origin" | "commit_region_capture" | "hide_area_selector" => "area-selector",
 
@@ -36,7 +36,6 @@ fn owner(command: &str) -> &'static str {
         "commit_latest_capture_edit"
         | "hide_image_editor"
         | "replace_latest_capture_with_edit"
-        | "save_edited_capture_to_desktop"
         | "take_latest_capture_edit" => "image-editor",
 
         _ => "main",

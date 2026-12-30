@@ -1,4 +1,4 @@
-use pane_core::display::{Control, MonitorInfo, Preset};
+use pane_core::display::{MonitorControl, MonitorInfo, MonitorPreset};
 use pane_core::{presets, Result};
 
 use crate::hardware::MONITORS;
@@ -11,19 +11,19 @@ pub async fn list_monitors() -> Result<Vec<MonitorInfo>> {
 }
 
 #[tauri::command]
-pub async fn set_monitor(id: String, control: Control, value: u16) -> Result<()> {
+pub async fn set_monitor(id: String, control: MonitorControl, value: u16) -> Result<()> {
     MONITORS
         .run(move || monitors().set(&id, control, value))
         .await
 }
 
 #[tauri::command]
-pub async fn get_monitor_presets() -> Result<Vec<Preset>> {
+pub async fn get_monitor_presets() -> Result<Vec<MonitorPreset>> {
     Ok(settings().monitor_presets.get())
 }
 
 #[tauri::command]
-pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>> {
+pub async fn save_monitor_preset(preset: MonitorPreset) -> Result<Vec<MonitorPreset>> {
     let preset = preset.validated()?;
 
     MONITORS
@@ -36,7 +36,7 @@ pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>> {
 }
 
 #[tauri::command]
-pub async fn delete_monitor_preset(name: String) -> Result<Vec<Preset>> {
+pub async fn delete_monitor_preset(name: String) -> Result<Vec<MonitorPreset>> {
     MONITORS
         .run(move || {
             settings()

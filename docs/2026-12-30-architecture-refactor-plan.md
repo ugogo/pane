@@ -58,15 +58,15 @@ Rust, TanStack Query, and the strict lint rules.
 
 ### Structure that makes changes expensive
 
-| #   | Finding                                                                                                                                                                                          |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders. Fixed: one `Settings` struct opens them all from the Roaming folder.  |
-| S2  | Lights are dispatched on strings (`msi`, `dxlight`, `dynamic:…`) in five places. A new device means editing all of them. Fixed: it means one `LightDriver`, plus an icon if wanted.              |
-| S3  | Every Rust error is a `String`, so the UI can only print it. Fixed: errors carry a code.                                                                                                         |
-| S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset. Window placement is repeated four times. Images cross IPC as base64 text. |
-| S5  | The image editor's types, reducer, geometry, drawing, gestures and views share one file.                                                                                                         |
-| S6  | The preset bar and its handlers are duplicated between lights and display; the module list is duplicated between the shell and the router.                                                       |
-| S7  | Leftovers: 9 unused wrappers in `commands.ts`, unused `--app-*` tokens, old `?view=` redirects, and a skill stored twice.                                                                        |
+| #   | Finding                                                                                                                                                                                                  |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders. Fixed: one `Settings` struct opens them all from the Roaming folder.          |
+| S2  | Lights are dispatched on strings (`msi`, `dxlight`, `dynamic:…`) in five places. A new device means editing all of them. Fixed: it means one `LightDriver`, plus an icon if wanted.                      |
+| S3  | Every Rust error is a `String`, so the UI can only print it. Fixed: errors carry a code.                                                                                                                 |
+| S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset (fixed). Window placement is repeated four times. Images cross IPC as base64 text. |
+| S5  | The image editor's types, reducer, geometry, drawing, gestures and views share one file.                                                                                                                 |
+| S6  | The preset bar and its handlers are duplicated between lights and display; the module list is duplicated between the shell and the router.                                                               |
+| S7  | Leftovers: 9 unused wrappers in `commands.ts` (removed), unused `--app-*` tokens, old `?view=` redirects, and a skill stored twice.                                                                      |
 
 ## 3. Target
 
@@ -140,9 +140,11 @@ thread.
 
 ### Phase 3: Generated contracts
 
-1. Generate the TypeScript types and command wrappers from Rust; CI fails when
-   they are out of date, as it already does for the Tauri schemas.
-2. Delete the handwritten mirrors and the unused wrappers.
+1. ~~Generate the TypeScript types and command wrappers from Rust; CI fails when
+   they are out of date, as it already does for the Tauri schemas.~~ Done:
+   `pane-core/tests/typescript.rs` writes `lib/commands.ts`.
+2. ~~Delete the handwritten mirrors and the unused wrappers.~~ Done, along with the
+   Rust commands behind the unused wrappers.
 
 _Done when:_ renaming a Rust field breaks the TypeScript build.
 
@@ -160,7 +162,7 @@ unchanged except where intended.
 
 ### Phase 5: Capture pipeline
 
-1. One capture path with one retry policy.
+1. ~~One capture path with one retry policy.~~ Done early, in phase 3.
 2. Shared window placement code.
 3. Send images as binary rather than base64, and measure before and after.
 
@@ -182,10 +184,10 @@ Remove the leftovers in S7 and bring `AGENTS.md` up to date.
 
 ## 6. Decisions
 
-| #   | Question                                  | Decision                                                                                                                                                   |
-| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | What is the refactor for?                 | Making new modules cheap and safe to add. Every phase stays in, although no new module is planned yet. Behaviour stays frozen, apart from the listed bugs. |
-| D2  | A separate `pane-core` crate, or modules? | A crate: the compiler enforces the boundary, and its tests run on Linux.                                                                                   |
-| D3  | Which generator for the TypeScript types? | `tauri-specta` if its Tauri 2 version is stable when phase 3 starts, else `ts-rs` for types only. In December 2026 it was still a release candidate.       |
-| D4  | Is the iPhone companion still a product?  | No. The app, its server in Pane and the shared packages are removed.                                                                                       |
-| D5  | Capture on several monitors?              | Not in this refactor: Pane captures the primary monitor only, and behaviour is frozen. Phase 5 makes it easier to add later.                               |
+| #   | Question                                  | Decision                                                                                                                                                                                     |
+| --- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | What is the refactor for?                 | Making new modules cheap and safe to add. Every phase stays in, although no new module is planned yet. Behaviour stays frozen, apart from the listed bugs.                                   |
+| D2  | A separate `pane-core` crate, or modules? | A crate: the compiler enforces the boundary, and its tests run on Linux.                                                                                                                     |
+| D3  | Which generator for the TypeScript types? | Our own: a test in `pane-core` that reads the Rust source. `tauri-specta` 2 is still a release candidate and only runs on Windows; `ts-rs` covers types only and needs an attribute on each. |
+| D4  | Is the iPhone companion still a product?  | No. The app, its server in Pane and the shared packages are removed.                                                                                                                         |
+| D5  | Capture on several monitors?              | Not in this refactor: Pane captures the primary monitor only, and behaviour is frozen. Phase 5 makes it easier to add later.                                                                 |

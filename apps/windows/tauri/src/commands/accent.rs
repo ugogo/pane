@@ -11,12 +11,6 @@ pub fn accent_select(ch: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn accent_dismiss() -> Result<()> {
-    crate::accent_popup::dismiss();
-    Ok(())
-}
-
-#[tauri::command]
 pub fn accent_popup_ready() -> Result<()> {
     crate::accent_popup::mark_ready();
     Ok(())
