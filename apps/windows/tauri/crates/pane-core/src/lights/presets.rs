@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::LightId;
 use crate::presets::{clean_name, Named};
 use crate::{Error, ErrorCode, Result};
 
@@ -15,8 +16,7 @@ pub struct Preset {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
-    /// The light: `msi`, `dxlight` or `dynamic:{device_id}`.
-    pub key: String,
+    pub key: LightId,
     pub r: u8,
     pub g: u8,
     pub b: u8,
@@ -50,9 +50,9 @@ impl Preset {
 
 impl Target {
     fn validated(self) -> Result<Self> {
-        let key = self.key.trim().to_string();
+        let key = self.key.trimmed();
 
-        if key.is_empty() {
+        if key.driver().is_empty() {
             return Err(Error::new(
                 ErrorCode::InvalidInput,
                 "preset target key cannot be empty",
@@ -81,7 +81,7 @@ mod tests {
         Preset {
             name: name.into(),
             targets: vec![Target {
-                key: key.into(),
+                key: LightId::new(key),
                 r: 255,
                 g: 170,
                 b: 96,

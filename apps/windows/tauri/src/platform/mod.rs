@@ -1,0 +1,6 @@
+//! Everything that talks to a device or to Windows directly.
+
+pub mod desktop_duplication;
+pub mod dx_light;
+pub mod dynamic_lighting;
+pub mod msi_light;

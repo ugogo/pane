@@ -2,7 +2,7 @@
 //!
 //! Registers a callback with `PowerRegisterSuspendResumeNotification`. On
 //! suspend, it temporarily turns lights off without changing saved user
-//! intent. On resume, schedules a delayed `light_state::restore_all()` so any
+//! intent. On resume, schedules a delayed `Lights::restore_all()` so any
 //! device that power-cycled during sleep (notably USB strips like DX Light)
 //! comes back to its last user-selected color/brightness instead of the
 //! firmware default (typically white at full brightness).
@@ -26,6 +26,9 @@ use windows::Win32::System::Power::{
 use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 
 use crate::commands::ambient::{self, AmbientSync};
+use crate::hardware::LIGHTS;
+use crate::platform::dx_light;
+use crate::services::lights::{lights, log_failures};
 
 /// App handle, stashed at registration so the suspend/resume callback (a bare
 /// system-thread callback with no context) can reach managed Tauri state.
@@ -65,20 +68,15 @@ unsafe extern "system" fn on_power_event(
         // may not schedule the spawned task in time, and `stop` above just
         // re-applied the manual color on its way out — so this blocking, COM-free
         // HID write is the authoritative "off" for the strip.
-        match crate::commands::dx_light::write_dx_light_off() {
+        match dx_light::turn_off() {
             Ok(()) => eprintln!("[sleep] DX Light off (sync)"),
             Err(e) => eprintln!("[sleep] DX Light sync off failed: {e}"),
         }
 
         let (tx, rx) = mpsc::channel();
-        tauri::async_runtime::spawn(async move {
-            let results = crate::commands::light_state::turn_all_off_for_sleep().await;
-            for (key, res) in results {
-                match res {
-                    Ok(()) => eprintln!("[sleep] turned off {key}"),
-                    Err(e) => eprintln!("[sleep] failed to turn off {key}: {e}"),
-                }
-            }
+        // Not on the lights queue: a slow job there must not delay sleep.
+        tauri::async_runtime::spawn_blocking(move || {
+            log_failures("turning off", lights().turn_all_off_until_restored());
             let _ = tx.send(());
         });
 
@@ -92,12 +90,9 @@ unsafe extern "system" fn on_power_event(
             // keyboards; 3s is empirically enough on this hardware without
             // making the lighting noticeably lag the user's desktop.
             tokio::time::sleep(Duration::from_secs(3)).await;
-            let results = crate::commands::light_state::restore_all().await;
-            for (key, res) in results {
-                if let Err(e) = res {
-                    eprintln!("[wake] failed to restore {key}: {e}");
-                }
-            }
+            let restored = LIGHTS.run(|| Ok(lights().restore_all())).await;
+            log_failures("restoring", restored.unwrap_or_default());
+
             // Bring screen-sync back if it was on before sleep. restore_all
             // above repainted the manual color; the loop takes over from there.
             if AMBIENT_WAS_RUNNING.swap(false, Ordering::SeqCst) {

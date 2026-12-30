@@ -300,53 +300,53 @@ export function applyMonitorPreset(name: string) {
   return invoke<MonitorInfo[]>('apply_monitor_preset', { name });
 }
 
-// ── MSI Mystic Light (motherboard ARGB headers) ───────────────────────────────
+// ── Lights ───────────────────────────────────────────────────────────────────
 
-export interface MsiLightingPresence {
-  present: boolean;
-  vendorId: number;
-  productId: number;
+export interface LightState {
+  r: number;
+  g: number;
+  b: number;
+  /** 0..1 */
+  brightness: number;
+  /** False means the user explicitly turned the light off (last color kept). */
+  on: boolean;
 }
 
-export function detectMsiLighting() {
-  return invoke<MsiLightingPresence>('detect_msi_lighting');
+export interface Light {
+  /** The kind of light, then the device if there can be several: `dynamic:…`. */
+  id: string;
+  name: string;
+  description: string;
+  /** Why Pane can see this light but not control it. */
+  disabledReason: string | null;
+  /** The last state Pane gave it. */
+  state: LightState | null;
 }
 
-export function applyMsiLighting(
-  r: number,
-  g: number,
-  b: number,
+export interface LightScan {
+  lights: Light[];
+  /** One text per kind of light that could not be listed. */
+  problems: string[];
+}
+
+export function listLights() {
+  return invoke<LightScan>('list_lights');
+}
+
+/** Returns what did not work when the light only partly followed. */
+export function setLight(
+  id: string,
+  color: Pick<LightState, 'r' | 'g' | 'b'>,
   brightness: number,
 ) {
-  return invoke<void>('apply_msi_lighting', { r, g, b, brightness });
+  return invoke<string | null>('set_light', { id, ...color, brightness });
 }
 
-// ── DX Light (Robobloq monitor bias strip) ────────────────────────────────────
-
-export interface DxLightPresence {
-  present: boolean;
-  vendorId: number;
-  productId: number;
+export function turnOffLight(id: string) {
+  return invoke<void>('turn_off_light', { id });
 }
 
-export function detectDxLight() {
-  return invoke<DxLightPresence>('detect_dx_light');
-}
-
-export function applyDxLight(
-  r: number,
-  g: number,
-  b: number,
-  brightness: number,
-) {
-  return invoke<void>('apply_dx_light', { r, g, b, brightness });
-}
-
-export function dxLightOff() {
-  return invoke<void>('dx_light_off');
-}
-
-// ── Ambient screen sync ────────────────────────────────────────────────────────
+// ── Screen sync ──────────────────────────────────────────────────────────────
 
 /** Start driving the DX Light strip from the primary monitor's on-screen color. */
 export function startAmbientSync(
@@ -450,124 +450,6 @@ export function deleteLightPreset(name: string) {
 
 export function applyLightPreset(name: string) {
   return invoke<Array<[string, string | null]>>('apply_light_preset', { name });
-}
-
-// ── Windows Dynamic Lighting (OS-managed) ──────────────────────────────────────
-
-export interface DynamicLightingDevice {
-  id: string;
-  name: string;
-}
-
-export interface DynamicLightingStatus {
-  canControl: boolean;
-  hasPackageIdentity: boolean;
-  reason: string | null;
-}
-
-export interface DynamicLightingApplyResult {
-  detail: string;
-}
-
-export interface DynamicLightingDeviceInfo {
-  isAvailable: boolean;
-  isEnabled: boolean;
-  isConnected: boolean;
-  brightness: number;
-  lampCount: number;
-  kind: string;
-  hardwareVendorId: number;
-  hardwareProductId: number;
-}
-
-export function listDynamicLightingDevices() {
-  return invoke<DynamicLightingDevice[]>('list_dynamic_lighting_devices');
-}
-
-export function getDynamicLightingStatus() {
-  return invoke<DynamicLightingStatus>('get_dynamic_lighting_status');
-}
-
-export function getDynamicLightingInfo(deviceId: string) {
-  return invoke<DynamicLightingDeviceInfo>('get_dynamic_lighting_info', {
-    deviceId,
-  });
-}
-
-export interface DynamicLightingLampInfo {
-  index: number;
-  purposes: string;
-  fixedColor: string | null;
-  nearestSupportedColorForWhite: string | null;
-  redLevels: number;
-  greenLevels: number;
-  blueLevels: number;
-  gainLevels: number;
-}
-
-export interface DynamicLightingDiagnostics {
-  isAvailable: boolean;
-  isEnabled: boolean;
-  isConnected: boolean;
-  brightness: number;
-  lampCount: number;
-  kind: string;
-  hardwareVendorId: number;
-  hardwareProductId: number;
-  minUpdateIntervalMs: number;
-  lamps: DynamicLightingLampInfo[];
-}
-
-export function applyDynamicLighting(
-  deviceId: string,
-  r: number,
-  g: number,
-  b: number,
-  brightness: number,
-) {
-  return invoke<DynamicLightingApplyResult>('apply_dynamic_lighting', {
-    deviceId,
-    r,
-    g,
-    b,
-    brightness,
-  });
-}
-
-export function diagnoseDynamicLighting(deviceId: string) {
-  return invoke<DynamicLightingDiagnostics>('diagnose_dynamic_lighting', {
-    deviceId,
-  });
-}
-
-export function turnAllLightsOffForSleep() {
-  return invoke<[string, string | null][]>('turn_all_lights_off_for_sleep');
-}
-
-// ── Persisted per-light state ─────────────────────────────────────────────────
-
-export interface LightState {
-  r: number;
-  g: number;
-  b: number;
-  brightness: number;
-  /** False means the user explicitly turned the light off (last color kept). */
-  on: boolean;
-}
-
-/**
- * State keys:
- *  - "msi"                          → MSI Mystic Light
- *  - "dxlight"                      → DX Light strip
- *  - `dynamic:${deviceId}`          → a specific Dynamic Lighting LampArray
- */
-export function getLightStates() {
-  return invoke<Record<string, LightState>>('get_light_states');
-}
-
-/** Re-apply every persisted state. Returns per-light error messages (null = ok). */
-export function restoreAllLights() {
-  return invoke<Array<[string, string | null]>>('restore_all_lights');
 }
 
 // ── Sound ─────────────────────────────────────────────────────────────────────

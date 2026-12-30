@@ -3,13 +3,17 @@ mod brightness_keys;
 mod child_webview_url;
 mod commands;
 mod hardware;
+mod platform;
 mod power_notify;
+mod services;
 mod settings;
 mod tray;
 
 use commands::ambient::AmbientSync;
 use commands::capture::{CaptureEditSessions, LatestCapture};
 use commands::metrics::StartTime;
+use hardware::LIGHTS;
+use services::lights::{lights, log_failures};
 use std::time::Instant;
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
@@ -80,12 +84,8 @@ pub fn run() {
             // aren't at boot time.
             tauri::async_runtime::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                let results = commands::light_state::restore_all().await;
-                for (key, res) in results {
-                    if let Err(e) = res {
-                        eprintln!("[startup] failed to restore {key}: {e}");
-                    }
-                }
+                let restored = LIGHTS.run(|| Ok(lights().restore_all())).await;
+                log_failures("restoring", restored.unwrap_or_default());
             });
             Ok(())
         })
@@ -114,11 +114,13 @@ pub fn run() {
             commands::capture::save_latest_capture_to_desktop,
             commands::capture::save_edited_capture_to_desktop,
             commands::capture::replace_latest_capture_with_edit,
-            commands::lighting::detect_msi_lighting,
-            commands::lighting::apply_msi_lighting,
-            commands::dx_light::detect_dx_light,
-            commands::dx_light::apply_dx_light,
-            commands::dx_light::dx_light_off,
+            commands::lights::list_lights,
+            commands::lights::set_light,
+            commands::lights::turn_off_light,
+            commands::lights::get_light_presets,
+            commands::lights::save_light_preset,
+            commands::lights::delete_light_preset,
+            commands::lights::apply_light_preset,
             commands::ambient::start_ambient_sync,
             commands::ambient::stop_ambient_sync,
             commands::ambient::set_ambient_brightness,
@@ -129,18 +131,6 @@ pub fn run() {
             commands::ambient::ambient_sync_status,
             commands::ambient::get_ambient_settings,
             commands::ambient::save_ambient_settings,
-            commands::dynamic_lighting::get_dynamic_lighting_status,
-            commands::dynamic_lighting::list_dynamic_lighting_devices,
-            commands::dynamic_lighting::get_dynamic_lighting_info,
-            commands::dynamic_lighting::diagnose_dynamic_lighting,
-            commands::dynamic_lighting::apply_dynamic_lighting,
-            commands::light_state::get_light_states,
-            commands::light_state::restore_all_lights,
-            commands::light_state::turn_all_lights_off_for_sleep,
-            commands::light_presets::get_light_presets,
-            commands::light_presets::save_light_preset,
-            commands::light_presets::delete_light_preset,
-            commands::light_presets::apply_light_preset,
             commands::windows::prepare_capture_windows,
             commands::windows::show_area_selector,
             commands::windows::show_capture_preview,

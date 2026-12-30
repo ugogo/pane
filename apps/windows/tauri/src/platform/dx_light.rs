@@ -20,11 +20,8 @@ use pane_core::{Error, ErrorCode, Result};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use hidapi::HidApi;
-use pane_core::lights::LightState;
+use pane_core::lights::{Light, LightDriver, LightId, LightState};
 use pane_core::screen_sync::MAX_ZONES;
-use serde::Serialize;
-
-use crate::hardware::LIGHTS;
 
 const VID: u16 = 0x1A86;
 const PID: u16 = 0xFE07;
@@ -100,13 +97,68 @@ fn zones_payload(colors: &[(u8, u8, u8)]) -> Vec<u8> {
     payload
 }
 
+pub struct DxLight;
+
+impl DxLight {
+    const KEY: &str = "dxlight";
+
+    pub fn id() -> LightId {
+        LightId::new(Self::KEY)
+    }
+}
+
+impl LightDriver for DxLight {
+    fn key(&self) -> &'static str {
+        Self::KEY
+    }
+
+    fn name(&self) -> &'static str {
+        "DX Light"
+    }
+
+    fn connected(&self) -> Result<Vec<Light>> {
+        let api = HidApi::new().map_err(Error::failed)?;
+
+        let light = Light {
+            id: Self::id(),
+            name: "DX Light strip".into(),
+            description: "Robobloq monitor bias strip".into(),
+            disabled_reason: None,
+            state: None,
+        };
+
+        let present = api
+            .device_list()
+            .any(|d| d.vendor_id() == VID && d.product_id() == PID);
+
+        Ok(present.then_some(light).into_iter().collect())
+    }
+
+    fn show(&self, _id: &LightId, state: &LightState) -> Result<Option<String>> {
+        if !state.on {
+            turn_off()?;
+            return Ok(None);
+        }
+
+        let api = HidApi::new().map_err(Error::failed)?;
+        let handle = open_device(&api)?;
+        write_brightness(&handle, state.brightness)?;
+        write_zones(&handle, &[(state.r, state.g, state.b)])?;
+        Ok(None)
+    }
+
+    /// Its lowest brightness is dim, not dark.
+    fn glows_at_zero(&self) -> bool {
+        true
+    }
+}
+
 /// Open the preferred (mi_00 / first matching) DX Light HID interface.
 ///
-/// `pub(crate)` so the ambient-sync loop can open the strip once and keep the
-/// handle alive for the duration of the loop instead of re-enumerating HID on
-/// every frame. Note: the returned handle is only valid while the `HidApi`
+/// The screen sync loop opens the strip once and keeps the handle, instead
+/// of re-enumerating HID on every frame. The returned handle is only valid while the `HidApi`
 /// passed in stays alive, so callers must keep `api` in scope.
-pub(crate) fn open_device(api: &HidApi) -> Result<hidapi::HidDevice> {
+pub fn open_device(api: &HidApi) -> Result<hidapi::HidDevice> {
     let mut candidate: Option<&hidapi::DeviceInfo> = None;
     let mut preferred: Option<&hidapi::DeviceInfo> = None;
     for d in api.device_list() {
@@ -155,85 +207,10 @@ fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<()> {
     Ok(())
 }
 
-// ── Tauri commands ────────────────────────────────────────────────────────────
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DxLightPresence {
-    pub present: bool,
-    pub vendor_id: u16,
-    pub product_id: u16,
-}
-
-pub(crate) fn find_dx_light() -> Result<DxLightPresence> {
-    let api = HidApi::new().map_err(Error::failed)?;
-    let present = api
-        .device_list()
-        .any(|d| d.vendor_id() == VID && d.product_id() == PID);
-    Ok(DxLightPresence {
-        present,
-        vendor_id: VID,
-        product_id: PID,
-    })
-}
-
-#[tauri::command]
-pub async fn detect_dx_light() -> Result<DxLightPresence> {
-    LIGHTS.run(find_dx_light).await
-}
-
-/// Push a solid color at the requested brightness to the entire strip.
-/// Brightness is sent as a separate `SetBrightness` packet (Robobloq has a
-/// real brightness register), then color goes via `SetSectionLed`.
-#[tauri::command]
-pub async fn apply_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
-    LIGHTS
-        .run(move || apply_dx_light_inner(r, g, b, brightness))
-        .await
-}
-
-/// Hardware write + state record, for jobs and background threads.
-pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
-    write_dx_light(r, g, b, brightness)?;
-    crate::commands::light_state::record(
-        "dxlight",
-        LightState {
-            r,
-            g,
-            b,
-            brightness,
-            on: true,
-        },
-    );
-
-    Ok(())
-}
-
-pub(crate) fn write_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
-    let api = HidApi::new().map_err(Error::failed)?;
-    let handle = open_device(&api)?;
-    write_color(&handle, r, g, b, brightness)
-}
-
-/// Push a solid color + brightness to an already-open strip handle.
-///
-/// Split out from [`write_dx_light`] so the ambient-sync loop can write every
-/// frame without paying for `HidApi::new()` + device enumeration each time.
-pub(crate) fn write_color(
-    handle: &hidapi::HidDevice,
-    r: u8,
-    g: u8,
-    b: u8,
-    brightness: f64,
-) -> Result<()> {
-    write_brightness(handle, brightness)?;
-    write_zones(handle, &[(r, g, b)])
-}
-
 /// Set just the brightness register on an already-open handle. The ambient loop
 /// keeps this separate from the color write so it can resend brightness only
 /// when the slider actually moves, halving HID traffic at high frame rates.
-pub(crate) fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> Result<()> {
+pub fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> Result<()> {
     let scale = brightness.clamp(0.0, 1.0);
     // Map 0..1 -> 5..255 so the device never receives below-minimum values
     // (firmware treats those as off).
@@ -247,23 +224,13 @@ pub(crate) fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> R
 
 /// Paint the strip with one segment per color (left → right), in a single
 /// `SetSectionLed` packet. One color fills the whole strip.
-pub(crate) fn write_zones(handle: &hidapi::HidDevice, colors: &[(u8, u8, u8)]) -> Result<()> {
+pub fn write_zones(handle: &hidapi::HidDevice, colors: &[(u8, u8, u8)]) -> Result<()> {
     let packet = build_packet(ACTION_SET_SECTION_LED, &zones_payload(colors));
     write_packet(handle, &packet)
 }
 
-#[tauri::command]
-pub async fn dx_light_off() -> Result<()> {
-    LIGHTS.run(dx_light_off_inner).await
-}
-
-pub(crate) fn dx_light_off_inner() -> Result<()> {
-    write_dx_light_off()?;
-    crate::commands::light_state::record_off("dxlight");
-    Ok(())
-}
-
-pub(crate) fn write_dx_light_off() -> Result<()> {
+/// Turn the strip off without waiting for anything else.
+pub fn turn_off() -> Result<()> {
     let api = HidApi::new().map_err(Error::failed)?;
     let handle = open_device(&api)?;
     let packet = build_packet(ACTION_TURN_OFF_LIGHT, &[]);

@@ -2,8 +2,10 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The last state of every light Pane has set, by light key.
-pub type LightStates = HashMap<String, LightState>;
+use super::LightId;
+
+/// The last state of every light Pane has set.
+pub type LightStates = HashMap<LightId, LightState>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,7 +59,7 @@ mod tests {
             brightness: 1.0,
             on: true,
         };
-        assert_eq!(states["msi"], expected);
+        assert_eq!(states[&LightId::new("msi")], expected);
     }
 
     #[test]

@@ -97,7 +97,7 @@ mod tests {
         );
         assert_eq!(settings.light_presets.get()[0].targets[0].brightness, 0.5);
         assert_eq!(settings.monitor_presets.get(), []);
-        assert!(!settings.light_states.get()["dxlight"].on);
+        assert!(!settings.light_states.get()[&lights::LightId::new("dxlight")].on);
         assert_eq!(settings.screen_sync.get().zones, 3);
 
         settings
