@@ -30,7 +30,7 @@ pub fn get_process_metrics(start_time: State<'_, StartTime>) -> Result<ProcessMe
     let elapsed_ms = start_time.0.elapsed().as_millis() as u64;
     let pid = std::process::id();
 
-    let mut sys = System::new();
+    let mut sys = System::new().map_err(|e| e.to_string())?;
     sys.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
 
     let process = sys
