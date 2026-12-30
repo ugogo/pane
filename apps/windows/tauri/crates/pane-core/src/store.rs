@@ -16,6 +16,8 @@ use std::time::Duration;
 
 use serde::{de::DeserializeOwned, Serialize};
 
+use crate::{Error, ErrorCode, Result};
+
 const RENAME_ATTEMPTS: u32 = 5;
 const RENAME_RETRY_DELAY: Duration = Duration::from_millis(20);
 
@@ -64,7 +66,7 @@ impl<T: Clone + DeserializeOwned + Serialize> StoredValue<T> {
     }
 
     /// Change the value and save it. When saving fails, the old value stays.
-    pub fn update(&self, change: impl FnOnce(&mut T)) -> Result<T, String> {
+    pub fn update(&self, change: impl FnOnce(&mut T)) -> Result<T> {
         let mut value = self.value.lock().unwrap();
         let mut changed = value.clone();
         change(&mut changed);
@@ -107,7 +109,7 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
 
 /// Replace the settings at `path`, creating its folder if needed. On error the
 /// existing file is left as it was.
-pub fn save<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), String> {
+pub fn save<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()> {
     let mut unreadable = UNREADABLE.lock().unwrap();
     let temporary = with_suffix(path, ".tmp");
 
@@ -126,7 +128,10 @@ pub fn save<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), String>
         }
         Err(e) => {
             let _ = fs::remove_file(&temporary);
-            Err(format!("cannot save {}: {e}", path.display()))
+            Err(Error::new(
+                ErrorCode::NotSaved,
+                format!("cannot save {}: {e}", path.display()),
+            ))
         }
     }
 }

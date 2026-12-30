@@ -18,10 +18,11 @@
 //! values) so one preset applies sensibly across monitors with different
 //! ranges. They persist to `monitor-presets.json` in the app config dir.
 
-#[cfg(windows)]
 use pane_core::display::Feature;
 use pane_core::display::{MonitorInfo, Preset};
 use pane_core::presets;
+#[cfg(windows)]
+use pane_core::{Error, ErrorCode, Result};
 
 use crate::hardware::MONITORS;
 use crate::settings::settings;
@@ -209,28 +210,35 @@ fn read_seed() -> Vec<MonitorInfo> {
 }
 
 #[cfg(windows)]
-fn set_feature(id: &str, which: Which, value: u16) -> Result<(), String> {
-    let index: usize = id
-        .parse()
-        .map_err(|_| format!("invalid monitor id '{id}'"))?;
+fn set_feature(id: &str, which: Which, value: u16) -> Result<()> {
+    let index: usize = id.parse().map_err(|_| {
+        Error::new(
+            ErrorCode::InvalidInput,
+            format!("invalid monitor id '{id}'"),
+        )
+    })?;
     let mut cache = CACHE.lock().unwrap();
     let entry = cache
         .get_mut(index)
-        .ok_or_else(|| format!("monitor {id} not found"))?;
+        .ok_or_else(|| Error::new(ErrorCode::NotFound, format!("monitor {id} not found")))?;
     let max = {
         let f = feature_of(entry, which);
         if !f.supported {
-            return Err(format!("monitor {id} does not support this control"));
+            return Err(Error::new(
+                ErrorCode::Unsupported,
+                format!("monitor {id} does not support this control"),
+            ));
         }
         f.max
     };
     let clamped = value.min(max);
     let mut monitors = enumerate();
-    let mon = monitors
-        .get_mut(index)
-        .ok_or_else(|| format!("monitor {id} is no longer present"))?;
+    let mon = monitors.get_mut(index).ok_or_else(|| {
+        let message = format!("monitor {id} is no longer present");
+        Error::new(ErrorCode::NotFound, message)
+    })?;
     mon.set_vcp_feature(which.code(), clamped)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     feature_mut(entry, which).value = clamped;
     Ok(())
 }
@@ -307,7 +315,7 @@ fn apply(preset: &Preset) -> Vec<MonitorInfo> {
 macro_rules! monitor_command {
     ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty => $body:expr) => {
         #[tauri::command]
-        pub async fn $name($($arg: $ty),*) -> Result<$ret, String> {
+        pub async fn $name($($arg: $ty),*) -> Result<$ret> {
             MONITORS
                 .run(move || {
                     #[cfg(windows)]
@@ -317,7 +325,10 @@ macro_rules! monitor_command {
                     #[cfg(not(windows))]
                     {
                         $(let _ = $arg;)*
-                        Err("brightness control is only implemented on Windows".into())
+                        Err(Error::new(
+                            ErrorCode::Unsupported,
+                            "brightness control is only implemented on Windows",
+                        ))
                     }
                 })
                 .await
@@ -336,12 +347,12 @@ monitor_command!(adjust_all_brightness(delta: i32) -> Vec<MonitorInfo> => Ok(adj
 monitor_command!(apply_monitor_preset(name: String) -> Vec<MonitorInfo> => Ok(apply(presets::find(&settings().monitor_presets.get(), &name)?)));
 
 #[tauri::command]
-pub async fn get_monitor_presets() -> Result<Vec<Preset>, String> {
+pub async fn get_monitor_presets() -> Result<Vec<Preset>> {
     Ok(settings().monitor_presets.get())
 }
 
 #[tauri::command]
-pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>, String> {
+pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>> {
     let preset = preset.validated()?;
 
     MONITORS
@@ -354,7 +365,7 @@ pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>, String> 
 }
 
 #[tauri::command]
-pub async fn delete_monitor_preset(name: String) -> Result<Vec<Preset>, String> {
+pub async fn delete_monitor_preset(name: String) -> Result<Vec<Preset>> {
     MONITORS
         .run(move || {
             settings()

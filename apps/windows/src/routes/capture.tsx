@@ -23,6 +23,7 @@ import {
 } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
 import { useActionStatus } from '@/lib/use-action-status';
+import { formatAppError } from '@/lib/format-app-error';
 
 const actionLabels: Record<CaptureAction, string> = {
   fullscreen: 'full screen',
@@ -41,7 +42,7 @@ function CapturePage() {
   });
   const hotkeys = hotkeysQuery.data ?? { fullscreen: '', area: '' };
   const hotkeysError = hotkeysQuery.isError
-    ? `Could not load saved hotkeys: ${String(hotkeysQuery.error)}`
+    ? `Could not load saved hotkeys: ${formatAppError(hotkeysQuery.error)}`
     : '';
   const status = useActionStatus();
   const [previewVisible, setPreviewVisible] = useState<boolean | null>(null);
@@ -64,7 +65,7 @@ function CapturePage() {
       patchHotkey(action, accel);
       status.set('pass', `${actionLabels[action]} shortcut saved.`);
     },
-    onError: (err) => status.set('fail', String(err)),
+    onError: (err) => status.set('fail', formatAppError(err)),
   });
 
   const clear = useMutation({
@@ -73,7 +74,7 @@ function CapturePage() {
       patchHotkey(action, '');
       status.set('idle', `${actionLabels[action]} shortcut cleared.`);
     },
-    onError: (err) => status.set('fail', String(err)),
+    onError: (err) => status.set('fail', formatAppError(err)),
   });
 
   const trigger = useMutation({
@@ -93,7 +94,7 @@ function CapturePage() {
           ? 'Captured the full screen.'
           : 'Area selection is ready.',
       ),
-    onError: (err) => status.set('fail', String(err)),
+    onError: (err) => status.set('fail', formatAppError(err)),
   });
 
   const preview = useMutation({
@@ -107,7 +108,7 @@ function CapturePage() {
           : 'Floating preview is hidden.',
       );
     },
-    onError: (err) => status.set('fail', String(err)),
+    onError: (err) => status.set('fail', formatAppError(err)),
   });
 
   if (hotkeysQuery.isPending && !hotkeysQuery.data) {

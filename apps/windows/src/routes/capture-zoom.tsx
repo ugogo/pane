@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { overlayControl } from '@/lib/overlay-control';
 import { useEffectEvent } from '@/lib/use-effect-event';
+import { formatAppError } from '@/lib/format-app-error';
 
 export const Route = createFileRoute('/capture-zoom')({
   component: CaptureZoomPage,
@@ -35,7 +36,7 @@ function CaptureZoomPage() {
       })
       .catch((e: unknown) => {
         if (requestId.current !== id) return;
-        setError(String(e));
+        setError(formatAppError(e));
       });
   }
 

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::presets::{clean_name, Named};
+use crate::Result;
 
 /// One adjustable DDC/CI control on a monitor.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -76,7 +77,7 @@ impl Named for Preset {
 
 impl Preset {
     /// Trim the name and cap every percentage at 100. Fails on an empty name.
-    pub fn validated(self) -> Result<Self, String> {
+    pub fn validated(self) -> Result<Self> {
         Ok(Self {
             name: clean_name(&self.name)?,
             brightness_pct: self.brightness_pct.min(100),

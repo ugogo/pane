@@ -21,7 +21,7 @@ class Pane {
   #calls: { command: string; args: Args }[] = [];
   #listeners = new Map<number, string>();
   #replies: Record<string, unknown> = { ...replies };
-  #failures = new Map<string, string>();
+  #failures = new Map<string, { code: string; message: string }>();
   #held = new Map<string, (() => void)[]>();
   #window = 'main';
 
@@ -64,8 +64,8 @@ class Pane {
     this.#replies[command] = value;
   }
 
-  fail(command: string, error: string) {
-    this.#failures.set(command, error);
+  fail(command: string, message: string) {
+    this.#failures.set(command, { code: 'failed', message });
   }
 
   /** Answer new calls to a command with what is known now, but only on `release`. */
@@ -94,7 +94,7 @@ class Pane {
     );
   }
 
-  /** Errors come back as values: Tauri rejects with a string, not an Error. */
+  /** Errors come back as values: Tauri rejects with plain data, not an Error. */
   async #answer(command: string, args: Args) {
     if (command === 'plugin:event|listen') {
       const id = Number(args.handler);
@@ -130,7 +130,7 @@ class Pane {
   }
 }
 
-type BackendAnswer = { value: unknown } | { error: string };
+type BackendAnswer = { value: unknown } | { error: unknown };
 
 declare global {
   interface Window {

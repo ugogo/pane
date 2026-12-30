@@ -10,6 +10,7 @@ import { PageStatus } from '@/components/page-status';
 import { getAccentPopupEnabled, setAccentPopupEnabled } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
 import { useActionStatus } from '@/lib/use-action-status';
+import { formatAppError } from '@/lib/format-app-error';
 
 export const Route = createFileRoute('/accent')({
   component: AccentPage,
@@ -23,7 +24,7 @@ function AccentPage() {
   });
   const enabled = enabledQuery.data ?? null;
   const enabledError = enabledQuery.isError
-    ? `Could not load accent preference: ${String(enabledQuery.error)}`
+    ? `Could not load accent preference: ${formatAppError(enabledQuery.error)}`
     : '';
   const status = useActionStatus();
 
@@ -37,7 +38,7 @@ function AccentPage() {
     },
     onError: (err, _next, ctx) => {
       queryClient.setQueryData(queryKeys.accentEnabled, ctx?.prev);
-      status.set('fail', String(err));
+      status.set('fail', formatAppError(err));
     },
   });
 

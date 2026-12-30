@@ -1,4 +1,5 @@
 use pane_core::hotkeys::{CaptureAction, Settings};
+use pane_core::{Error, ErrorCode, Result};
 use serde::Serialize;
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -10,17 +11,17 @@ use crate::settings::settings;
 
 /// The system-wide shortcut registry; tests use a fake one.
 trait Registry {
-    fn register(&self, shortcut: Shortcut) -> Result<(), String>;
-    fn unregister(&self, shortcut: Shortcut) -> Result<(), String>;
+    fn register(&self, shortcut: Shortcut) -> Result<()>;
+    fn unregister(&self, shortcut: Shortcut) -> Result<()>;
 }
 
 impl Registry for GlobalShortcut<Wry> {
-    fn register(&self, shortcut: Shortcut) -> Result<(), String> {
-        GlobalShortcut::register(self, shortcut).map_err(|e| e.to_string())
+    fn register(&self, shortcut: Shortcut) -> Result<()> {
+        GlobalShortcut::register(self, shortcut).map_err(Error::failed)
     }
 
-    fn unregister(&self, shortcut: Shortcut) -> Result<(), String> {
-        GlobalShortcut::unregister(self, shortcut).map_err(|e| e.to_string())
+    fn unregister(&self, shortcut: Shortcut) -> Result<()> {
+        GlobalShortcut::unregister(self, shortcut).map_err(Error::failed)
     }
 }
 
@@ -71,8 +72,8 @@ impl Bindings {
         registry: &impl Registry,
         action: CaptureAction,
         accelerator: Option<String>,
-        save: impl FnOnce(&Settings) -> Result<(), String>,
-    ) -> Result<(), String> {
+        save: impl FnOnce(&Settings) -> Result<()>,
+    ) -> Result<()> {
         let new = accelerator.as_deref().map(parse).transpose()?;
         let old = self.active_shortcut(action);
 
@@ -83,9 +84,10 @@ impl Bindings {
         let added = new.filter(|_| new != old);
 
         if let Some(added) = added {
-            registry
-                .register(added)
-                .map_err(|e| format!("Failed to register that shortcut: {e}"))?;
+            registry.register(added).map_err(|e| {
+                let message = format!("Failed to register that shortcut: {e}");
+                Error::new(ErrorCode::ShortcutUnavailable, message)
+            })?;
         }
 
         let mut settings = self.settings.clone();
@@ -109,7 +111,7 @@ impl Bindings {
         Ok(())
     }
 
-    fn reject_duplicate(&self, action: CaptureAction, shortcut: Shortcut) -> Result<(), String> {
+    fn reject_duplicate(&self, action: CaptureAction, shortcut: Shortcut) -> Result<()> {
         let duplicate = CaptureAction::ALL
             .into_iter()
             .filter(|other| *other != action)
@@ -117,7 +119,10 @@ impl Bindings {
             .any(|accelerator| parse(accelerator) == Ok(shortcut));
 
         if duplicate {
-            return Err("The other capture action already uses that shortcut.".into());
+            return Err(Error::new(
+                ErrorCode::ShortcutUnavailable,
+                "The other capture action already uses that shortcut.",
+            ));
         }
 
         Ok(())
@@ -140,8 +145,8 @@ impl Bindings {
 
 static BINDINGS: Mutex<Bindings> = Mutex::new(Bindings::new());
 
-fn parse(accelerator: &str) -> Result<Shortcut, String> {
-    Shortcut::from_str(accelerator).map_err(|e| e.to_string())
+fn parse(accelerator: &str) -> Result<Shortcut> {
+    Shortcut::from_str(accelerator).map_err(|e| Error::new(ErrorCode::InvalidInput, e.to_string()))
 }
 
 fn unregister(registry: &impl Registry, shortcut: Shortcut) {
@@ -163,7 +168,7 @@ fn change_hotkey(
     app: &AppHandle,
     action: CaptureAction,
     accelerator: Option<String>,
-) -> Result<(), String> {
+) -> Result<()> {
     BINDINGS
         .lock()
         .unwrap()
@@ -196,7 +201,7 @@ pub fn on_shortcut(
     }
 }
 
-async fn dispatch_hotkey_capture(app: AppHandle, action: CaptureAction) -> Result<(), String> {
+async fn dispatch_hotkey_capture(app: AppHandle, action: CaptureAction) -> Result<()> {
     match action {
         CaptureAction::Fullscreen => {
             capture::perform_fullscreen_capture(&app)?;
@@ -240,7 +245,7 @@ pub fn set_capture_hotkey(
     app: AppHandle,
     action: CaptureAction,
     accelerator: String,
-) -> Result<HotkeyResult, String> {
+) -> Result<HotkeyResult> {
     let accelerator = accelerator.trim().to_string();
     let binding = Some(accelerator.clone()).filter(|a| !a.is_empty());
     change_hotkey(&app, action, binding)?;
@@ -252,7 +257,7 @@ pub fn set_capture_hotkey(
 }
 
 #[tauri::command]
-pub fn clear_capture_hotkey(app: AppHandle, action: CaptureAction) -> Result<(), String> {
+pub fn clear_capture_hotkey(app: AppHandle, action: CaptureAction) -> Result<()> {
     change_hotkey(&app, action, None)
 }
 
@@ -279,7 +284,7 @@ mod tests {
     }
 
     impl Registry for FakeRegistry {
-        fn register(&self, shortcut: Shortcut) -> Result<(), String> {
+        fn register(&self, shortcut: Shortcut) -> Result<()> {
             if self.0.borrow().contains(&shortcut) {
                 return Err("already registered".into());
             }
@@ -288,7 +293,7 @@ mod tests {
             Ok(())
         }
 
-        fn unregister(&self, shortcut: Shortcut) -> Result<(), String> {
+        fn unregister(&self, shortcut: Shortcut) -> Result<()> {
             self.0.borrow_mut().retain(|held| *held != shortcut);
             Ok(())
         }

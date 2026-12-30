@@ -5,6 +5,7 @@
 //! are `async` and hand their work to one of these queues instead. Jobs in a
 //! queue run in the order they were started.
 
+use pane_core::{Error, Result};
 use tauri::async_runtime::{spawn_blocking, Mutex};
 
 pub static AUDIO: Queue = Queue::new();
@@ -24,11 +25,11 @@ impl Queue {
     /// not wait on its own queue.
     pub async fn run<T: Send + 'static>(
         &self,
-        job: impl FnOnce() -> Result<T, String> + Send + 'static,
-    ) -> Result<T, String> {
+        job: impl FnOnce() -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let _turn = self.0.lock().await;
 
-        spawn_blocking(job).await.map_err(|e| e.to_string())?
+        spawn_blocking(job).await.map_err(Error::failed)?
     }
 }
 
@@ -55,7 +56,7 @@ mod tests {
         let jobs: Vec<_> = (0..4)
             .map(|_| {
                 spawn(QUEUE.run(|| {
-                    let _alone = BUSY.try_lock().map_err(|e| e.to_string())?;
+                    let _alone = BUSY.try_lock().map_err(Error::failed)?;
                     thread::sleep(Duration::from_millis(5));
                     Ok(())
                 }))

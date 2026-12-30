@@ -31,6 +31,7 @@ import { EditorSectionHeading } from '@/components/image-editor/editor-section-h
 import { EditorSliderField } from '@/components/image-editor/editor-slider-field';
 import { EditorToggleButton } from '@/components/image-editor/editor-toggle-button';
 import { ChildWindowTitlebar } from '@/components/shell/child-window-titlebar';
+import { formatAppError } from '@/lib/format-app-error';
 import '@/styles/image-editor.css';
 
 export const Route = createFileRoute('/image-editor')({
@@ -1287,7 +1288,7 @@ function ImageEditorPage() {
         });
       })
       .catch((e: unknown) =>
-        dispatch({ type: 'capture-error', error: String(e) }),
+        dispatch({ type: 'capture-error', error: formatAppError(e) }),
       )
       .finally(() => {
         fetchInFlight.current = false;
@@ -1390,7 +1391,7 @@ function ImageEditorPage() {
       );
       dispatch({ type: 'save-success' });
     } catch (e) {
-      dispatch({ type: 'save-error', error: String(e) });
+      dispatch({ type: 'save-error', error: formatAppError(e) });
     }
   }
 

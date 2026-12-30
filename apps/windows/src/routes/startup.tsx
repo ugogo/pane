@@ -23,6 +23,7 @@ import type {
   UpdateCheckState,
   UpdateNoticeState,
 } from '@/lib/use-update-check';
+import { formatAppError } from '@/lib/format-app-error';
 
 function UpdateCheckMessage({
   checkState,
@@ -89,7 +90,7 @@ function StartupPage() {
   });
   const runAtStartup = startupQuery.data ?? null;
   const startupError = startupQuery.isError
-    ? `Could not load startup preference: ${String(startupQuery.error)}`
+    ? `Could not load startup preference: ${formatAppError(startupQuery.error)}`
     : '';
   const startupStatus = useActionStatus();
   const sleepStatus = useActionStatus();
@@ -101,13 +102,13 @@ function StartupPage() {
       queryClient.setQueryData(queryKeys.runAtStartup, result.enabled);
       startupStatus.set('pass', 'Startup preference saved.');
     },
-    onError: (err) => startupStatus.set('fail', String(err)),
+    onError: (err) => startupStatus.set('fail', formatAppError(err)),
   });
 
   const sleep = useMutation({
     mutationFn: sleepComputer,
     onMutate: () => sleepStatus.clear(),
-    onError: (err) => sleepStatus.set('fail', String(err)),
+    onError: (err) => sleepStatus.set('fail', formatAppError(err)),
   });
 
   const isChecking = checkState.status === 'checking';

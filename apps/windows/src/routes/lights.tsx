@@ -50,6 +50,7 @@ import { queryKeys } from '@/lib/query-keys';
 import type { Status } from '@/lib/status';
 import { useActionStatus } from '@/lib/use-action-status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
+import { formatAppError } from '@/lib/format-app-error';
 
 function lightTitle(l: Light) {
   switch (l.kind) {
@@ -207,7 +208,7 @@ function LightRow({
       });
       result.set('pass', message);
     } catch (e) {
-      result.set('fail', String(e));
+      result.set('fail', formatAppError(e));
     }
 
     setBusy(false);
@@ -222,7 +223,7 @@ function LightRow({
       onApplied({ ...rgb, brightness: 0, on: false });
       result.set('pass', 'Off.');
     } catch (e) {
-      result.set('fail', String(e));
+      result.set('fail', formatAppError(e));
     }
 
     setBusy(false);
@@ -375,7 +376,7 @@ function AmbientSyncCard() {
 
     schedule('settings', () => {
       void saveAmbientSettings(saved).catch((e) =>
-        result.set('fail', String(e)),
+        result.set('fail', formatAppError(e)),
       );
     });
   }
@@ -402,7 +403,7 @@ function AmbientSyncCard() {
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.ambientSync });
     } catch (e) {
-      result.set('fail', String(e));
+      result.set('fail', formatAppError(e));
     }
 
     setBusy(false);
@@ -589,7 +590,7 @@ function LightsPage() {
   const savedStates = lightsQuery.data?.savedStates ?? {};
   const presets = presetsQuery.data ?? [];
   const presetsError = presetsQuery.isError
-    ? `Could not load presets: ${String(presetsQuery.error)}`
+    ? `Could not load presets: ${formatAppError(presetsQuery.error)}`
     : '';
   const scan = lightsQuery.data?.scan ?? {
     status: 'idle' as Status,
@@ -642,7 +643,7 @@ function LightsPage() {
       setActionMessage(describeResults(name, results));
       void lightsQuery.refetch();
     } catch (e) {
-      setActionMessage({ status: 'fail', message: String(e) });
+      setActionMessage({ status: 'fail', message: formatAppError(e) });
     }
   }
 
@@ -655,7 +656,7 @@ function LightsPage() {
         message: `Updated "${name}" to current lights.`,
       });
     } catch (e) {
-      setActionMessage({ status: 'fail', message: String(e) });
+      setActionMessage({ status: 'fail', message: formatAppError(e) });
     }
   }
 
@@ -667,7 +668,7 @@ function LightsPage() {
       await snapshot(name);
       setActionMessage({ status: 'pass', message: `Saved "${name}".` });
     } catch (e) {
-      setActionMessage({ status: 'fail', message: String(e) });
+      setActionMessage({ status: 'fail', message: formatAppError(e) });
     }
   }
 
@@ -677,7 +678,7 @@ function LightsPage() {
       const next = await deleteLightPreset(name);
       queryClient.setQueryData(queryKeys.lightPresets, next);
     } catch (e) {
-      setActionMessage({ status: 'fail', message: String(e) });
+      setActionMessage({ status: 'fail', message: formatAppError(e) });
     }
   }
 

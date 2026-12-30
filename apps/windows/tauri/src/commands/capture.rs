@@ -2,6 +2,7 @@ use crate::commands::capture_sound;
 use crate::hardware::CAPTURE;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use image::{imageops::FilterType, ImageBuffer, ImageFormat, Rgba};
+use pane_core::{Error, ErrorCode, Result};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -107,8 +108,8 @@ pub struct CaptureEditResult {
     pub crop: EditRect,
 }
 
-pub(crate) fn primary_monitor() -> Result<Monitor, String> {
-    let monitors = Monitor::all().map_err(|e| e.to_string())?;
+pub(crate) fn primary_monitor() -> Result<Monitor> {
+    let monitors = Monitor::all().map_err(Error::failed)?;
     monitors
         .into_iter()
         .find(|m| m.is_primary().unwrap_or(false))
@@ -123,16 +124,16 @@ pub(crate) fn primary_monitor() -> Result<Monitor, String> {
 /// device within a fraction of a second, so we re-enumerate the monitor (the
 /// cached handle points at the dead adapter) and retry with a short escalating
 /// backoff rather than surfacing the raw HRESULT to the user.
-fn capture_primary_with_retry() -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
+fn capture_primary_with_retry() -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>> {
     const ATTEMPTS: u32 = 4;
     const BACKOFF: Duration = Duration::from_millis(150);
 
-    let mut last_err = String::new();
+    let mut last_err = None;
     for attempt in 0..ATTEMPTS {
-        match primary_monitor().and_then(|m| m.capture_image().map_err(|e| e.to_string())) {
+        match primary_monitor().and_then(|m| m.capture_image().map_err(Error::failed)) {
             Ok(img) => return Ok(img),
             Err(e) => {
-                last_err = e;
+                last_err = Some(e);
                 if attempt + 1 < ATTEMPTS {
                     // Linear backoff (150, 300, 450 ms) covers the GPU's recovery
                     // window without making a screenshot feel sluggish.
@@ -141,9 +142,12 @@ fn capture_primary_with_retry() -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String
             }
         }
     }
+
+    let detail = last_err.map(|e| e.message).unwrap_or_default();
     Err(format!(
-        "Screen capture failed after {ATTEMPTS} attempts — the GPU may have just reset. Try again in a moment. ({last_err})"
-    ))
+        "Screen capture failed after {ATTEMPTS} attempts — the GPU may have just reset. Try again in a moment. ({detail})"
+    )
+    .into())
 }
 
 fn push_u16(buf: &mut Vec<u8>, value: u16) {
@@ -158,7 +162,7 @@ fn push_i32(buf: &mut Vec<u8>, value: i32) {
     buf.extend_from_slice(&value.to_le_bytes());
 }
 
-fn encode_bmp_preview(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<String, String> {
+fn encode_bmp_preview(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<String> {
     let width = img.width();
     let height = img.height();
     let pixel_bytes = width
@@ -242,7 +246,7 @@ fn next_capture_id() -> u64 {
     }
 }
 
-pub fn make_stored_capture(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<StoredCapture, String> {
+pub fn make_stored_capture(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<StoredCapture> {
     let preview = preview_image(img);
     let result = CaptureResult {
         width: img.width(),
@@ -262,19 +266,19 @@ pub fn make_stored_capture(img: &ImageBuffer<Rgba<u8>, Vec<u8>>) -> Result<Store
     })
 }
 
-fn latest_capture(latest: State<'_, LatestCapture>) -> Result<StoredCapture, String> {
+fn latest_capture(latest: State<'_, LatestCapture>) -> Result<StoredCapture> {
     latest
         .0
         .lock()
         .unwrap()
         .clone()
-        .ok_or_else(|| "No capture available.".into())
+        .ok_or_else(|| Error::new(ErrorCode::NotFound, "No capture available."))
 }
 
 /// Data URL for the enlarged preview: the capture downscaled to at most
 /// `ENLARGED_MAX_EDGE` (plenty crisp on screen, far lighter than a raw 4K PNG to
 /// encode, transfer, and composite) and PNG-encoded.
-fn enlarged_data_url(capture: &StoredCapture) -> Result<String, String> {
+fn enlarged_data_url(capture: &StoredCapture) -> Result<String> {
     const ENLARGED_MAX_EDGE: u32 = 2560;
 
     let img = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(
@@ -288,7 +292,7 @@ fn enlarged_data_url(capture: &StoredCapture) -> Result<String, String> {
     let mut buf = Vec::new();
     scaled
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     Ok(format!("data:image/png;base64,{}", B64.encode(&buf)))
 }
 
@@ -354,7 +358,7 @@ pub fn prewarm_latest_capture_full(app: AppHandle) {
     });
 }
 
-fn encode_png_bytes(capture: &StoredCapture) -> Result<Vec<u8>, String> {
+fn encode_png_bytes(capture: &StoredCapture) -> Result<Vec<u8>> {
     let img = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(
         capture.width,
         capture.height,
@@ -363,7 +367,7 @@ fn encode_png_bytes(capture: &StoredCapture) -> Result<Vec<u8>, String> {
     .ok_or_else(|| "Latest capture pixels are invalid.".to_string())?;
     let mut buf = Vec::new();
     img.write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     Ok(buf)
 }
 
@@ -373,7 +377,7 @@ fn encode_png_bytes(capture: &StoredCapture) -> Result<Vec<u8>, String> {
 /// so a smaller payload dominates the end-to-end open time far more than the
 /// extra filtering CPU. (The save-to-desktop path keeps the default
 /// high-compression encoder via `encode_png_bytes`.)
-fn rgba_png_data_url(width: u32, height: u32, rgba: &[u8]) -> Result<String, String> {
+fn rgba_png_data_url(width: u32, height: u32, rgba: &[u8]) -> Result<String> {
     use image::codecs::png::{CompressionType, FilterType as PngFilterType, PngEncoder};
     use image::{ExtendedColorType, ImageEncoder};
 
@@ -387,11 +391,11 @@ fn rgba_png_data_url(width: u32, height: u32, rgba: &[u8]) -> Result<String, Str
     let mut buf = Vec::new();
     PngEncoder::new_with_quality(&mut buf, CompressionType::Fast, PngFilterType::Adaptive)
         .write_image(rgba, width, height, ExtendedColorType::Rgba8)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     Ok(format!("data:image/png;base64,{}", B64.encode(&buf)))
 }
 
-pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<CaptureResult, String> {
+pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<CaptureResult> {
     let mut img = capture_primary_with_retry()?;
     force_opaque(&mut img);
     let stored = make_stored_capture(&img)?;
@@ -402,7 +406,7 @@ pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<CaptureResult, Stri
 }
 
 #[tauri::command]
-pub async fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult, String> {
+pub async fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult> {
     CAPTURE
         .run(move || {
             let result = perform_fullscreen_capture(&app)?;
@@ -419,7 +423,7 @@ pub async fn capture_region(
     y: i32,
     width: u32,
     height: u32,
-) -> Result<CaptureResult, String> {
+) -> Result<CaptureResult> {
     CAPTURE
         .run(move || perform_region_capture(&app, x, y, width, height))
         .await
@@ -431,7 +435,7 @@ fn perform_region_capture(
     y: i32,
     width: u32,
     height: u32,
-) -> Result<CaptureResult, String> {
+) -> Result<CaptureResult> {
     let latest = app.state::<LatestCapture>();
     if width == 0 || height == 0 {
         return Err("Region width/height must be > 0.".into());
@@ -462,11 +466,11 @@ fn perform_region_capture(
 
 /// Fetched by the preview window after it opens.
 #[tauri::command]
-pub async fn take_latest_capture(app: AppHandle) -> Result<Option<CaptureResult>, String> {
+pub async fn take_latest_capture(app: AppHandle) -> Result<Option<CaptureResult>> {
     CAPTURE.run(move || read_latest_capture(&app)).await
 }
 
-fn read_latest_capture(app: &AppHandle) -> Result<Option<CaptureResult>, String> {
+fn read_latest_capture(app: &AppHandle) -> Result<Option<CaptureResult>> {
     let latest = app.state::<LatestCapture>();
     let capture = latest.0.lock().unwrap();
 
@@ -477,17 +481,17 @@ fn read_latest_capture(app: &AppHandle) -> Result<Option<CaptureResult>, String>
 /// uses the cheap downscaled preview; the enlarged view fetches this on demand so
 /// it stays crisp when scaled up.
 #[tauri::command]
-pub async fn take_latest_capture_full(app: AppHandle) -> Result<CaptureResult, String> {
+pub async fn take_latest_capture_full(app: AppHandle) -> Result<CaptureResult> {
     CAPTURE.run(move || encode_latest_capture_full(&app)).await
 }
 
-fn encode_latest_capture_full(app: &AppHandle) -> Result<CaptureResult, String> {
+fn encode_latest_capture_full(app: &AppHandle) -> Result<CaptureResult> {
     let latest = app.state::<LatestCapture>();
     let snapshot = {
         let guard = latest.0.lock().unwrap();
         let capture = guard
             .as_ref()
-            .ok_or_else(|| "No capture available.".to_string())?;
+            .ok_or_else(|| Error::new(ErrorCode::NotFound, "No capture available."))?;
         if let Some(data_url) = &capture.full_data_url {
             return Ok(CaptureResult {
                 data_url: data_url.clone(),
@@ -526,14 +530,14 @@ fn encode_latest_capture_full(app: &AppHandle) -> Result<CaptureResult, String> 
 pub async fn take_latest_capture_edit(
     latest: State<'_, LatestCapture>,
     edit_sessions: State<'_, CaptureEditSessions>,
-) -> Result<CaptureEditResult, String> {
+) -> Result<CaptureEditResult> {
     // Resolve the edit source and (re)use the cached editor data URL, computing
     // it once per capture. The guard is never held across an await.
     let (source, data_url) = {
         let mut guard = latest.0.lock().unwrap();
         let capture = guard
             .as_mut()
-            .ok_or_else(|| "No capture available.".to_string())?;
+            .ok_or_else(|| Error::new(ErrorCode::NotFound, "No capture available."))?;
         let source = capture.edit_source.clone().unwrap_or_else(|| EditSource {
             rgba: capture.rgba.clone(),
             width: capture.width,
@@ -577,14 +581,14 @@ pub async fn commit_latest_capture_edit(
     latest: State<'_, LatestCapture>,
     session_id: u64,
     crop: EditRect,
-) -> Result<(), String> {
+) -> Result<()> {
     if crop.width == 0 || crop.height == 0 {
         return Err("Crop width/height must be > 0.".into());
     }
 
     let source = edit_sessions
         .source_for(session_id)
-        .ok_or_else(|| "Capture edit session expired.".to_string())?;
+        .ok_or_else(|| Error::new(ErrorCode::NotFound, "Capture edit session expired."))?;
     let _ = window.hide();
 
     let sx = crop.x.min(source.width.saturating_sub(1));
@@ -627,39 +631,39 @@ pub async fn commit_latest_capture_edit(
 }
 
 #[tauri::command]
-pub async fn copy_latest_capture_to_clipboard(app: AppHandle) -> Result<(), String> {
+pub async fn copy_latest_capture_to_clipboard(app: AppHandle) -> Result<()> {
     CAPTURE.run(move || copy_latest_capture(&app)).await
 }
 
-fn copy_latest_capture(app: &AppHandle) -> Result<(), String> {
+fn copy_latest_capture(app: &AppHandle) -> Result<()> {
     let latest = app.state::<LatestCapture>();
     let capture = latest_capture(latest)?;
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let mut clipboard = arboard::Clipboard::new().map_err(Error::failed)?;
     clipboard
         .set_image(arboard::ImageData {
             width: capture.width as usize,
             height: capture.height as usize,
             bytes: Cow::Owned(capture.rgba),
         })
-        .map_err(|e| e.to_string())
+        .map_err(Error::failed)
 }
 
 #[tauri::command]
-pub async fn save_latest_capture_to_desktop(app: AppHandle) -> Result<String, String> {
+pub async fn save_latest_capture_to_desktop(app: AppHandle) -> Result<String> {
     CAPTURE.run(move || save_latest_capture(&app)).await
 }
 
-fn save_latest_capture(app: &AppHandle) -> Result<String, String> {
+fn save_latest_capture(app: &AppHandle) -> Result<String> {
     let latest = app.state::<LatestCapture>();
     let capture = latest_capture(latest)?;
     let bytes = encode_png_bytes(&capture)?;
-    let desktop = app.path().desktop_dir().map_err(|e| e.to_string())?;
+    let desktop = app.path().desktop_dir().map_err(Error::failed)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .as_secs();
     let path = desktop.join(format!("pane-capture-{}.png", now));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(Error::failed)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -667,16 +671,13 @@ fn save_latest_capture(app: &AppHandle) -> Result<String, String> {
 /// editor renders the result client-side and hands back a `data:image/png`
 /// (or jpeg) URL; we decode the base64 payload and write the raw bytes as-is.
 #[tauri::command]
-pub async fn save_edited_capture_to_desktop(
-    app: AppHandle,
-    data_url: String,
-) -> Result<String, String> {
+pub async fn save_edited_capture_to_desktop(app: AppHandle, data_url: String) -> Result<String> {
     CAPTURE
         .run(move || save_edited_capture(&app, &data_url))
         .await
 }
 
-fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String, String> {
+fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String> {
     let comma = data_url
         .find(',')
         .ok_or_else(|| "Edited image is not a valid data URL.".to_string())?;
@@ -686,7 +687,7 @@ fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String, String
     }
     let bytes = B64
         .decode(&data_url.as_bytes()[comma + 1..])
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     let extension = if header.contains("image/jpeg") || header.contains("image/jpg") {
         "jpg"
@@ -694,29 +695,26 @@ fn save_edited_capture(app: &AppHandle, data_url: &str) -> Result<String, String
         "png"
     };
 
-    let desktop = app.path().desktop_dir().map_err(|e| e.to_string())?;
+    let desktop = app.path().desktop_dir().map_err(Error::failed)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .as_secs();
     let path = desktop.join(format!("pane-capture-edited-{now}.{extension}"));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(Error::failed)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 /// Replace the latest capture with an edited image from the image editor and
 /// ask the floating preview to refresh against the new capture state.
 #[tauri::command]
-pub async fn replace_latest_capture_with_edit(
-    app: AppHandle,
-    data_url: String,
-) -> Result<(), String> {
+pub async fn replace_latest_capture_with_edit(app: AppHandle, data_url: String) -> Result<()> {
     CAPTURE
         .run(move || replace_latest_capture(&app, &data_url))
         .await
 }
 
-fn replace_latest_capture(app: &AppHandle, data_url: &str) -> Result<(), String> {
+fn replace_latest_capture(app: &AppHandle, data_url: &str) -> Result<()> {
     let latest = app.state::<LatestCapture>();
     let comma = data_url
         .find(',')
@@ -727,9 +725,9 @@ fn replace_latest_capture(app: &AppHandle, data_url: &str) -> Result<(), String>
     }
     let bytes = B64
         .decode(&data_url.as_bytes()[comma + 1..])
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     let mut img = image::load_from_memory(&bytes)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .to_rgba8();
     force_opaque(&mut img);
     let stored = make_stored_capture(&img)?;

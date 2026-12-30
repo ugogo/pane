@@ -1,3 +1,4 @@
+use pane_core::{Error, Result};
 use tauri::{
     webview::Color, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow,
     WebviewWindowBuilder,
@@ -11,14 +12,14 @@ const CAPTURE_PREVIEW_LABEL: &str = "capture-preview";
 const CAPTURE_ZOOM_LABEL: &str = "capture-zoom";
 const IMAGE_EDITOR_LABEL: &str = "image-editor";
 
-fn area_selector_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
+fn area_selector_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64)> {
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window missing.".to_string())?;
 
     let monitor = main
         .primary_monitor()
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .ok_or_else(|| "No primary monitor available.".to_string())?;
 
     let scale = monitor.scale_factor();
@@ -60,13 +61,13 @@ fn primary_work_area_bottom(scale: f64) -> Option<f64> {
     Some(rect.bottom as f64 / scale)
 }
 
-fn preview_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
+fn preview_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64)> {
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window missing.".to_string())?;
     let monitor = main
         .primary_monitor()
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .ok_or_else(|| "No primary monitor available.".to_string())?;
     let scale = monitor.scale_factor();
     let phys = monitor.size();
@@ -97,13 +98,13 @@ fn preview_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
 /// ~85% of the primary monitor and centered. No headroom — the card fills the
 /// whole window in this state (the slide/scale animations don't run when
 /// enlarged), so the window is sized exactly to the card.
-fn enlarged_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
+fn enlarged_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64)> {
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window missing.".to_string())?;
     let monitor = main
         .primary_monitor()
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .ok_or_else(|| "No primary monitor available.".to_string())?;
     let scale = monitor.scale_factor();
     let phys = monitor.size();
@@ -140,7 +141,7 @@ fn enlarged_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
     Ok((win_w, win_h, pos_x, pos_y))
 }
 
-fn create_area_selector_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+fn create_area_selector_window(app: &AppHandle) -> Result<WebviewWindow> {
     let (overlay_w, overlay_h, pos_x, pos_y) = area_selector_geometry(app)?;
     let url = child_webview_url::webview_url(app, routes::AREA_SELECTOR)?;
     let window = WebviewWindowBuilder::new(app, AREA_SELECTOR_LABEL, url)
@@ -156,7 +157,7 @@ fn create_area_selector_window(app: &AppHandle) -> Result<WebviewWindow, String>
         .focused(false)
         .visible(false)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     disable_window_transitions(&window);
     Ok(window)
@@ -184,7 +185,7 @@ fn disable_window_transitions(window: &WebviewWindow) {
 #[cfg(not(windows))]
 fn disable_window_transitions(_window: &WebviewWindow) {}
 
-fn create_capture_preview_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+fn create_capture_preview_window(app: &AppHandle) -> Result<WebviewWindow> {
     let (win_w, win_h, pos_x, pos_y) = preview_geometry(app)?;
     let url = child_webview_url::webview_url(app, routes::CAPTURE_PREVIEW)?;
     let window = WebviewWindowBuilder::new(app, CAPTURE_PREVIEW_LABEL, url)
@@ -201,14 +202,14 @@ fn create_capture_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
         .focused(false)
         .visible(false)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     disable_window_transitions(&window);
     Ok(window)
 }
 
 #[tauri::command]
-pub async fn prepare_capture_windows(app: AppHandle) -> Result<(), String> {
+pub async fn prepare_capture_windows(app: AppHandle) -> Result<()> {
     if app.get_webview_window(AREA_SELECTOR_LABEL).is_none() {
         create_area_selector_window(&app)?;
     }
@@ -224,7 +225,7 @@ pub async fn prepare_capture_windows(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn show_area_selector(app: AppHandle) -> Result<(), String> {
+pub async fn show_area_selector(app: AppHandle) -> Result<()> {
     let (overlay_w, overlay_h, pos_x, pos_y) = area_selector_geometry(&app)?;
     let window = match app.get_webview_window(AREA_SELECTOR_LABEL) {
         Some(existing) => existing,
@@ -233,20 +234,20 @@ pub async fn show_area_selector(app: AppHandle) -> Result<(), String> {
 
     window
         .set_size(LogicalSize::new(overlay_w, overlay_h))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     window
         .set_position(LogicalPosition::new(pos_x, pos_y))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     app.emit_to(AREA_SELECTOR_LABEL, "reset-area-selector", ())
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     disable_window_transitions(&window);
-    window.show().map_err(|e| e.to_string())?;
+    window.show().map_err(Error::failed)?;
     let _ = window.set_focus();
     Ok(())
 }
 
 #[tauri::command]
-pub async fn show_capture_preview(app: AppHandle) -> Result<(), String> {
+pub async fn show_capture_preview(app: AppHandle) -> Result<()> {
     let (win_w, win_h, pos_x, pos_y) = preview_geometry(&app)?;
     let window = match app.get_webview_window(CAPTURE_PREVIEW_LABEL) {
         Some(existing) => existing,
@@ -262,26 +263,26 @@ pub async fn show_capture_preview(app: AppHandle) -> Result<(), String> {
 
     window
         .set_size(LogicalSize::new(win_w, win_h))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     window
         .set_position(LogicalPosition::new(pos_x, pos_y))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     let _ = window.set_always_on_top(true);
     disable_window_transitions(&window);
 
     // Show the already-warmed transparent webview immediately. The React route
     // still waits until the thumbnail paints before it animates the card in, but
     // the OS window open/focus no longer waits on IPC, image decode, and RAFs.
-    window.show().map_err(|e| e.to_string())?;
+    window.show().map_err(Error::failed)?;
     let _ = window.set_focus();
 
     app.emit_to(CAPTURE_PREVIEW_LABEL, "refresh-capture", ())
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn preview_ready(window: WebviewWindow) -> Result<(), String> {
+pub async fn preview_ready(window: WebviewWindow) -> Result<()> {
     if window.label() != CAPTURE_PREVIEW_LABEL {
         return Ok(());
     }
@@ -291,17 +292,17 @@ pub async fn preview_ready(window: WebviewWindow) -> Result<(), String> {
 
     window
         .set_size(LogicalSize::new(win_w, win_h))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     window
         .set_position(LogicalPosition::new(pos_x, pos_y))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     let _ = window.set_always_on_top(true);
-    window.show().map_err(|e| e.to_string())?;
+    window.show().map_err(Error::failed)?;
     let _ = window.set_focus();
     Ok(())
 }
 
-fn create_capture_zoom_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+fn create_capture_zoom_window(app: &AppHandle) -> Result<WebviewWindow> {
     let (win_w, win_h, pos_x, pos_y) = enlarged_geometry(app)?;
     let url = child_webview_url::webview_url(app, routes::CAPTURE_ZOOM)?;
     let window = WebviewWindowBuilder::new(app, CAPTURE_ZOOM_LABEL, url)
@@ -318,7 +319,7 @@ fn create_capture_zoom_window(app: &AppHandle) -> Result<WebviewWindow, String> 
         .focused(false)
         .visible(false)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     disable_window_transitions(&window);
     Ok(window)
@@ -327,7 +328,7 @@ fn create_capture_zoom_window(app: &AppHandle) -> Result<WebviewWindow, String> 
 /// Show the enlarged preview window: a larger, draggable, controls-free copy of
 /// the latest capture, centered over the screen. The small card stays put.
 #[tauri::command]
-pub async fn show_capture_zoom(app: AppHandle) -> Result<(), String> {
+pub async fn show_capture_zoom(app: AppHandle) -> Result<()> {
     let (win_w, win_h, pos_x, pos_y) = enlarged_geometry(&app)?;
     let window = match app.get_webview_window(CAPTURE_ZOOM_LABEL) {
         Some(existing) => existing,
@@ -335,15 +336,15 @@ pub async fn show_capture_zoom(app: AppHandle) -> Result<(), String> {
     };
     window
         .set_size(LogicalSize::new(win_w, win_h))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     window
         .set_position(LogicalPosition::new(pos_x, pos_y))
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
     let _ = window.set_always_on_top(true);
     disable_window_transitions(&window);
     app.emit_to(CAPTURE_ZOOM_LABEL, "refresh-capture", ())
-        .map_err(|e| e.to_string())?;
-    window.show().map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
+    window.show().map_err(Error::failed)?;
     let _ = window.set_focus();
     Ok(())
 }
@@ -352,9 +353,9 @@ pub async fn show_capture_zoom(app: AppHandle) -> Result<(), String> {
 /// without an async-runtime hop — the close should feel instant. Called directly
 /// by the zoom window (Space/Escape/close button).
 #[tauri::command]
-pub fn hide_capture_zoom(app: AppHandle) -> Result<(), String> {
+pub fn hide_capture_zoom(app: AppHandle) -> Result<()> {
     if let Some(window) = app.get_webview_window(CAPTURE_ZOOM_LABEL) {
-        window.hide().map_err(|e| e.to_string())?;
+        window.hide().map_err(Error::failed)?;
     }
     // Hand focus back to the card so the next Space press reopens the zoom.
     if let Some(card) = app.get_webview_window(CAPTURE_PREVIEW_LABEL) {
@@ -365,7 +366,7 @@ pub fn hide_capture_zoom(app: AppHandle) -> Result<(), String> {
 
 /// Toggle the enlarged preview. The card uses this so Space opens (or closes) it.
 #[tauri::command]
-pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool, String> {
+pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool> {
     let visible = app
         .get_webview_window(CAPTURE_ZOOM_LABEL)
         .and_then(|w| w.is_visible().ok())
@@ -382,13 +383,13 @@ pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool, String> {
 /// Geometry for the image editor: a generous, centered window sized to ~80% of
 /// the primary monitor — large enough to work on the capture, unlike the small
 /// preview/zoom cards.
-fn image_editor_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String> {
+fn image_editor_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64)> {
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window missing.".to_string())?;
     let monitor = main
         .primary_monitor()
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .ok_or_else(|| "No primary monitor available.".to_string())?;
     let scale = monitor.scale_factor();
     let phys = monitor.size();
@@ -402,7 +403,7 @@ fn image_editor_geometry(app: &AppHandle) -> Result<(f64, f64, f64, f64), String
     Ok((win_w, win_h, pos_x, pos_y))
 }
 
-fn create_image_editor_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+fn create_image_editor_window(app: &AppHandle) -> Result<WebviewWindow> {
     let (win_w, win_h, pos_x, pos_y) = image_editor_geometry(app)?;
     let url = child_webview_url::webview_url(app, routes::IMAGE_EDITOR)?;
     let window = WebviewWindowBuilder::new(app, IMAGE_EDITOR_LABEL, url)
@@ -417,7 +418,7 @@ fn create_image_editor_window(app: &AppHandle) -> Result<WebviewWindow, String> 
         .focused(false)
         .visible(false)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     disable_window_transitions(&window);
     Ok(window)
@@ -426,7 +427,7 @@ fn create_image_editor_window(app: &AppHandle) -> Result<WebviewWindow, String> 
 /// Open the image editor for the latest capture. Reuses the warmed window when
 /// present, otherwise builds one, then centers, refreshes, and focuses it.
 #[tauri::command]
-pub async fn show_image_editor(app: AppHandle) -> Result<(), String> {
+pub async fn show_image_editor(app: AppHandle) -> Result<()> {
     let window = if let Some(existing) = app.get_webview_window(IMAGE_EDITOR_LABEL) {
         existing
     } else {
@@ -434,51 +435,51 @@ pub async fn show_image_editor(app: AppHandle) -> Result<(), String> {
     };
     disable_window_transitions(&window);
     app.emit_to(IMAGE_EDITOR_LABEL, "refresh-capture", ())
-        .map_err(|e| e.to_string())?;
-    window.show().map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
+    window.show().map_err(Error::failed)?;
     let _ = window.set_focus();
     Ok(())
 }
 
 /// Hide the image editor. Sync so the close feels instant (no async-runtime hop).
 #[tauri::command]
-pub fn hide_image_editor(app: AppHandle) -> Result<(), String> {
+pub fn hide_image_editor(app: AppHandle) -> Result<()> {
     if let Some(window) = app.get_webview_window(IMAGE_EDITOR_LABEL) {
-        window.hide().map_err(|e| e.to_string())?;
+        window.hide().map_err(Error::failed)?;
     }
     Ok(())
 }
 
 #[tauri::command]
-pub async fn hide_capture_preview(app: AppHandle) -> Result<(), String> {
+pub async fn hide_capture_preview(app: AppHandle) -> Result<()> {
     if let Some(window) = app.get_webview_window(CAPTURE_PREVIEW_LABEL) {
-        window.hide().map_err(|e| e.to_string())?;
+        window.hide().map_err(Error::failed)?;
     }
     Ok(())
 }
 
 #[tauri::command]
-pub async fn toggle_capture_preview(app: AppHandle) -> Result<bool, String> {
+pub async fn toggle_capture_preview(app: AppHandle) -> Result<bool> {
     let Some(window) = app.get_webview_window(CAPTURE_PREVIEW_LABEL) else {
         return Ok(false);
     };
-    let visible = window.is_visible().map_err(|e| e.to_string())?;
+    let visible = window.is_visible().map_err(Error::failed)?;
     if visible {
-        window.hide().map_err(|e| e.to_string())?;
+        window.hide().map_err(Error::failed)?;
         Ok(false)
     } else {
-        window.show().map_err(|e| e.to_string())?;
+        window.show().map_err(Error::failed)?;
         let _ = window.set_focus();
         app.emit_to(CAPTURE_PREVIEW_LABEL, "refresh-capture", ())
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::failed)?;
         Ok(true)
     }
 }
 
 #[tauri::command]
-pub async fn hide_area_selector(app: AppHandle) -> Result<(), String> {
+pub async fn hide_area_selector(app: AppHandle) -> Result<()> {
     if let Some(window) = app.get_webview_window(AREA_SELECTOR_LABEL) {
-        window.hide().map_err(|e| e.to_string())?;
+        window.hide().map_err(Error::failed)?;
     }
     Ok(())
 }
@@ -490,7 +491,7 @@ pub async fn commit_region_capture(
     y: i32,
     width: u32,
     height: u32,
-) -> Result<(), String> {
+) -> Result<()> {
     if let Some(window) = app.get_webview_window(AREA_SELECTOR_LABEL) {
         let _ = window.hide();
     }
@@ -503,11 +504,11 @@ pub async fn commit_region_capture(
         use xcap::Monitor;
 
         let monitor = Monitor::all()
-            .map_err(|e| e.to_string())?
+            .map_err(Error::failed)?
             .into_iter()
             .find(|m| m.is_primary().unwrap_or(false))
             .ok_or_else(|| "No primary monitor.".to_string())?;
-        let mut full = monitor.capture_image().map_err(|e| e.to_string())?;
+        let mut full = monitor.capture_image().map_err(Error::failed)?;
         force_opaque(&mut full);
 
         let mw = full.width() as i32;
@@ -536,10 +537,10 @@ pub async fn commit_region_capture(
 }
 
 #[tauri::command]
-pub fn area_selector_origin(app: AppHandle) -> Result<(i32, i32), String> {
+pub fn area_selector_origin(app: AppHandle) -> Result<(i32, i32)> {
     let window = app
         .get_webview_window(AREA_SELECTOR_LABEL)
         .ok_or_else(|| "Area selector window not open.".to_string())?;
-    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let pos = window.outer_position().map_err(Error::failed)?;
     Ok((pos.x, pos.y))
 }

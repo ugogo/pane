@@ -12,6 +12,7 @@ import { PageSpinner } from '@/components/features/page-spinner';
 import { PageStatus } from '@/components/page-status';
 import { getProcessMetrics } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
+import { formatAppError } from '@/lib/format-app-error';
 
 function fmtMb(mb: number) {
   return mb < 1 ? `${Math.round(mb * 1024)} KB` : `${mb.toFixed(1)} MB`;
@@ -33,7 +34,9 @@ function DiagnosticsPage() {
     refetchInterval: autoRefresh ? 2000 : false,
   });
   const metrics = metricsQuery.data ?? null;
-  const error = metricsQuery.error ? String(metricsQuery.error) : undefined;
+  const error = metricsQuery.error
+    ? formatAppError(metricsQuery.error)
+    : undefined;
 
   if (metricsQuery.isPending && !metrics && !error) {
     return <PageSpinner />;

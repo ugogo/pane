@@ -35,6 +35,7 @@ import { queryKeys } from '@/lib/query-keys';
 import type { Status, StatusMessage } from '@/lib/status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { useTauriEvent } from '@/lib/use-tauri-event';
+import { formatAppError } from '@/lib/format-app-error';
 
 function scanForMonitors(list: MonitorInfo[]): StatusMessage {
   const controllable = list.filter((m) => m.brightness.supported).length;
@@ -132,13 +133,16 @@ function DisplayPage() {
   const anyUnready = monitors.some((m) => !m.ready);
   const presets = presetsQuery.data ?? [];
   const presetsError = presetsQuery.isError
-    ? `Could not load presets: ${String(presetsQuery.error)}`
+    ? `Could not load presets: ${formatAppError(presetsQuery.error)}`
     : '';
   const [scanOverride, setScanOverride] = useState<StatusMessage | null>(null);
   const scan =
     scanOverride ??
     (monitorsQuery.isError
-      ? { status: 'fail' as Status, message: String(monitorsQuery.error) }
+      ? {
+          status: 'fail' as Status,
+          message: formatAppError(monitorsQuery.error),
+        }
       : null) ??
     (anyUnready
       ? {
@@ -175,7 +179,7 @@ function DisplayPage() {
       queryClient.setQueryData(queryKeys.displayMonitors, list);
       setScanOverride(null);
     } catch (e) {
-      setScanOverride({ status: 'fail', message: String(e) });
+      setScanOverride({ status: 'fail', message: formatAppError(e) });
     }
 
     setActionBusy(false);
@@ -209,7 +213,7 @@ function DisplayPage() {
     );
     schedule(`${id}:${feature}`, () => {
       void writers[feature](id, value).catch((e) =>
-        setScanOverride({ status: 'fail', message: String(e) }),
+        setScanOverride({ status: 'fail', message: formatAppError(e) }),
       );
     });
   }
@@ -238,7 +242,7 @@ function DisplayPage() {
           await setMonitorGreenGain(id, g);
           await setMonitorBlueGain(id, b);
         } catch (e) {
-          setScanOverride({ status: 'fail', message: String(e) });
+          setScanOverride({ status: 'fail', message: formatAppError(e) });
         }
       })();
     });
@@ -251,7 +255,7 @@ function DisplayPage() {
       queryClient.setQueryData(queryKeys.displayMonitors, list);
       setScanOverride({ status: 'pass', message: `Applied "${name}".` });
     } catch (e) {
-      setScanOverride({ status: 'fail', message: String(e) });
+      setScanOverride({ status: 'fail', message: formatAppError(e) });
     }
 
     setActionBusy(false);
@@ -280,7 +284,7 @@ function DisplayPage() {
         message: `Updated "${name}" to current settings.`,
       });
     } catch (e) {
-      setScanOverride({ status: 'fail', message: String(e) });
+      setScanOverride({ status: 'fail', message: formatAppError(e) });
     }
 
     setActionBusy(false);
@@ -293,7 +297,7 @@ function DisplayPage() {
     try {
       await snapshot(name);
     } catch (e) {
-      setScanOverride({ status: 'fail', message: String(e) });
+      setScanOverride({ status: 'fail', message: formatAppError(e) });
     }
 
     setActionBusy(false);
@@ -305,7 +309,7 @@ function DisplayPage() {
       const next = await deleteMonitorPreset(name);
       queryClient.setQueryData(queryKeys.displayPresets, next);
     } catch (e) {
-      setScanOverride({ status: 'fail', message: String(e) });
+      setScanOverride({ status: 'fail', message: formatAppError(e) });
     }
 
     setActionBusy(false);

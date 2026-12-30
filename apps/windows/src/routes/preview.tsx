@@ -23,6 +23,7 @@ import {
 } from '@/lib/commands';
 import { cn } from '@/lib/cn';
 import { overlayControl } from '@/lib/overlay-control';
+import { formatAppError } from '@/lib/format-app-error';
 
 export const Route = createFileRoute('/preview')({
   component: PreviewPage,
@@ -166,7 +167,7 @@ function PreviewPage() {
           setView((v) => ({ ...v, capture: c, revision: v.revision + 1 }));
         }
       })
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(formatAppError(e)))
       .finally(() => {
         fetchInFlight.current = false;
       });
@@ -179,7 +180,7 @@ function PreviewPage() {
   // stays put; the zoom window layers a larger, controls-free copy on top.
   const onToggleZoom = useEffectEvent(() => {
     if (!captureRef.current) return;
-    void toggleCaptureZoom().catch((e: unknown) => setError(String(e)));
+    void toggleCaptureZoom().catch((e: unknown) => setError(formatAppError(e)));
   });
 
   useEffect(() => {
@@ -219,7 +220,7 @@ function PreviewPage() {
     return afterPaint(() => {
       void previewReady()
         .then(() => setView((v) => ({ ...v, phase: 'slide-in' })))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(formatAppError(e)));
     });
   }, [revision]);
 
@@ -241,7 +242,7 @@ function PreviewPage() {
 
   function editCapture() {
     if (!captureRef.current) return;
-    void showImageEditor().catch((e: unknown) => setError(String(e)));
+    void showImageEditor().catch((e: unknown) => setError(formatAppError(e)));
   }
 
   async function close() {
@@ -250,7 +251,7 @@ function PreviewPage() {
     window.setTimeout(() => {
       void hideCapturePreview()
         .then(() => setPhase('hidden'))
-        .catch((e: unknown) => setError(String(e)));
+        .catch((e: unknown) => setError(formatAppError(e)));
     }, 200);
   }
 
@@ -270,7 +271,7 @@ function PreviewPage() {
       closeSoon();
     } catch (e) {
       setActions((a) => ({ ...a, copy: 'idle' }));
-      setError(String(e));
+      setError(formatAppError(e));
     }
   }
 
@@ -283,7 +284,7 @@ function PreviewPage() {
       closeSoon();
     } catch (e) {
       setActions((a) => ({ ...a, save: 'idle' }));
-      setError(String(e));
+      setError(formatAppError(e));
     }
   }
 
