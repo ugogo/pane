@@ -748,6 +748,16 @@ mod tests {
     use ed25519_dalek::{Signer, SigningKey};
     use std::io::{Read, Write};
     use std::net::TcpStream;
+    use std::sync::{MutexGuard, PoisonError};
+
+    /// Tests run in parallel but share `ACTIVE_PAIRING`: hold this while using it.
+    static PAIRING_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn lock_pairing() -> MutexGuard<'static, ()> {
+        PAIRING_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
 
     fn test_state() -> CompanionState {
         let settings_path = std::env::temp_dir().join("pane-companion-test-hello.json");
@@ -819,6 +829,8 @@ mod tests {
 
     #[test]
     fn pairing_token_is_validated_single_use_and_expiring() {
+        let _pairing = lock_pairing();
+
         // No session at all rejects.
         *ACTIVE_PAIRING.lock().unwrap() = None;
         assert!(consume_pairing_token("anything").is_err());
@@ -840,6 +852,8 @@ mod tests {
 
     #[test]
     fn malformed_public_key_does_not_consume_pairing_token() {
+        let _pairing = lock_pairing();
+
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
             .build()
