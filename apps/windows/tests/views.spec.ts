@@ -19,6 +19,14 @@ const image = (name: string) => (page: Page) =>
 const views: View[] = [
   { name: 'capture', ready: text('Floating preview') },
   { name: 'display', ready: text('Dell U2723QE') },
+  {
+    name: 'save-preset',
+    route: 'display',
+    async ready(page) {
+      await page.getByRole('button', { name: '+ Save preset' }).click();
+      await page.getByLabel('Preset name').fill('Night');
+    },
+  },
   { name: 'sound', ready: text('Speakers (Realtek)') },
   {
     name: 'lights',

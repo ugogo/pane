@@ -113,3 +113,96 @@ test('a failed capture shows the error', async ({ pane, page }) => {
   await expect(page.getByText('The screen could not be read.')).toBeVisible();
   expect(pane.calls('show_capture_preview')).toEqual([]);
 });
+
+test('a display preset can be saved, updated, applied and deleted', async ({
+  pane,
+  page,
+}) => {
+  const saved = ['Day', 'Night', 'Film'].map((name) => ({ name }));
+  pane.reply('save_monitor_preset', saved);
+  await pane.open('display');
+
+  const preset = (name: string) => ({
+    name,
+    brightnessPct: 70,
+    contrastPct: 60,
+    redGainPct: 100,
+    greenGainPct: 90,
+    blueGainPct: 80,
+  });
+
+  await page.getByRole('button', { name: '+ Save preset' }).click();
+  await page.getByLabel('Preset name').fill('Film');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Saved "Film".')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Update Night preset' }).click();
+  await expect(
+    page.getByText('Updated "Night" to current settings.'),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Night', exact: true }).click();
+  await expect(page.getByText('Applied "Night".')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete Night preset' }).click();
+  await expect(page.getByText('Deleted "Night".')).toBeVisible();
+
+  expect(pane.calls('save_monitor_preset')).toEqual([
+    { preset: preset('Film') },
+    { preset: preset('Night') },
+  ]);
+  expect(pane.calls('apply_monitor_preset')).toEqual([{ name: 'Night' }]);
+  expect(pane.calls('delete_monitor_preset')).toEqual([{ name: 'Night' }]);
+});
+
+test('a capture shortcut can be recorded and cleared', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('capture');
+  const shortcut = page.getByRole('button', { name: 'Area capture shortcut' });
+
+  await shortcut.click();
+  await page.keyboard.down('Control');
+  await expect(shortcut).toHaveText('CmdOrCtrl');
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(shortcut).toHaveText('CmdOrCtrl+Shift+Up');
+  await page.keyboard.up('Control');
+
+  await shortcut.click();
+  await page.keyboard.press('Backspace');
+  await expect(page.getByText('Area shortcut cleared.')).toBeVisible();
+
+  expect(pane.calls('set_capture_hotkey')).toEqual([
+    { action: 'area', accelerator: 'CmdOrCtrl+Shift+Up' },
+  ]);
+  expect(pane.calls('clear_capture_hotkey')).toEqual([{ action: 'area' }]);
+});
+
+test('an update can be installed', async ({ pane, page }) => {
+  pane.reply('plugin:updater|check', { rid: 1, version: '2.1.0' });
+  await pane.open('startup');
+
+  const notice = page.locator('[data-slot="alert"]');
+  await expect(notice).toContainText('Pane 2.1.0 is available');
+  await expect(notice).toHaveScreenshot('update-available.png');
+
+  pane.hold('plugin:updater|download_and_install');
+  await notice.getByRole('button', { name: 'Update' }).click();
+  await expect(notice).toContainText('Installing Pane 2.1.0');
+  await expect(
+    page.getByRole('button', { name: 'Check for updates' }),
+  ).toBeDisabled();
+
+  await pane.release('plugin:updater|download_and_install');
+  await expect(notice).toContainText('Pane 2.1.0 is installed');
+  await notice.getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(() => pane.calls('plugin:process|restart')).toHaveLength(1);
+});
+
+test('a failed update check shows the error', async ({ pane, page }) => {
+  pane.fail('plugin:updater|check', 'No network.');
+  await pane.open('capture');
+
+  await expect(page.getByRole('alert')).toContainText('No network.');
+});

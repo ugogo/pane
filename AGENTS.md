@@ -126,9 +126,16 @@ Map layout to Pickle primitives and `--app-*` tokens in `apps/windows/src/styles
 | Controls over a capture or desktop    | `overlayControl` from `apps/windows/src/lib/overlay-control.ts` — Pickle's outline fill is translucent                                                   |
 | Popup overlays (transparent webviews) | `--app-preview-overlay`, `--app-selection-dim` — use opaque rgb(), not `color-mix(..., transparent)`; `bg-muted` is translucent too, so use `bg-popover` |
 
-Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection` in
+Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `SettingCard` in
 `apps/windows/src/components/`. Button variant rules live in
 `page-status.tsx`.
+
+### Folders
+
+- `src/features/<module>/` holds the page of a module, its hooks and its calculations. A file in `src/routes/` only connects a URL to a page.
+- `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it.
+- To add a module, add its route there and its entry in `components/shell/modules.ts`.
+- `src/components/` and `src/lib/` hold what several modules use. For presets, use `usePresets` and `PresetBar` from `components/presets/`.
 
 ## Rust / Tauri guidelines
 
