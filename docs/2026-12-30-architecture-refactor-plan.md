@@ -1,7 +1,7 @@
 ---
 title: Architecture Analysis & Refactor Plan
 type: plan
-status: proposed
+status: shipped
 created: 2026-12-30
 updated: 2026-12-30
 ---
@@ -78,13 +78,13 @@ apps/windows/tauri/
     error               One typed error, serialized with a code
   src/
     platform/           DDC, HID, WinRT, audio, capture: implement the traits
-    services/           Own the state and run hardware work off the main thread
-    ipc/                Thin commands: check the window, call a service
-  bindings              TypeScript types generated from Rust
+    services/           Own the state
+    commands/           Thin: check the window, call a service off the main thread
 
 apps/windows/src/
   features/{capture,image-editor,display,sound,lights,accent,system}/
-    api, hooks, components, pure logic with tests
+    page, hooks, components, pure logic with tests
+  lib/commands.ts       Commands and types generated from Rust
   routes/               Only wire a feature to a URL
 ```
 
@@ -176,7 +176,12 @@ no worse than today.
 
 ### Phase 6: Housekeeping
 
-Remove the leftovers in S7 and bring `AGENTS.md` up to date.
+1. ~~Remove the leftovers in S7.~~ Done. The skill that is stored twice stays:
+   `skills-lock.json` manages it, and Claude Code and other agents each read
+   their own folder.
+2. ~~Move the state of screen sync and of the shortcuts out of `commands/`.~~ Done:
+   `services/screen_sync.rs` and `services/hotkeys.rs`.
+3. ~~Bring `AGENTS.md` and `README.md` up to date.~~ Done.
 
 ## 5. Risks
 

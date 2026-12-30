@@ -22,22 +22,22 @@ with more modules intended to fit into the same dashboard over time.
 ## Commands
 
 ```powershell
-npm run dev          # stop any existing dev session, then start fresh (Tauri + Vite)
-npm run build        # production build
-npm run typecheck    # TypeScript check
-npm run stop         # kill dev without restarting
+pnpm run dev          # stop any existing dev session, then start fresh (Tauri + Vite)
+pnpm run build        # production build
+pnpm run typecheck    # TypeScript check
+pnpm run stop         # kill dev without restarting
 ```
 
-`npm run dev` always restarts: it stops leftover `pane.exe`, `cargo`, and Vite
+`pnpm run dev` always restarts: it stops leftover `pane.exe`, `cargo`, and Vite
 processes for this repo before launching. Concurrent calls serialize via a
-repo-scoped lock — the later call wins. Prefer `npm run dev` over raw
+repo-scoped lock — the later call wins. Prefer `pnpm run dev` over raw
 `tauri dev` or `vite`.
 
 For CDP-driven WebView2 testing:
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
-npm run dev
+pnpm run dev
 ```
 
 > **Security:** the remote-debugging port has no authentication. Any local
@@ -48,21 +48,25 @@ npm run dev
 ## Project layout
 
 ```
-apps/
-  windows/                       # Windows Tauri app (Vite + TanStack Router + Rust)
-  |-- src/                       # Routes, feature components, lib/, commands, styles
-  |-- vite.config.ts, tsconfig.json, package.json
-  `-- tauri/                     # Rust backend
-      |-- tauri.conf.json
-      `-- src/
-          |-- lib.rs             # Tauri builder + managed state
-          `-- commands/          # capture, hotkeys, lighting, metrics, startup, windows
+apps/windows/
+|-- src/                   # The windows, in React
+|   |-- features/          # One folder per module: page, hooks, calculations
+|   |-- routes/            # Connects a URL to a page
+|   |-- components/, lib/  # What several modules use
+|   `-- styles/app.css
+|-- tests/                 # Playwright, against a fake Rust backend
+`-- tauri/                 # The app, in Rust
+    |-- crates/pane-core/  # Models and rules, without Tauri or Windows
+    `-- src/
+        |-- platform/      # Devices and Windows
+        |-- services/      # Joins the two, and owns the state
+        |-- commands/      # What the windows can call
+        `-- popups.rs      # Every window but the main one
 ```
 
 ## Settings
 
-- Capture hotkeys: `%APPDATA%\pane.prod\capture-hotkeys.json` (released build; the `npm run dev` build uses `%APPDATA%\pane.dev\`)
-- Light state: `%LOCALAPPDATA%\pane.prod\lights.json` (released build; `npm run dev` uses `%LOCALAPPDATA%\pane.dev\`)
+- One JSON file per setting, in `%APPDATA%\pane.prod\` for the released build and `%APPDATA%\pane.dev\` for `pnpm run dev`. Files that older versions kept in `%LOCALAPPDATA%` are copied there.
 - A settings file Pane cannot read is kept next to the new one as `<name>.unreadable-1`
 
 ## Releases
@@ -90,7 +94,7 @@ Two independent signatures are involved, and they must not be conflated:
 
 ### Build identities
 
-Dev (`npm run dev`) and the installed release use distinct Tauri identifiers —
+Dev (`pnpm run dev`) and the installed release use distinct Tauri identifiers —
 `pane.dev` and `pane.prod` — so they can run side by side (the single-instance
 lock keys on the identifier). Every per-identifier store
 (`capture-hotkeys.json`, brightness presets, accent setting, `lights.json`) is

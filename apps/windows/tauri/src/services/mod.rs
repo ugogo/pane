@@ -2,5 +2,7 @@
 //! power events all go through these.
 
 pub mod captures;
+pub mod hotkeys;
 pub mod lights;
 pub mod monitors;
+pub mod screen_sync;
