@@ -62,7 +62,13 @@ export function describePresetResults(
   const errors = results.filter(({ error }) => error !== null);
 
   if (errors.length === 0) {
-    return { status: 'pass', message: '' };
+    const warnings = results.flatMap(({ id, warning }) =>
+      warning ? `${id}: ${warning}` : [],
+    );
+
+    return warnings.length > 0
+      ? { status: 'warn', message: warnings.join(' ') }
+      : { status: 'pass', message: '' };
   }
 
   const failed = errors.map(({ id, error }) => `${id} (${error})`).join(', ');

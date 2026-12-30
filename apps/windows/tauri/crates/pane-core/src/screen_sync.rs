@@ -73,6 +73,13 @@ const BLUE_REMOVE_CROSS: f64 = 0.25;
 /// below any intentionally dim-but-colored content.
 const BLACK_FLOOR: f64 = 16.0;
 
+/// Whether the user wants screen sync, also after a restart. It stays on when the
+/// strip is only unplugged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SyncSwitch {
+    pub on: bool,
+}
+
 /// Screen-sync tuning, persisted so it survives restarts. Units match the
 /// loop's internal ones: `brightness` and `warmth`/`saturation` are factors
 /// (not percentages), `zones`/`fps` are counts.

@@ -235,6 +235,27 @@ test('Tab passes a shortcut field without recording it', async ({
     .toEqual([{ action: 'area', accelerator: 'Shift+Super+4' }]);
 });
 
+test('a shortcut that another app holds is reported', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('get_capture_hotkeys', {
+    fullscreen: 'Ctrl+Shift+1',
+    area: '',
+    inactive: ['fullscreen'],
+  });
+  await pane.open('capture');
+
+  const warning = page.getByText('Another app already uses Ctrl+Shift+1.');
+  await expect(warning).toBeVisible();
+
+  await page
+    .getByRole('button', { name: 'Full screen capture shortcut' })
+    .click();
+  await page.keyboard.press('Control+Shift+2');
+  await expect(warning).toHaveCount(0);
+});
+
 test('an update can be installed', async ({ pane, page }) => {
   pane.reply('plugin:updater|check', { rid: 1, version: '2.1.0' });
   await pane.open('startup');
@@ -256,11 +277,19 @@ test('an update can be installed', async ({ pane, page }) => {
   await expect.poll(() => pane.calls('plugin:process|restart')).toHaveLength(1);
 });
 
-test('a failed update check shows the error', async ({ pane, page }) => {
+test('a failed update check only shows on the System page', async ({
+  pane,
+  page,
+}) => {
   pane.fail('plugin:updater|check', 'No network.');
   await pane.open('capture');
+  await expect(page.getByRole('button', { name: 'Select area' })).toBeVisible();
+  await expect(page.getByText('No network.')).toHaveCount(0);
 
-  await expect(page.getByRole('alert')).toContainText('No network.');
+  await pane.goTo('System');
+  await expect(
+    page.getByText('Could not check for updates: No network.'),
+  ).toBeVisible();
 });
 
 test('Rust decides whether the window shows at the start', async ({ pane }) => {

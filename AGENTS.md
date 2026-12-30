@@ -110,7 +110,7 @@ against it, with a fake Rust backend. Run
   route files.
 - Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`: keep the fade, drop the movement.
 - Motion uses the durations and `ease-out-strong` of Pickle, and transitions instead of keyframes for what the user can turn around halfway. Nothing moves because of a key, such as closing the preview with Esc or moving through the accents.
-- How an action went belongs in a toast, through `useNotify` from `src/lib/use-notify.ts`. Say nothing when the page already shows it. `PageStatus` is only for what is wrong with what the page shows.
+- How an action went belongs in a toast, through `useNotify` from `src/lib/use-notify.ts`. Say nothing when the page already shows it. What the user did not ask for, such as the update check at the start, never interrupts: show it on its own page. `PageStatus` is only for what is wrong with what the page shows.
 - Nothing may move by itself after a page appears. Wait for all of its data behind `PageSpinner`, or keep the space free.
 - Long text gets `truncate` with a `title`, or wraps with `wrap-anywhere`. `tests/worst-case.spec.ts` opens every page with awkward data and small windows, and fails when something sticks out or moves.
 - `app-boot-failure.tsx` shows when Pane cannot start. It uses no Pickle, Tailwind or tokens, because those may be what is broken.
@@ -175,6 +175,7 @@ These modules own a decision that several threads or pages need. Ask them; don't
 - `pane-core/src/accents.rs`: what a key press does while a letter is held. The keyboard hook only carries it out.
 - `pane-core/src/startup.rs`: whether Pane starts in the tray.
 - `pane-core/src/tray.rs`: what the items of the tray menu do. Call `tray::refresh` when something that the menu lists has changed.
+- `services/restore.rs`: bringing the lights and screen sync back after a start or a wake-up, with further tries for a slow USB device.
 - `services/capture_flow.rs`: which window a capture shows in, and where its errors go.
 - `Lights::preset` and `Monitors::preset`: what a saved preset holds. A page only sends a name, and shows the state that a command returns.
 
@@ -227,6 +228,10 @@ To add one:
 2. Add its place to `Screen` in `crates/pane-core/src/placement.rs`, with a test, and to `popups::open`.
 3. Add its file in `apps/windows/src/routes/`, outside `_main/`.
 4. Add its label to `apps/windows/tauri/capabilities/`, and its commands to `owner`.
+
+The popups are placed on the main screen, in logical pixels. The accents follow the caret to any monitor, so they use `Display` and physical pixels.
+
+The area selector, the preview and the zoom are `content_protected`, so they never appear in a capture. That hides them from screen sharing too.
 
 ### Multi-step flows that destroy windows
 

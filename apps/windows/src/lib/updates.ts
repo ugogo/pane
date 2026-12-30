@@ -8,6 +8,9 @@ export type UpdateState =
   /** `percent` is null while the size is unknown. */
   | { status: 'installing'; version: string; percent: number | null }
   | { status: 'installed'; version: string }
+  /** Only the System page tells: nothing is wrong for someone who is offline. */
+  | { status: 'unchecked'; message: string }
+  /** An update the user asked for was not installed. */
   | { status: 'failed'; message: string };
 
 /** Looks for an update when Pane starts, and again on request. */
@@ -52,7 +55,7 @@ async function findUpdate(): Promise<UpdateState> {
       ? { status: 'available', version: update.version, update }
       : { status: 'current' };
   } catch (e) {
-    return { status: 'failed', message: formatAppError(e) };
+    return { status: 'unchecked', message: formatAppError(e) };
   }
 }
 

@@ -32,6 +32,8 @@ pub struct HotkeyResult {
 pub struct CaptureHotkeys {
     pub fullscreen: String,
     pub area: String,
+    /// Those whose shortcut does nothing, because another app holds it.
+    pub inactive: Vec<CaptureAction>,
 }
 
 #[tauri::command]
@@ -42,6 +44,7 @@ pub fn get_capture_hotkeys() -> CaptureHotkeys {
     CaptureHotkeys {
         fullscreen: accelerator(CaptureAction::Fullscreen),
         area: accelerator(CaptureAction::Area),
+        inactive: hotkeys::inactive(),
     }
 }
 

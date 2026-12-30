@@ -136,6 +136,15 @@ impl Bindings {
             .map(|(_, shortcut)| *shortcut)
     }
 
+    /// Those with a saved shortcut that does nothing.
+    fn inactive(&self) -> Vec<CaptureAction> {
+        CaptureAction::ALL
+            .into_iter()
+            .filter(|action| self.settings.get(*action).is_some())
+            .filter(|action| self.active_shortcut(*action).is_none())
+            .collect()
+    }
+
     fn action_for(&self, shortcut: &Shortcut) -> Option<CaptureAction> {
         self.active
             .iter()
@@ -178,6 +187,11 @@ pub fn change(app: &AppHandle, action: CaptureAction, accelerator: Option<String
 /// The saved shortcuts, including one that another app holds now.
 pub fn saved() -> Settings {
     BINDINGS.lock().unwrap().settings.clone()
+}
+
+/// The actions whose saved shortcut does nothing, because another app holds it.
+pub fn inactive() -> Vec<CaptureAction> {
+    BINDINGS.lock().unwrap().inactive()
 }
 
 pub fn action_for(shortcut: &Shortcut) -> Option<CaptureAction> {
@@ -294,6 +308,7 @@ mod tests {
         let registry = FakeRegistry::holding(&["Ctrl+1"]);
         let mut bindings = restored(&registry, saved(Some("Ctrl+1"), None));
         assert_eq!(action_for(&bindings, "Ctrl+1"), None);
+        assert_eq!(bindings.inactive(), [Fullscreen]);
 
         bindings
             .change(&registry, Area, Some("Ctrl+2".into()), |settings| {
@@ -301,6 +316,14 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        assert_eq!(bindings.inactive(), [Fullscreen]);
+
+        // The same one again works once the other app is closed.
+        registry.0.borrow_mut().clear();
+        bindings
+            .change(&registry, Fullscreen, Some("Ctrl+1".into()), |_| Ok(()))
+            .unwrap();
+        assert_eq!(bindings.inactive(), []);
     }
 
     #[test]

@@ -58,6 +58,12 @@ impl SleepCycle {
 
         is_current
     }
+
+    /// Which stretch of being awake this is, or `None` while the PC sleeps or the
+    /// lights are not ready yet.
+    pub fn awake(&self) -> Option<u64> {
+        (self.phase == Phase::Awake).then_some(self.sleeps)
+    }
 }
 
 #[cfg(test)]
@@ -86,5 +92,22 @@ mod tests {
 
         assert!(!cycle.is_current(first));
         assert!(cycle.is_current(second));
+    }
+
+    #[test]
+    fn each_stretch_of_being_awake_is_another_one() {
+        let mut cycle = SleepCycle::new();
+        let at_start = cycle.awake();
+        assert!(at_start.is_some());
+
+        cycle.sleep();
+        assert_eq!(cycle.awake(), None);
+
+        let wake_up = cycle.wake().unwrap();
+        assert_eq!(cycle.awake(), None);
+
+        assert!(cycle.is_current(wake_up));
+        assert!(cycle.awake().is_some());
+        assert_ne!(cycle.awake(), at_start);
     }
 }

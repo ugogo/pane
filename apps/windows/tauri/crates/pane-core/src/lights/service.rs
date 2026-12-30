@@ -137,9 +137,19 @@ impl<'a> Lights<'a> {
 
     /// Give every light the state it last had.
     pub fn restore_all(&self) -> Outcomes {
+        self.restore_where(|_| true)
+    }
+
+    /// The same for a few lights, such as those that failed before.
+    pub fn restore(&self, ids: &[LightId]) -> Outcomes {
+        self.restore_where(|id| ids.contains(id))
+    }
+
+    fn restore_where(&self, is_wanted: impl Fn(&LightId) -> bool) -> Outcomes {
         self.states
             .get()
             .into_iter()
+            .filter(|(id, _)| is_wanted(id))
             .map(|(id, state)| {
                 let outcome = self.show(&id, &state);
                 (id, outcome)
@@ -207,7 +217,7 @@ impl<'a> Lights<'a> {
         Ok(LightPreset { name, targets })
     }
 
-    pub fn apply(&self, preset: &LightPreset) -> Outcomes<LightState> {
+    pub fn apply(&self, preset: &LightPreset) -> Outcomes<LightChange> {
         preset
             .targets
             .iter()
@@ -215,7 +225,7 @@ impl<'a> Lights<'a> {
             .collect()
     }
 
-    fn apply_target(&self, target: &LightPresetTarget) -> Result<LightState> {
+    fn apply_target(&self, target: &LightPresetTarget) -> Result<LightChange> {
         let id = &target.key;
 
         let connected = self
@@ -228,13 +238,11 @@ impl<'a> Lights<'a> {
             return Err(Error::new(ErrorCode::NotConnected, "not connected"));
         }
 
-        let change = if target.on {
-            self.set(id, (target.r, target.g, target.b), target.brightness)?
+        if target.on {
+            self.set(id, (target.r, target.g, target.b), target.brightness)
         } else {
-            self.turn_off(id)?
-        };
-
-        Ok(change.state)
+            self.turn_off(id)
+        }
     }
 
     fn show(&self, id: &LightId, state: &LightState) -> Result<()> {
@@ -499,7 +507,29 @@ mod tests {
         // The strip glows at brightness 0, and still does after the preset.
         lights.turn_off(&id("strip")).unwrap();
         let outcomes = lights.apply(&preset);
-        assert_eq!(outcomes[1], (id("strip"), Ok(on(4, 5, 6, 0.0))));
+
+        let change = LightChange {
+            state: on(4, 5, 6, 0.0),
+            warning: None,
+        };
+
+        assert_eq!(outcomes[1], (id("strip"), Ok(change)));
+    }
+
+    #[test]
+    fn only_the_lights_that_failed_are_restored_again() {
+        let states = no_states();
+        let driver = fake("usb", &["usb:a", "usb:b"]);
+        let shown = driver.shown.clone();
+        let lights = lights(vec![driver], &states);
+        lights.set(&id("usb:a"), (1, 1, 1), 0.5).unwrap();
+        lights.set(&id("usb:b"), (2, 2, 2), 0.5).unwrap();
+        shown.lock().unwrap().clear();
+
+        let outcomes = lights.restore(&[id("usb:b"), id("usb:unknown")]);
+
+        assert_eq!(outcomes, [(id("usb:b"), Ok(()))]);
+        assert_eq!(*shown.lock().unwrap(), [("usb:b".into(), on(2, 2, 2, 0.5))]);
     }
 
     #[test]

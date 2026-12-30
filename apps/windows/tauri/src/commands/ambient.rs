@@ -7,12 +7,12 @@ use crate::services::screen_sync;
 /// Make the DX Light strip follow the colors of the main screen.
 #[tauri::command]
 pub async fn start_ambient_sync(settings: AmbientSettings) -> Result<()> {
-    LIGHTS.run(move || screen_sync::start(settings)).await
+    LIGHTS.run(move || screen_sync::turn_on(settings)).await
 }
 
 #[tauri::command]
 pub async fn stop_ambient_sync() -> Result<()> {
-    LIGHTS.run(screen_sync::stop).await
+    LIGHTS.run(screen_sync::turn_off).await
 }
 
 /// Change a running loop without restarting it. Does nothing when none runs.

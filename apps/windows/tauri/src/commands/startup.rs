@@ -3,8 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use pane_core::startup::{old_run_command, run_command, starts_hidden};
 use pane_core::{Error, Result};
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
+use crate::commands::metrics::StartTime;
 use crate::settings::settings;
 use crate::tray;
 
@@ -40,6 +41,8 @@ pub fn get_run_at_startup() -> Result<bool> {
 #[tauri::command]
 pub async fn main_window_ready(app: AppHandle) -> Result<()> {
     static IS_STARTED: AtomicBool = AtomicBool::new(false);
+
+    app.state::<StartTime>().page_ready();
 
     let version = app.package_info().version.to_string();
     let is_first = !IS_STARTED.swap(true, Ordering::Relaxed);

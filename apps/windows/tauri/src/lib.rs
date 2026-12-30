@@ -10,10 +10,8 @@ mod settings;
 mod tray;
 
 use commands::metrics::StartTime;
-use hardware::LIGHTS;
 use popups::Popup;
 use services::capture_flow;
-use services::lights::{lights, log_failures};
 use std::time::Instant;
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
@@ -28,7 +26,7 @@ pub fn run() {
     let boot = Instant::now();
 
     tauri::Builder::default()
-        .manage(StartTime(boot))
+        .manage(StartTime::new(boot))
         .register_asynchronous_uri_scheme_protocol(capture_images::SCHEME, capture_images::respond)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -66,7 +64,7 @@ pub fn run() {
                 eprintln!("Failed to update the startup entry: {e}");
             }
             services::hotkeys::restore(app.handle());
-            if let Err(e) = power_notify::register() {
+            if let Err(e) = power_notify::register(app.handle().clone()) {
                 eprintln!("Failed to register power notification: {e}");
             }
             brightness_keys::register(app.handle().clone());
@@ -77,10 +75,10 @@ pub fn run() {
             // race USB enumeration, so give devices a moment to settle —
             // shorter than the wake-from-sleep delay since most launches
             // aren't at boot time.
+            let handle = app.handle().clone();
             tauri::async_runtime::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                let restored = LIGHTS.run(|| Ok(lights().restore_all())).await;
-                log_failures("restoring", restored.unwrap_or_default());
+                services::restore::restore(handle).await;
             });
             Ok(())
         })

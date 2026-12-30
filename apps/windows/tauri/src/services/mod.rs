@@ -7,5 +7,6 @@ pub mod captures;
 pub mod hotkeys;
 pub mod lights;
 pub mod monitors;
+pub mod restore;
 pub mod screen_sync;
 pub mod strip;

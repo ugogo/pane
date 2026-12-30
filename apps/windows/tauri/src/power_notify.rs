@@ -6,11 +6,12 @@
 
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::{mpsc, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use pane_core::sleep::SleepCycle;
 use pane_core::Result;
+use tauri::AppHandle;
 use windows::core::Result as WResult;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
@@ -20,7 +21,15 @@ use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 
 use crate::hardware::LIGHTS;
 use crate::services::lights::{lights, log_failures};
+use crate::services::restore::restore;
 use crate::services::strip::strip;
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// See [`SleepCycle::awake`].
+pub fn awake() -> Option<u64> {
+    cycle().awake()
+}
 
 fn cycle() -> MutexGuard<'static, SleepCycle> {
     static CYCLE: Mutex<SleepCycle> = Mutex::new(SleepCycle::new());
@@ -82,29 +91,34 @@ fn wake() {
     tauri::async_runtime::spawn(async {
         tokio::time::sleep(WAKE_DELAY).await;
 
-        let restored: Result<()> = LIGHTS
+        let woken: Result<()> = LIGHTS
             .run(|| {
                 if cycle().is_current(wake_up) {
                     if let Err(e) = strip().wake() {
-                        eprintln!("[wake] could not go on with screen sync: {e}");
+                        eprintln!("[wake] could not reach the strip: {e}");
                     }
-
-                    log_failures("restoring", lights().restore_all());
                 }
 
                 Ok(())
             })
             .await;
 
-        if let Err(e) = restored {
-            eprintln!("[wake] could not restore the lights: {e}");
+        if let Err(e) = woken {
+            eprintln!("[wake] could not wake the strip: {e}");
+        }
+
+        // It does nothing when the PC sleeps again.
+        if let Some(app) = APP.get() {
+            restore(app.clone()).await;
         }
     });
 }
 
 /// Register the callback. Safe to call once during app setup; subsequent
 /// calls would just leak more handles without functional effect.
-pub fn register() -> WResult<()> {
+pub fn register(app: AppHandle) -> WResult<()> {
+    let _ = APP.set(app);
+
     // The params struct + the registration handle must live for the lifetime
     // of the process. We leak them deliberately — there is no clean shutdown
     // path here, and `PowerUnregisterSuspendResumeNotification` would only
