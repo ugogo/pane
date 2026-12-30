@@ -6,6 +6,18 @@
 @source '..';
 @source '../../index.html';
 
+/* The colors of Pickle and Tailwind come first. These are for what lies on top of
+ * a capture or the desktop, which can have any color. */
+@theme static {
+  /* Pickle's outline fill is translucent, and unreadable on a light capture. */
+  --color-overlay-control: rgb(31 31 31);
+  --color-overlay-control-hover: rgb(48 48 48);
+  --color-preview-overlay: rgb(24 23 19 / 0.72);
+  --color-selection-dim: rgb(24 23 19 / 0.58);
+  --color-selection-outline: rgb(255 254 250 / 0.55);
+  --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
 /* Pickle maps its font tokens onto these and expects the app to declare them.
  * The faces themselves are registered in `lib/register-pane-fonts.ts`. */
 @theme {
@@ -17,6 +29,15 @@
 @layer base {
   html {
     @apply font-sans;
+  }
+
+  /* The windows are see-through: a page that is not sets its own background. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    background: transparent;
+    color-scheme: dark;
   }
 
   /* Keeps Pickle's popups, which render at the end of `body`, above any z-index in the app. */

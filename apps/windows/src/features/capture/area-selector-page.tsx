@@ -9,7 +9,6 @@ import {
 import { formatAppError } from '@/lib/format-app-error';
 import { overlayControl } from '@/lib/overlay-control';
 import { useTauriEvent } from '@/lib/use-tauri-event';
-import { useTransparentPage } from '@/lib/use-transparent-page';
 
 /** A smaller area counts as a click, which cancels. */
 const MIN_SIZE = 4;
@@ -72,8 +71,6 @@ export function AreaSelectorPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  useTransparentPage();
-
   function onPointerDown(event: PointerEvent) {
     if (isCapturing.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -114,7 +111,7 @@ export function AreaSelectorPage() {
     >
       {area ? (
         <div
-          className="pointer-events-none absolute border border-ring shadow-[0_0_0_100vmax_var(--app-selection-dim),0_0_0_1px_var(--app-selection-outline)]"
+          className="pointer-events-none absolute border border-ring shadow-[0_0_0_100vmax_var(--color-selection-dim),0_0_0_1px_var(--color-selection-outline)]"
           style={area}
         >
           <Badge
@@ -130,7 +127,7 @@ export function AreaSelectorPage() {
           </Badge>
         </div>
       ) : (
-        <div className="pointer-events-none fixed inset-0 bg-[var(--app-selection-dim)]" />
+        <div className="pointer-events-none fixed inset-0 bg-selection-dim" />
       )}
 
       <Badge

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { XIcon } from 'lucide-react';
+import { Text } from '@pickle-ui/react/text';
 import { WindowControl } from '@/components/shell/window-control';
 import { startWindowDrag } from '@/lib/start-window-drag';
 
@@ -6,12 +7,10 @@ export function ChildWindowTitlebar({
   title,
   closeLabel,
   onClose,
-  closeIcon,
 }: {
-  title: ReactNode;
+  title: string;
   closeLabel: string;
   onClose: () => void;
-  closeIcon: ReactNode;
 }) {
   return (
     <div
@@ -20,15 +19,16 @@ export function ChildWindowTitlebar({
       role="presentation"
       onMouseDown={startWindowDrag}
     >
-      {title}
+      <Text as="span" variant="small" weight="bold">
+        {title}
+      </Text>
       <div className="ml-auto flex h-full shrink-0">
         <WindowControl
           aria-label={closeLabel}
           variant="close"
-          className="[&_svg]:size-4"
           onClick={onClose}
         >
-          {closeIcon}
+          <XIcon aria-hidden size={16} />
         </WindowControl>
       </div>
     </div>

@@ -156,7 +156,8 @@ _Done when:_ renaming a Rust field breaks the TypeScript build.
    of `window.prompt`.~~ Done.
 3. ~~Move the remaining routes into `features/`, with a single module list.~~
    Done.
-4. Use Pickle components where Pane has its own copy, and delete unused tokens.
+4. ~~Use Pickle components where Pane has its own copy, and delete unused
+   tokens.~~ Done.
 
 _Done when:_ no route file exceeds about 150 lines, and the screenshots are
 unchanged except where intended.

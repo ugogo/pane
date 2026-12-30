@@ -21,10 +21,9 @@ import {
 import { formatAppError } from '@/lib/format-app-error';
 import { overlayControl } from '@/lib/overlay-control';
 import { useTauriEvent } from '@/lib/use-tauri-event';
-import { useTransparentPage } from '@/lib/use-transparent-page';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
 import { initialState, previewReducer } from './preview-state';
-import '@/styles/capture-preview.css';
+import './preview.css';
 
 /** After a copy or a save, in milliseconds. */
 const CLOSE_DELAY = 2200;
@@ -60,8 +59,6 @@ export function PreviewPage() {
 
   // Rust sends this each time it shows the window or changes the capture.
   useTauriEvent('refresh-capture', load);
-  useTransparentPage();
-
   const slideIn = useEffectEvent(() => {
     previewReady().then(() => dispatch({ type: 'painted' }), showError);
   });
@@ -109,7 +106,7 @@ export function PreviewPage() {
   return (
     <div className="fixed inset-0 overflow-hidden" data-tauri-drag-region>
       <div
-        className="capture-preview group absolute bottom-0 left-0 h-[200px] w-[250px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-[0_8px_24px_var(--app-shadow-strong)]"
+        className="capture-preview group absolute bottom-0 left-0 h-[200px] w-[250px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-popup"
         data-phase={phase}
         data-tauri-drag-region
         onAnimationEnd={onAnimationEnd}
@@ -125,7 +122,7 @@ export function PreviewPage() {
             <div
               key={capture.id}
               className={cn(
-                'absolute inset-0 flex items-center justify-center gap-2 bg-[var(--app-preview-overlay)] backdrop-blur-[1px]',
+                'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay backdrop-blur-[1px]',
                 onHover,
               )}
             >

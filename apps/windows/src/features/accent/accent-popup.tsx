@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Button } from '@pickle-ui/react/button';
 import { Text } from '@pickle-ui/react/text';
 import { accentPopupReady, accentSelect } from '@/lib/commands';
-import { useTransparentPage } from '@/lib/use-transparent-page';
 
 declare global {
   interface Window {
@@ -34,12 +33,10 @@ export function AccentPopup({ initial }: { initial: string[] }) {
     };
   }, []);
 
-  useTransparentPage();
-
   if (accents.length === 0) return null;
 
   return (
-    <div className="fixed inset-0 flex gap-1 bg-popover p-1 shadow-[0_8px_24px_var(--app-shadow-strong)]">
+    <div className="fixed inset-0 flex gap-1 bg-popover p-1 shadow-popup">
       {accents.map((accent, index) => (
         <Button
           key={accent}

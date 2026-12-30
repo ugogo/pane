@@ -1,15 +1,14 @@
 import { CameraIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Text } from '@pickle-ui/react/text';
-import { ShellSurface } from '@/components/shell/shell-surface';
 import { WindowControl } from '@/components/shell/window-control';
 import { APP_DISPLAY_NAME } from '@/lib/app-name';
 import { startWindowDrag } from '@/lib/start-window-drag';
 
 export function AppTitlebar() {
   return (
-    <ShellSurface
-      className="relative z-10 flex h-9 select-none items-center border-b border-border shadow-[inset_0_1px_0_var(--app-white-08),inset_0_-1px_0_var(--app-black-20)]"
+    <div
+      className="flex h-9 items-center border-b border-border bg-black/32 inset-shadow-[0_1px_0_--alpha(var(--foreground)/8%),0_-1px_0_--alpha(var(--color-black)/20%)] select-none"
       data-tauri-drag-region
       role="presentation"
       onMouseDown={startWindowDrag}
@@ -25,7 +24,7 @@ export function AppTitlebar() {
           <CameraIcon aria-hidden size={12} />
         </span>
         <span
-          className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[var(--app-foreground-soft)]"
+          className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-foreground/86"
           data-tauri-drag-region
         >
           <Text as="span" variant="small">
@@ -58,6 +57,6 @@ export function AppTitlebar() {
           <XIcon aria-hidden size={14} />
         </WindowControl>
       </div>
-    </ShellSurface>
+    </div>
   );
 }

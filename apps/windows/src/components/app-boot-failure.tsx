@@ -3,11 +3,12 @@ import { AlertTriangleIcon, CameraIcon, MinusIcon, XIcon } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { APP_DISPLAY_NAME } from '@/lib/app-name';
 import { revealMainWindow } from '@/lib/reveal-main-window';
+import { startWindowDrag } from '@/lib/start-window-drag';
+import './app-boot-failure.css';
 
 /**
- * Last-resort failure UI. Rendered with plain DOM + shell.css (boot failure
- * only) and global.css — never framework components — so it still renders
- * correctly when the generated Tailwind/Pickle stylesheet is missing or invalid.
+ * Shows when Pane cannot start or a page breaks. It uses no components and only
+ * its own stylesheet, because those may be what is broken.
  */
 export function AppBootFailure({
   title = "Couldn't start Pane",
@@ -26,12 +27,7 @@ export function AppBootFailure({
         className="app-titlebar"
         data-tauri-drag-region
         role="presentation"
-        onMouseDown={(event) => {
-          if (event.button !== 0) return;
-          const target = event.target as HTMLElement;
-          if (target.closest('button')) return;
-          void getCurrentWindow().startDragging().catch(console.error);
-        }}
+        onMouseDown={startWindowDrag}
       >
         <div className="app-titlebar-left" data-tauri-drag-region>
           <span className="app-titlebar-icon" data-tauri-drag-region>
@@ -68,7 +64,7 @@ export function AppBootFailure({
         <div className="app-boot-failure-card">
           <AlertTriangleIcon
             aria-hidden
-            color="var(--app-destructive)"
+            color="#f87171"
             size={18}
             style={{ flexShrink: 0, marginTop: 2 }}
           />
