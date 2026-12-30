@@ -123,7 +123,8 @@ _Done when:_ B1, B2, B3, B4 and B6 are closed.
 
 ### Phase 2: Rust core
 
-1. Create `pane-core` and move the models and the existing tests into it.
+1. ~~Create `pane-core` and move the models and their tests into it.~~ Done. The
+   hotkey tests stay in the app: they use Tauri's shortcut parser.
 2. One store for every settings file, migrating existing files without loss.
 3. A typed error with a stable code.
 4. A `LightDevice` trait and typed ids to replace the string dispatch.

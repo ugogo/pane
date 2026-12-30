@@ -1,3 +1,4 @@
+use pane_core::lights::LightState;
 use serde::Serialize;
 
 use crate::hardware::LIGHTS;
@@ -54,7 +55,7 @@ pub(crate) fn apply_msi_lighting_inner(r: u8, g: u8, b: u8, brightness: f64) -> 
     } else {
         crate::commands::light_state::record(
             "msi",
-            crate::commands::light_state::LightState {
+            LightState {
                 r,
                 g,
                 b,

@@ -19,6 +19,8 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use hidapi::HidApi;
+use pane_core::lights::LightState;
+use pane_core::screen_sync::MAX_ZONES;
 use serde::Serialize;
 
 use crate::hardware::LIGHTS;
@@ -41,11 +43,6 @@ const HEADER_HI: u8 = 0x42;
 // physical LED count. Sections are addressed within [SECTION_FIRST, SECTION_LAST].
 const SECTION_FIRST: u32 = 1;
 const SECTION_LAST: u32 = 254;
-
-// A `SetSectionLed` payload is 5 bytes per segment (`[start, r, g, b, end]`),
-// and `write_packet` caps a packet at 64 bytes (5 header + payload + 1
-// checksum), leaving 58 payload bytes → at most 11 segments. Stay under that.
-pub(crate) const MAX_ZONES: usize = 10;
 
 // Monotonic 1..=254 message id, wrapping. Matches the legacy stamp behavior
 // so any future request/response correlation logic doesn't accidentally
@@ -197,7 +194,7 @@ pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Resu
     write_dx_light(r, g, b, brightness)?;
     crate::commands::light_state::record(
         "dxlight",
-        crate::commands::light_state::LightState {
+        LightState {
             r,
             g,
             b,

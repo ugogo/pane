@@ -62,7 +62,7 @@ mod imp {
     };
     use windows_core::BOOL;
 
-    use crate::store;
+    use pane_core::store;
 
     const POPUP_LABEL: &str = "accent-popup";
     // The window is sized to the variant count: each cell is BTN_W wide and the

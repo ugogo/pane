@@ -16,19 +16,19 @@
 //! remain out of scope here — see the follow-up plan.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use once_cell::sync::{Lazy, OnceCell};
-use serde::{Deserialize, Serialize};
+use pane_core::screen_sync::{finalize_color, zone_colors, Frame, Settings};
+use pane_core::store;
 use tauri::{AppHandle, Manager};
 
 use crate::commands::desktop_duplication::DesktopDuplicator;
 use crate::commands::{capture, dx_light, light_state};
 use crate::hardware::LIGHTS;
-use crate::store;
 
 /// Where ambient frames come from. Desktop Duplication is the fast persistent
 /// path; xcap is the fallback if duplication can't initialize (unusual GPU
@@ -38,13 +38,6 @@ enum CaptureSource {
     Xcap(xcap::Monitor),
 }
 
-/// Default capture/push rate, and the ceiling the slider allows. The loop
-/// self-limits if a frame takes longer than the budget, so a high ceiling is
-/// safe — it just won't be reached when capture is the bottleneck.
-const DEFAULT_FPS: u32 = 30;
-const MIN_FPS: u32 = 1;
-const MAX_FPS: u32 = 60;
-
 /// Smoothing time constant, in seconds. The per-frame blend factor is derived
 /// from this and the real time since the last frame, so the *feel* of the color
 /// chase stays constant regardless of frame rate — fps then only controls update
@@ -52,123 +45,10 @@ const MAX_FPS: u32 = 60;
 /// blend at the default 24 fps.
 const SMOOTHING_TAU: f64 = 0.1;
 
-/// Default overall strip level (0..1).
-const DEFAULT_BRIGHTNESS: f64 = 0.6;
-
-/// Default saturation boost (1.0 = untouched, higher = punchier hue).
-const DEFAULT_SATURATION: f64 = 1.5;
-
-/// Default zone count — multi-zone out of the box. One zone reproduces the old
-/// single-color behavior.
-const DEFAULT_ZONES: usize = 5;
-
-/// Default warmth, now a *strength* dial on the calibration below: 1.0 applies
-/// the measured correction exactly, 0 passes color through raw, up to
-/// [`WARMTH_MAX`] overcorrects. The strip's green and blue dies are
-/// over-bright, so an RGB strip with no white LED skews cold; the per-channel
-/// calibration neutralizes that. Calibrated by eye for this strip — see
-/// [`apply_warmth`].
-const DEFAULT_WARMTH: f64 = 1.0;
-
-/// Warmth ceiling. Allows pushing past the calibrated point for a deliberately
-/// warm look (or to chase neutral if the calibration drifts).
-const WARMTH_MAX: f64 = 2.0;
-
-// ── White-balance calibration ───────────────────────────────────────────────
-//
-// The over-bright green and blue dies are attenuated toward red, but *only* in
-// proportion to the other channels present — a lone primary (pure green, pure
-// blue) needs no correction and stays vivid, while mixes (white, yellow, cyan,
-// magenta) do. So each channel's removal is a bilinear function of the two
-// channels accompanying it, fit to per-color targets measured against the strip
-// at warmth 1.0:
-//
-//   white (255,172,89)  yellow (255,82,0)  cyan (0,163,140)  magenta (255,0,140)
-//   green (0,255,0)     blue (0,0,255)     red (255,0,0)
-//
-// Green removal as a function of (red, blue); blue removal as a function of
-// (red, green); red is never touched. The negative cross term reflects that two
-// companions together remove less than the sum of each alone (an aesthetic of
-// the measured targets, not just physics).
-const GREEN_REMOVE_FROM_RED: f64 = 0.68;
-const GREEN_REMOVE_FROM_BLUE: f64 = 0.36;
-const GREEN_REMOVE_CROSS: f64 = 0.71;
-const BLUE_REMOVE_FROM_RED: f64 = 0.45;
-const BLUE_REMOVE_FROM_GREEN: f64 = 0.45;
-const BLUE_REMOVE_CROSS: f64 = 0.25;
-
-/// Brightest-channel value (0..255) below which a zone is treated as black and
-/// emitted as off. Saturation-weighting is value-independent, so faint blue
-/// noise/dither in dark content (`(0,0,3)`-style pixels read as "fully saturated
-/// blue") dominates an otherwise-black zone; and dark grey UI chrome averages to
-/// a dim equal-RGB that the strip renders as a washed white. Both make a "black"
-/// screen glow. Snapping genuinely dark zones to off kills that — still well
-/// below any intentionally dim-but-colored content.
-const BLACK_FLOOR: f64 = 16.0;
-
 // ── Persisted settings ─────────────────────────────────────────────────────────
 
-/// Screen-sync tuning, persisted so it survives restarts. Units match the
-/// loop's internal ones: `brightness` and `warmth`/`saturation` are factors
-/// (not percentages), `zones`/`fps` are counts.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AmbientSettings {
-    #[serde(default = "default_brightness")]
-    pub brightness: f64,
-    #[serde(default = "default_saturation")]
-    pub saturation: f64,
-    #[serde(default = "default_warmth")]
-    pub warmth: f64,
-    #[serde(default = "default_zones")]
-    pub zones: usize,
-    #[serde(default = "default_fps")]
-    pub fps: u32,
-}
-
-fn default_brightness() -> f64 {
-    DEFAULT_BRIGHTNESS
-}
-fn default_saturation() -> f64 {
-    DEFAULT_SATURATION
-}
-fn default_warmth() -> f64 {
-    DEFAULT_WARMTH
-}
-fn default_zones() -> usize {
-    DEFAULT_ZONES
-}
-fn default_fps() -> u32 {
-    DEFAULT_FPS
-}
-
-impl Default for AmbientSettings {
-    fn default() -> Self {
-        Self {
-            brightness: DEFAULT_BRIGHTNESS,
-            saturation: DEFAULT_SATURATION,
-            warmth: DEFAULT_WARMTH,
-            zones: DEFAULT_ZONES,
-            fps: DEFAULT_FPS,
-        }
-    }
-}
-
-impl AmbientSettings {
-    /// Clamp every field into its valid range (called before use/persist).
-    fn sanitized(self) -> Self {
-        Self {
-            brightness: self.brightness.clamp(0.0, 1.0),
-            saturation: self.saturation.max(0.0),
-            warmth: self.warmth.clamp(0.0, WARMTH_MAX),
-            zones: self.zones.clamp(1, dx_light::MAX_ZONES),
-            fps: self.fps.clamp(MIN_FPS, MAX_FPS),
-        }
-    }
-}
-
 /// In-memory copy of the persisted settings, seeded from disk on first access.
-static SETTINGS: Lazy<Mutex<AmbientSettings>> =
+static SETTINGS: Lazy<Mutex<Settings>> =
     Lazy::new(|| Mutex::new(load_settings().unwrap_or_default()));
 
 /// Identifier-scoped storage dir, bound once at startup (mirrors `light_state`).
@@ -193,11 +73,11 @@ fn settings_path() -> Option<PathBuf> {
     Some(PathBuf::from(local).join("Pane").join("ambient-sync.json"))
 }
 
-fn load_settings() -> Option<AmbientSettings> {
-    store::load(&settings_path()?).map(AmbientSettings::sanitized)
+fn load_settings() -> Option<Settings> {
+    store::load(&settings_path()?).map(Settings::sanitized)
 }
 
-fn persist_settings(settings: &AmbientSettings) {
+fn persist_settings(settings: &Settings) {
     let Some(path) = settings_path() else {
         return;
     };
@@ -206,7 +86,7 @@ fn persist_settings(settings: &AmbientSettings) {
     }
 }
 
-fn current_settings() -> AmbientSettings {
+fn current_settings() -> Settings {
     *SETTINGS.lock().unwrap()
 }
 
@@ -218,11 +98,7 @@ struct Worker {
     running: Arc<AtomicBool>,
     /// Shared so the sliders can retune a live loop without the cost of tearing
     /// the worker down and re-opening the strip.
-    brightness: Arc<Mutex<f64>>,
-    saturation: Arc<Mutex<f64>>,
-    warmth: Arc<Mutex<f64>>,
-    zones: Arc<AtomicUsize>,
-    fps: Arc<AtomicU32>,
+    settings: Arc<Mutex<Settings>>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -237,173 +113,7 @@ impl AmbientSync {
     }
 }
 
-/// Representative per-zone colors in a single strided pass over a raw pixel
-/// buffer (BGRA from duplication, RGBA from xcap), bucketing each sampled pixel
-/// into a zone by its x coordinate.
-///
-/// Within a zone a flat mean of a mostly white/grey region collapses to a
-/// washed-out pastel, so each pixel is weighted by its saturation (squared):
-/// grey UI chrome barely counts while genuinely colorful content drives the hue.
-/// A plain mean is kept as a fallback for (near-)greyscale zones so we still emit
-/// a sane neutral instead of dividing by ~zero. The result is the *raw* scene
-/// color; the saturation boost and warmth are applied per-frame downstream (see
-/// `finalize_color`).
-/// A raw captured frame: a flat pixel buffer plus how to read it. `row_pitch` is
-/// the byte stride per row (duplication pads it), and `bgra` selects channel
-/// order (duplication is BGRA, xcap RGBA).
-struct RawFrame<'a> {
-    data: &'a [u8],
-    width: usize,
-    height: usize,
-    row_pitch: usize,
-    bgra: bool,
-}
-
-fn zone_colors_raw(frame: &RawFrame<'_>, zones: usize) -> Vec<(u8, u8, u8)> {
-    let RawFrame {
-        data,
-        width,
-        height,
-        row_pitch,
-        bgra,
-    } = *frame;
-    let zones = zones.clamp(1, dx_light::MAX_ZONES);
-    if width == 0 || height == 0 {
-        return vec![(0, 0, 0); zones];
-    }
-    let total = width * height;
-
-    // Saturation-weighted accumulators plus a plain-mean fallback, per zone.
-    let mut wr = vec![0f64; zones];
-    let mut wg = vec![0f64; zones];
-    let mut wb = vec![0f64; zones];
-    let mut wsum = vec![0f64; zones];
-    let mut mr = vec![0f64; zones];
-    let mut mg = vec![0f64; zones];
-    let mut mb = vec![0f64; zones];
-    let mut mn = vec![0f64; zones];
-
-    // Aim for ~2k samples per zone regardless of resolution.
-    let stride = (total / (2048 * zones)).max(1);
-    let mut idx = 0;
-    while idx < total {
-        let x = idx % width;
-        let y = idx / width;
-        let z = (x * zones / width).min(zones - 1);
-        // Honor the row pitch (duplication's staging rows are padded) and the
-        // channel order (duplication hands back BGRA; xcap RGBA).
-        let base = y * row_pitch + x * 4;
-        let (r, g, b) = if bgra {
-            (
-                data[base + 2] as f64,
-                data[base + 1] as f64,
-                data[base] as f64,
-            )
-        } else {
-            (
-                data[base] as f64,
-                data[base + 1] as f64,
-                data[base + 2] as f64,
-            )
-        };
-
-        let max = r.max(g).max(b);
-        let min = r.min(g).min(b);
-        let sat = if max > 0.0 { (max - min) / max } else { 0.0 };
-        // sat^2 so a few vivid regions win decisively over a large field of
-        // faintly-tinted whites.
-        let weight = sat * sat;
-        wr[z] += r * weight;
-        wg[z] += g * weight;
-        wb[z] += b * weight;
-        wsum[z] += weight;
-
-        mr[z] += r;
-        mg[z] += g;
-        mb[z] += b;
-        mn[z] += 1.0;
-        idx += stride;
-    }
-
-    (0..zones)
-        .map(|z| {
-            let (r, g, b) = if wsum[z] > 1e-3 {
-                (wr[z] / wsum[z], wg[z] / wsum[z], wb[z] / wsum[z])
-            } else if mn[z] > 0.0 {
-                (mr[z] / mn[z], mg[z] / mn[z], mb[z] / mn[z])
-            } else {
-                (0.0, 0.0, 0.0)
-            };
-            // Raw scene color only. Saturation, warmth, and the black floor are
-            // applied per-frame downstream (see `finalize_color`) so moving those
-            // sliders retunes a static screen live instead of waiting for the
-            // next captured frame.
-            (r.round() as u8, g.round() as u8, b.round() as u8)
-        })
-        .collect()
-}
-
-/// White-balance correction for the strip's over-bright green/blue dies. Each
-/// channel is attenuated by a bilinear blend of the *other* channels present
-/// (see the calibration constants), so lone primaries stay vivid while mixes are
-/// neutralized. `warmth` scales the correction: 0 passes color through raw, 1.0
-/// applies the measured calibration, up to [`WARMTH_MAX`] overcorrects.
-fn apply_warmth((r, g, b): (u8, u8, u8), warmth: f64) -> (u8, u8, u8) {
-    let w = warmth.clamp(0.0, WARMTH_MAX);
-    // White balance is a property of hue, not brightness: a grey is just a dim
-    // white and must get the same correction, or its suppressed green leaves
-    // red+blue reading purple. Normalize by the max channel so the removal
-    // depends on the color's chromaticity; the calibrated corners (max = 255)
-    // are unchanged.
-    let max = r.max(g).max(b) as f64;
-    if max <= 0.0 {
-        return (r, g, b);
-    }
-    let rn = r as f64 / max;
-    let gn = g as f64 / max;
-    let bn = b as f64 / max;
-    // Fraction of each die to remove at full strength: green from the red/blue
-    // beside it, blue from the red/green beside it. Red is never touched.
-    let green_remove =
-        GREEN_REMOVE_FROM_RED * rn + GREEN_REMOVE_FROM_BLUE * bn - GREEN_REMOVE_CROSS * rn * bn;
-    let blue_remove =
-        BLUE_REMOVE_FROM_RED * rn + BLUE_REMOVE_FROM_GREEN * gn - BLUE_REMOVE_CROSS * rn * gn;
-    let scale =
-        |c: u8, remove: f64| (c as f64 * (1.0 - w * remove)).clamp(0.0, 255.0).round() as u8;
-    (r, scale(g, green_remove), scale(b, blue_remove))
-}
-
-/// Luma-preserving saturation boost: push each channel away from the color's
-/// luminance by `factor`, punching up the hue without changing how bright the
-/// strip reads (the brightness slider owns overall level).
-fn boost_saturation(r: f64, g: f64, b: f64, factor: f64) -> (u8, u8, u8) {
-    let luma = 0.299 * r + 0.587 * g + 0.114 * b;
-    let push = |c: f64| (luma + (c - luma) * factor).clamp(0.0, 255.0).round() as u8;
-    (push(r), push(g), push(b))
-}
-
-/// Turn a raw (smoothed) scene color into the value sent to the strip: black
-/// floor, then saturation boost, then warmth. Run every frame on the current
-/// settings — not baked into the captured color — so the saturation/warmth
-/// sliders retune even a static screen live.
-fn finalize_color(r: f64, g: f64, b: f64, saturation: f64, warmth: f64) -> (u8, u8, u8) {
-    // A near-black zone carries no real color: don't let faint blue noise the
-    // saturation weighting latched onto (then the boost amplifies) light the
-    // strip on a black screen. Emit off.
-    if r.max(g).max(b) < BLACK_FLOOR {
-        return (0, 0, 0);
-    }
-    apply_warmth(boost_saturation(r, g, b, saturation), warmth)
-}
-
-fn run_loop(
-    running: Arc<AtomicBool>,
-    brightness: Arc<Mutex<f64>>,
-    saturation: Arc<Mutex<f64>>,
-    warmth: Arc<Mutex<f64>>,
-    zones: Arc<AtomicUsize>,
-    fps: Arc<AtomicU32>,
-) {
+fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
     // Open the strip once and keep `api` alive for the whole loop (the handle
     // borrows from it). Bail out — leaving `running` flipped off — if either
     // the device or the monitor can't be acquired.
@@ -464,12 +174,8 @@ fn run_loop(
         } else {
             1.0
         };
-        let sat = *saturation.lock().unwrap();
-        let warm = *warmth.lock().unwrap();
-        let level = *brightness.lock().unwrap();
-        let zone_count = zones.load(Ordering::Relaxed).clamp(1, dx_light::MAX_ZONES);
-        let fps_now = fps.load(Ordering::Relaxed).clamp(MIN_FPS, MAX_FPS);
-        let frame = Duration::from_secs_f64(1.0 / fps_now as f64);
+        let now = settings.lock().unwrap().sanitized();
+        let frame = Duration::from_secs_f64(1.0 / now.fps as f64);
 
         // Block up to roughly one frame budget waiting for a new frame, so the
         // wait itself paces a static screen instead of busy-spinning.
@@ -479,15 +185,15 @@ fn run_loop(
         match &mut source {
             CaptureSource::Dupl(d) => {
                 if let Err(e) = d.next_frame(timeout_ms, |data, w, h, pitch| {
-                    new_colors = Some(zone_colors_raw(
-                        &RawFrame {
+                    new_colors = Some(zone_colors(
+                        &Frame {
                             data,
                             width: w as usize,
                             height: h as usize,
                             row_pitch: pitch as usize,
                             bgra: true,
                         },
-                        zone_count,
+                        now.zones,
                     ));
                 }) {
                     lost = Some(e);
@@ -495,15 +201,15 @@ fn run_loop(
             }
             CaptureSource::Xcap(m) => match m.capture_image() {
                 Ok(img) => {
-                    new_colors = Some(zone_colors_raw(
-                        &RawFrame {
+                    new_colors = Some(zone_colors(
+                        &Frame {
                             data: img.as_raw(),
                             width: img.width() as usize,
                             height: img.height() as usize,
                             row_pitch: img.width() as usize * 4,
                             bgra: false,
                         },
-                        zone_count,
+                        now.zones,
                     ));
                 }
                 Err(e) => lost = Some(e.to_string()),
@@ -557,17 +263,17 @@ fn run_loop(
                 }
             }
 
-            if last_brightness.is_none_or(|b| (b - level).abs() > 1e-3) {
-                if let Err(e) = dx_light::write_brightness(&handle, level) {
+            if last_brightness.is_none_or(|b| (b - now.brightness).abs() > 1e-3) {
+                if let Err(e) = dx_light::write_brightness(&handle, now.brightness) {
                     eprintln!("[ambient] brightness write failed: {e}");
                     break;
                 }
-                last_brightness = Some(level);
+                last_brightness = Some(now.brightness);
             }
 
             let out: Vec<(u8, u8, u8)> = smooth
                 .iter()
-                .map(|&(r, g, b)| finalize_color(r, g, b, sat, warm))
+                .map(|&(r, g, b)| finalize_color(r, g, b, now.saturation, now.warmth))
                 .collect();
             if last_out.as_deref() != Some(out.as_slice()) {
                 if let Err(e) = dx_light::write_zones(&handle, &out) {
@@ -619,25 +325,23 @@ pub async fn start_ambient_sync(
     zones: Option<usize>,
     fps: Option<u32>,
 ) -> Result<(), String> {
+    let default = Settings::default();
+
+    let settings = Settings {
+        brightness,
+        saturation: saturation.unwrap_or(default.saturation),
+        warmth: warmth.unwrap_or(default.warmth),
+        zones: zones.unwrap_or(default.zones),
+        fps: fps.unwrap_or(default.fps),
+    };
+
     LIGHTS
-        .run(move || {
-            let state = app.state::<AmbientSync>();
-            start_with(&state, brightness, saturation, warmth, zones, fps)
-        })
+        .run(move || start_with(&app.state::<AmbientSync>(), settings))
         .await
 }
 
-/// Spin up the sync loop with explicit settings. Split out from the command so
-/// the suspend/resume handler can restart a loop that was running before sleep
-/// without a caller window. No-op if a loop is already live.
-pub(crate) fn start_with(
-    state: &AmbientSync,
-    brightness: f64,
-    saturation: Option<f64>,
-    warmth: Option<f64>,
-    zones: Option<usize>,
-    fps: Option<u32>,
-) -> Result<(), String> {
+/// Start the loop. Does nothing if one is already live.
+fn start_with(state: &AmbientSync, settings: Settings) -> Result<(), String> {
     let mut guard = state.0.lock().unwrap();
     // Reap a previous loop that exited on its own (device unplugged, capture
     // error) before deciding whether one is already live.
@@ -657,45 +361,16 @@ pub(crate) fn start_with(
 
     let running = Arc::new(AtomicBool::new(true));
     let thread_running = running.clone();
-    let brightness = Arc::new(Mutex::new(brightness.clamp(0.0, 1.0)));
-    let thread_brightness = brightness.clone();
-    let saturation = Arc::new(Mutex::new(
-        saturation.unwrap_or(DEFAULT_SATURATION).max(0.0),
-    ));
-    let thread_saturation = saturation.clone();
-    let warmth = Arc::new(Mutex::new(
-        warmth.unwrap_or(DEFAULT_WARMTH).clamp(0.0, WARMTH_MAX),
-    ));
-    let thread_warmth = warmth.clone();
-    let zones = Arc::new(AtomicUsize::new(
-        zones.unwrap_or(DEFAULT_ZONES).clamp(1, dx_light::MAX_ZONES),
-    ));
-    let thread_zones = zones.clone();
-    let fps = Arc::new(AtomicU32::new(
-        fps.unwrap_or(DEFAULT_FPS).clamp(MIN_FPS, MAX_FPS),
-    ));
-    let thread_fps = fps.clone();
+    let settings = Arc::new(Mutex::new(settings));
+    let thread_settings = settings.clone();
     let join = std::thread::Builder::new()
         .name("ambient-sync".into())
-        .spawn(move || {
-            run_loop(
-                thread_running,
-                thread_brightness,
-                thread_saturation,
-                thread_warmth,
-                thread_zones,
-                thread_fps,
-            )
-        })
+        .spawn(move || run_loop(thread_running, thread_settings))
         .map_err(|e| format!("Failed to start ambient sync thread: {e}"))?;
 
     *guard = Some(Worker {
         running,
-        brightness,
-        saturation,
-        warmth,
-        zones,
-        fps,
+        settings,
         join: Some(join),
     });
     Ok(())
@@ -705,74 +380,49 @@ pub(crate) fn start_with(
 /// bring screen-sync back after it was stopped for sleep. No-op if a loop is
 /// somehow already live.
 pub(crate) fn restart_from_persisted(state: &AmbientSync) -> Result<(), String> {
-    let s = current_settings();
-    start_with(
-        state,
-        s.brightness,
-        Some(s.saturation),
-        Some(s.warmth),
-        Some(s.zones),
-        Some(s.fps),
-    )
+    start_with(state, current_settings())
 }
 
-/// Retune a live loop's brightness without restarting it. No-op if nothing is
-/// running.
+/// Retune a live loop without restarting it. Does nothing when none is running.
+fn retune(state: &AmbientSync, change: impl FnOnce(&mut Settings)) {
+    if let Some(worker) = state.0.lock().unwrap().as_ref() {
+        change(&mut worker.settings.lock().unwrap());
+    }
+}
+
 #[tauri::command]
 pub fn set_ambient_brightness(
     state: tauri::State<'_, AmbientSync>,
     brightness: f64,
 ) -> Result<(), String> {
-    if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        *worker.brightness.lock().unwrap() = brightness.clamp(0.0, 1.0);
-    }
+    retune(&state, |settings| settings.brightness = brightness);
     Ok(())
 }
 
-/// Retune a live loop's saturation boost without restarting it. No-op if
-/// nothing is running.
 #[tauri::command]
 pub fn set_ambient_saturation(
     state: tauri::State<'_, AmbientSync>,
     saturation: f64,
 ) -> Result<(), String> {
-    if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        *worker.saturation.lock().unwrap() = saturation.max(0.0);
-    }
+    retune(&state, |settings| settings.saturation = saturation);
     Ok(())
 }
 
-/// Retune a live loop's white-balance warmth without restarting it. No-op if
-/// nothing is running.
 #[tauri::command]
 pub fn set_ambient_warmth(state: tauri::State<'_, AmbientSync>, warmth: f64) -> Result<(), String> {
-    if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        *worker.warmth.lock().unwrap() = warmth.clamp(0.0, WARMTH_MAX);
-    }
+    retune(&state, |settings| settings.warmth = warmth);
     Ok(())
 }
 
-/// Retune a live loop's zone count without restarting it. No-op if nothing is
-/// running.
 #[tauri::command]
 pub fn set_ambient_zones(state: tauri::State<'_, AmbientSync>, zones: usize) -> Result<(), String> {
-    if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        worker
-            .zones
-            .store(zones.clamp(1, dx_light::MAX_ZONES), Ordering::Relaxed);
-    }
+    retune(&state, |settings| settings.zones = zones);
     Ok(())
 }
 
-/// Retune a live loop's frame rate without restarting it. No-op if nothing is
-/// running.
 #[tauri::command]
 pub fn set_ambient_fps(state: tauri::State<'_, AmbientSync>, fps: u32) -> Result<(), String> {
-    if let Some(worker) = state.0.lock().unwrap().as_ref() {
-        worker
-            .fps
-            .store(fps.clamp(MIN_FPS, MAX_FPS), Ordering::Relaxed);
-    }
+    retune(&state, |settings| settings.fps = fps);
     Ok(())
 }
 
@@ -805,7 +455,7 @@ pub fn ambient_sync_status(state: tauri::State<'_, AmbientSync>) -> bool {
 
 /// The persisted screen-sync settings, used to seed the UI sliders on load.
 #[tauri::command]
-pub fn get_ambient_settings() -> AmbientSettings {
+pub fn get_ambient_settings() -> Settings {
     current_settings()
 }
 
@@ -813,7 +463,7 @@ pub fn get_ambient_settings() -> AmbientSettings {
 /// move, so the tuning survives restarts. Independent of whether a loop is
 /// running — the live `set_ambient_*` commands handle retuning an active loop.
 #[tauri::command]
-pub async fn save_ambient_settings(settings: AmbientSettings) -> Result<(), String> {
+pub async fn save_ambient_settings(settings: Settings) -> Result<(), String> {
     let settings = settings.sanitized();
 
     LIGHTS

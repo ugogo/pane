@@ -16,54 +16,20 @@
 //! is bound once from Tauri `setup` via [`init_storage`]; before that (or in
 //! unit tests) it falls back to the legacy `%LocalAppData%\Pane\lights.json`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use once_cell::sync::{Lazy, OnceCell};
-use serde::{Deserialize, Serialize};
+use pane_core::lights::{LightState, LightStates};
+use pane_core::store;
 use tauri::{AppHandle, Manager};
 
 use crate::hardware::LIGHTS;
-use crate::store;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LightState {
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-    #[serde(default = "default_brightness")]
-    pub brightness: f64,
-    /// Tracks the last explicit on/off intent. Apply-color counts as `on`;
-    /// only an explicit "Off" button press sets `on=false` (preserving the
-    /// last color so the user sees it pre-selected next time).
-    #[serde(default = "default_on")]
-    pub on: bool,
-}
-
-fn default_brightness() -> f64 {
-    1.0
-}
-fn default_on() -> bool {
-    true
-}
-
-impl Default for LightState {
-    fn default() -> Self {
-        Self {
-            r: 255,
-            g: 255,
-            b: 255,
-            brightness: 1.0,
-            on: true,
-        }
-    }
-}
 
 // ── On-disk persistence ──────────────────────────────────────────────────────
 
-static STATE: Lazy<Mutex<HashMap<String, LightState>>> =
+static STATE: Lazy<Mutex<LightStates>> =
     Lazy::new(|| Mutex::new(load_from_disk().unwrap_or_default()));
 
 /// Identifier-scoped storage dir, bound once at startup. `None` until
@@ -92,11 +58,11 @@ fn state_path() -> Option<PathBuf> {
     Some(PathBuf::from(local).join("Pane").join("lights.json"))
 }
 
-fn load_from_disk() -> Option<HashMap<String, LightState>> {
+fn load_from_disk() -> Option<LightStates> {
     store::load(&state_path()?)
 }
 
-fn save_to_disk(states: &HashMap<String, LightState>) {
+fn save_to_disk(states: &LightStates) {
     let Some(path) = state_path() else {
         return;
     };
@@ -120,14 +86,12 @@ pub fn record(key: impl Into<String>, state: LightState) {
 pub fn record_off(key: impl Into<String>) {
     let key = key.into();
     let mut map = STATE.lock().unwrap();
-    let entry = map.entry(key).or_default();
-    entry.on = false;
-    entry.brightness = 0.0;
+    map.entry(key).or_default().turn_off();
     save_to_disk(&map);
 }
 
 /// Snapshot the current state map.
-pub fn snapshot() -> HashMap<String, LightState> {
+pub fn snapshot() -> LightStates {
     STATE.lock().unwrap().clone()
 }
 
@@ -233,7 +197,7 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
 // ── Tauri commands ────────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_light_states() -> Result<HashMap<String, LightState>, String> {
+pub async fn get_light_states() -> Result<LightStates, String> {
     LIGHTS.run(|| Ok(snapshot())).await
 }
 

@@ -19,13 +19,15 @@
 //! ranges. They persist to `monitor-presets.json` in the app config dir.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use pane_core::display::Feature;
+use pane_core::display::{default_presets, MonitorInfo, Preset};
+use pane_core::{presets, store};
 use tauri::{AppHandle, Manager};
 
 use crate::hardware::MONITORS;
-use crate::store;
 
 #[cfg(windows)]
 use ddc::Ddc;
@@ -47,54 +49,6 @@ const VCP_RED_GAIN: u8 = 0x16;
 const VCP_GREEN_GAIN: u8 = 0x18;
 #[cfg(windows)]
 const VCP_BLUE_GAIN: u8 = 0x1A;
-
-/// One adjustable DDC/CI control on a monitor.
-#[derive(Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Feature {
-    pub value: u16,
-    pub max: u16,
-    /// False when the monitor doesn't expose this VCP code.
-    pub supported: bool,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MonitorInfo {
-    /// Enumeration index as a string — stable within a session.
-    pub id: String,
-    pub name: String,
-    /// True once the monitor's DDC/CI bus answered (the brightness canary read
-    /// succeeded). False means the bus wasn't ready — the other feature values
-    /// are not trustworthy and the UI should keep waiting rather than display
-    /// them. Distinguishes "couldn't read yet" from "control genuinely absent".
-    pub ready: bool,
-    pub brightness: Feature,
-    pub contrast: Feature,
-    pub red_gain: Feature,
-    pub green_gain: Feature,
-    pub blue_gain: Feature,
-}
-
-/// A reusable target, stored as percentages so it applies across monitors with
-/// different VCP ranges.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Preset {
-    pub name: String,
-    pub brightness_pct: u8,
-    pub contrast_pct: u8,
-    #[serde(default = "default_pct")]
-    pub red_gain_pct: u8,
-    #[serde(default = "default_pct")]
-    pub green_gain_pct: u8,
-    #[serde(default = "default_pct")]
-    pub blue_gain_pct: u8,
-}
-
-fn default_pct() -> u8 {
-    100
-}
 
 // ── DDC/CI (Windows only) ───────────────────────────────────────────────────
 
@@ -316,8 +270,7 @@ where
 pub fn adjust_all(delta: i32) -> Vec<MonitorInfo> {
     with_monitors(|index, entry, monitors| {
         if entry.brightness.supported {
-            let target = (entry.brightness.value as i32 + delta)
-                .clamp(0, entry.brightness.max as i32) as u16;
+            let target = entry.brightness.stepped(delta);
             if let Some(mon) = monitors.get_mut(index) {
                 if mon.set_vcp_feature(VCP_BRIGHTNESS, target).is_ok() {
                     entry.brightness.value = target;
@@ -327,41 +280,26 @@ pub fn adjust_all(delta: i32) -> Vec<MonitorInfo> {
     })
 }
 
+/// Drive every capable monitor to the preset's percentages.
 #[cfg(windows)]
-fn pct_to_value(pct: u8, max: u16) -> u16 {
-    let pct = pct.min(100) as u32;
-    (((pct * max as u32) + 50) / 100) as u16
-}
-
-/// Drive every capable monitor to the given brightness/contrast/white-balance
-/// percentages.
-#[cfg(windows)]
-fn apply_pcts(
-    brightness_pct: u8,
-    contrast_pct: u8,
-    red_gain_pct: u8,
-    green_gain_pct: u8,
-    blue_gain_pct: u8,
-) -> Vec<MonitorInfo> {
+fn apply(preset: &Preset) -> Vec<MonitorInfo> {
     with_monitors(|index, entry, monitors| {
-        if let Some(mon) = monitors.get_mut(index) {
-            for (which, pct) in [
-                (Which::Brightness, brightness_pct),
-                (Which::Contrast, contrast_pct),
-                (Which::RedGain, red_gain_pct),
-                (Which::GreenGain, green_gain_pct),
-                (Which::BlueGain, blue_gain_pct),
-            ] {
-                let (supported, max) = {
-                    let f = feature_of(entry, which);
-                    (f.supported, f.max)
-                };
-                if supported {
-                    let target = pct_to_value(pct, max).min(max);
-                    if mon.set_vcp_feature(which.code(), target).is_ok() {
-                        feature_mut(entry, which).value = target;
-                    }
-                }
+        let Some(mon) = monitors.get_mut(index) else {
+            return;
+        };
+
+        for (which, pct) in [
+            (Which::Brightness, preset.brightness_pct),
+            (Which::Contrast, preset.contrast_pct),
+            (Which::RedGain, preset.red_gain_pct),
+            (Which::GreenGain, preset.green_gain_pct),
+            (Which::BlueGain, preset.blue_gain_pct),
+        ] {
+            let feature = feature_mut(entry, which);
+            let target = feature.from_pct(pct);
+
+            if feature.supported && mon.set_vcp_feature(which.code(), target).is_ok() {
+                feature.value = target;
             }
         }
     })
@@ -375,88 +313,21 @@ fn presets_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("monitor-presets.json"))
 }
 
-fn default_presets() -> Vec<Preset> {
-    vec![
-        Preset {
-            name: "Day".into(),
-            brightness_pct: 100,
-            contrast_pct: 80,
-            red_gain_pct: 100,
-            green_gain_pct: 100,
-            blue_gain_pct: 100,
-        },
-        // Dim, low-contrast and warm (red full, green eased, blue pulled down) —
-        // an amber white point that replaces the old Windows Night Light toggle.
-        Preset {
-            name: "Night".into(),
-            brightness_pct: 30,
-            contrast_pct: 50,
-            red_gain_pct: 100,
-            green_gain_pct: 72,
-            blue_gain_pct: 32,
-        },
-    ]
-}
-
 fn load_presets(app: &AppHandle) -> Vec<Preset> {
-    match presets_path(app) {
-        Ok(path) => load_presets_at(&path),
-        Err(_) => default_presets(),
-    }
+    presets_path(app)
+        .ok()
+        .and_then(|path| store::load(&path))
+        .unwrap_or_else(default_presets)
 }
 
-fn load_presets_at(path: &Path) -> Vec<Preset> {
-    store::load(path).unwrap_or_else(default_presets)
-}
-
-fn store_presets(app: &AppHandle, presets: &[Preset]) -> Result<(), String> {
-    store::save(&presets_path(app)?, presets)
-}
-
-fn save_preset(app: &AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
-    let name = preset.name.trim().to_string();
-    if name.is_empty() {
-        return Err("preset name cannot be empty".into());
-    }
-
-    let mut presets = load_presets(app);
-
-    let preset = Preset {
-        name: name.clone(),
-        brightness_pct: preset.brightness_pct.min(100),
-        contrast_pct: preset.contrast_pct.min(100),
-        red_gain_pct: preset.red_gain_pct.min(100),
-        green_gain_pct: preset.green_gain_pct.min(100),
-        blue_gain_pct: preset.blue_gain_pct.min(100),
-    };
-
-    // Upsert by name (case-insensitive) so re-saving overwrites in place.
-    match presets
-        .iter_mut()
-        .find(|p| p.name.eq_ignore_ascii_case(&name))
-    {
-        Some(existing) => *existing = preset,
-        None => presets.push(preset),
-    }
-
-    store_presets(app, &presets)?;
-    Ok(presets)
-}
-
-#[cfg(windows)]
-fn apply_preset(app: &AppHandle, name: &str) -> Result<Vec<MonitorInfo>, String> {
-    let preset = load_presets(app)
-        .into_iter()
-        .find(|p| p.name.eq_ignore_ascii_case(name))
-        .ok_or_else(|| format!("preset '{name}' not found"))?;
-
-    Ok(apply_pcts(
-        preset.brightness_pct,
-        preset.contrast_pct,
-        preset.red_gain_pct,
-        preset.green_gain_pct,
-        preset.blue_gain_pct,
-    ))
+fn update_presets(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Vec<Preset>),
+) -> Result<Vec<Preset>, String> {
+    let mut saved = load_presets(app);
+    change(&mut saved);
+    store::save(&presets_path(app)?, &saved)?;
+    Ok(saved)
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -490,7 +361,7 @@ monitor_command!(set_monitor_red_gain(id: String, value: u16) -> () => set_featu
 monitor_command!(set_monitor_green_gain(id: String, value: u16) -> () => set_feature(&id, Which::GreenGain, value));
 monitor_command!(set_monitor_blue_gain(id: String, value: u16) -> () => set_feature(&id, Which::BlueGain, value));
 monitor_command!(adjust_all_brightness(delta: i32) -> Vec<MonitorInfo> => Ok(adjust_all(delta)));
-monitor_command!(apply_monitor_preset(app: AppHandle, name: String) -> Vec<MonitorInfo> => apply_preset(&app, &name));
+monitor_command!(apply_monitor_preset(app: AppHandle, name: String) -> Vec<MonitorInfo> => Ok(apply(presets::find(&load_presets(&app), &name)?)));
 
 #[tauri::command]
 pub async fn get_monitor_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
@@ -499,17 +370,16 @@ pub async fn get_monitor_presets(app: AppHandle) -> Result<Vec<Preset>, String> 
 
 #[tauri::command]
 pub async fn save_monitor_preset(app: AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
-    MONITORS.run(move || save_preset(&app, preset)).await
+    let preset = preset.validated()?;
+
+    MONITORS
+        .run(move || update_presets(&app, |saved| presets::upsert(saved, preset)))
+        .await
 }
 
 #[tauri::command]
 pub async fn delete_monitor_preset(app: AppHandle, name: String) -> Result<Vec<Preset>, String> {
     MONITORS
-        .run(move || {
-            let mut presets = load_presets(&app);
-            presets.retain(|p| !p.name.eq_ignore_ascii_case(&name));
-            store_presets(&app, &presets)?;
-            Ok(presets)
-        })
+        .run(move || update_presets(&app, |saved| presets::remove(saved, &name)))
         .await
 }

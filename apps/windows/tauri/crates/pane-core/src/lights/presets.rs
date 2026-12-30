@@ -1,0 +1,123 @@
+use serde::{Deserialize, Serialize};
+
+use crate::presets::{clean_name, Named};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    pub name: String,
+    #[serde(default)]
+    pub targets: Vec<Target>,
+}
+
+/// What a preset does to one light.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    /// The light: `msi`, `dxlight` or `dynamic:{device_id}`.
+    pub key: String,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    #[serde(default = "super::full_brightness")]
+    pub brightness: f64,
+    #[serde(default = "super::on")]
+    pub on: bool,
+}
+
+impl Named for Preset {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Preset {
+    /// Trim the texts and bring the brightness into range. Fails on an empty
+    /// name or light key.
+    pub fn validated(self) -> Result<Self, String> {
+        let name = clean_name(&self.name)?;
+
+        let targets = self
+            .targets
+            .into_iter()
+            .map(Target::validated)
+            .collect::<Result<_, _>>()?;
+
+        Ok(Self { name, targets })
+    }
+}
+
+impl Target {
+    fn validated(self) -> Result<Self, String> {
+        let key = self.key.trim().to_string();
+
+        if key.is_empty() {
+            return Err("preset target key cannot be empty".into());
+        }
+
+        let brightness = if self.brightness.is_finite() {
+            self.brightness.clamp(0.0, 1.0)
+        } else {
+            super::full_brightness()
+        };
+
+        Ok(Self {
+            key,
+            brightness,
+            ..self
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn preset(name: &str, key: &str, brightness: f64) -> Preset {
+        Preset {
+            name: name.into(),
+            targets: vec![Target {
+                key: key.into(),
+                r: 255,
+                g: 170,
+                b: 96,
+                brightness,
+                on: true,
+            }],
+        }
+    }
+
+    #[test]
+    fn keeps_the_file_format() {
+        let json = r#"[{"name":"Night","targets":[{"key":"dxlight","r":255,"g":170,"b":96,"brightness":0.28,"on":true}]}]"#;
+        let presets: Vec<Preset> = serde_json::from_str(json).unwrap();
+
+        assert_eq!(presets, [preset("Night", "dxlight", 0.28)]);
+        assert_eq!(serde_json::to_string(&presets).unwrap(), json);
+    }
+
+    #[test]
+    fn reads_a_file_without_the_newer_fields() {
+        let json = r#"{"name":"Night","targets":[{"key":"dxlight","r":255,"g":170,"b":96}]}"#;
+
+        assert_eq!(
+            serde_json::from_str::<Preset>(json).unwrap(),
+            preset("Night", "dxlight", 1.0)
+        );
+    }
+
+    #[test]
+    fn validating_trims_texts_and_limits_brightness() {
+        let validated = |brightness| preset(" Night ", " msi ", brightness).validated();
+
+        assert_eq!(validated(2.0), Ok(preset("Night", "msi", 1.0)));
+        assert_eq!(validated(-1.0), Ok(preset("Night", "msi", 0.0)));
+        assert_eq!(validated(f64::NAN), Ok(preset("Night", "msi", 1.0)));
+    }
+
+    #[test]
+    fn rejects_empty_names_and_target_keys() {
+        assert!(preset(" ", "dxlight", 0.5).validated().is_err());
+        assert!(preset("Night", " ", 0.5).validated().is_err());
+    }
+}

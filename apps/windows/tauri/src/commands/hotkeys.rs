@@ -1,3 +1,4 @@
+use pane_core::store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -7,7 +8,6 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcut, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::commands::{capture, capture_sound, windows};
-use crate::store;
 
 /// The capture actions that can be bound to a global shortcut.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

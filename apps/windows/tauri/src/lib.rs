@@ -4,7 +4,6 @@ mod child_webview_url;
 mod commands;
 mod hardware;
 mod power_notify;
-mod store;
 mod tray;
 
 use commands::ambient::AmbientSync;
