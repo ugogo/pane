@@ -63,6 +63,7 @@ apps/
 
 - Capture hotkeys: `%APPDATA%\pane.prod\capture-hotkeys.json` (released build; the `npm run dev` build uses `%APPDATA%\pane.dev\`)
 - Light state: `%LOCALAPPDATA%\pane.prod\lights.json` (released build; `npm run dev` uses `%LOCALAPPDATA%\pane.dev\`)
+- A settings file Pane cannot read is kept next to the new one as `<name>.unreadable-1`
 
 ## Releases
 

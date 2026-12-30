@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::store;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LightPresetTarget {
@@ -84,18 +86,7 @@ fn normalize_preset(preset: LightPreset) -> Result<LightPreset, String> {
 }
 
 fn load_presets_at(path: &Path) -> Vec<LightPreset> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    serde_json::from_str(&text).unwrap_or_default()
-}
-
-fn store_presets_at(path: &Path, presets: &[LightPreset]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    store::load(path).unwrap_or_default()
 }
 
 fn save_preset_at(path: &Path, preset: LightPreset) -> Result<Vec<LightPreset>, String> {
@@ -110,14 +101,14 @@ fn save_preset_at(path: &Path, preset: LightPreset) -> Result<Vec<LightPreset>, 
         None => presets.push(preset),
     }
 
-    store_presets_at(path, &presets)?;
+    store::save(path, &presets)?;
     Ok(presets)
 }
 
 fn delete_preset_at(path: &Path, name: &str) -> Result<Vec<LightPreset>, String> {
     let mut presets = load_presets_at(path);
     presets.retain(|preset| !preset.name.eq_ignore_ascii_case(name));
-    store_presets_at(path, &presets)?;
+    store::save(path, &presets)?;
     Ok(presets)
 }
 
@@ -297,6 +288,18 @@ mod tests {
         assert_eq!(saved[0].name, "night");
         assert_eq!(saved[0].targets[0].key, "msi");
         assert_eq!(saved[0].targets[0].brightness, 1.0);
+    }
+
+    #[test]
+    fn saving_keeps_an_unreadable_preset_file() {
+        let path = temp_path("unreadable");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"[{"name":"Night""#).unwrap();
+
+        save_preset_at(&path, preset("Day", "msi", 1.0)).unwrap();
+
+        let backup = path.with_file_name("light-presets.json.unreadable-1");
+        assert_eq!(fs::read_to_string(backup).unwrap(), r#"[{"name":"Night""#);
     }
 
     #[test]

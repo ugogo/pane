@@ -15,7 +15,6 @@
 //! the UI without tearing the loop down. The MSI / Dynamic Lighting targets
 //! remain out of scope here — see the follow-up plan.
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,6 +27,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::desktop_duplication::DesktopDuplicator;
 use crate::commands::{capture, dx_light, light_state};
+use crate::store;
 
 /// Where ambient frames come from. Desktop Duplication is the fast persistent
 /// path; xcap is the fallback if duplication can't initialize (unusual GPU
@@ -193,22 +193,15 @@ fn settings_path() -> Option<PathBuf> {
 }
 
 fn load_settings() -> Option<AmbientSettings> {
-    let path = settings_path()?;
-    let data = fs::read_to_string(&path).ok()?;
-    serde_json::from_str::<AmbientSettings>(&data)
-        .ok()
-        .map(AmbientSettings::sanitized)
+    store::load(&settings_path()?).map(AmbientSettings::sanitized)
 }
 
 fn persist_settings(settings: &AmbientSettings) {
     let Some(path) = settings_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(settings) {
-        let _ = fs::write(&path, json);
+    if let Err(e) = store::save(&path, settings) {
+        eprintln!("[ambient] {e}");
     }
 }
 

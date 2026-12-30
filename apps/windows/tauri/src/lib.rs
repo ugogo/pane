@@ -3,6 +3,7 @@ mod brightness_keys;
 mod child_webview_url;
 mod commands;
 mod power_notify;
+mod store;
 mod tray;
 
 use commands::ambient::AmbientSync;
