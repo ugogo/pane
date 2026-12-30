@@ -17,7 +17,9 @@ import {
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { Button, Input, InputGroup, Text } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { InputGroup } from '@pickle-ui/react/input-group';
+import { Text } from '@pickle-ui/react/text';
 import {
   commitLatestCaptureEdit,
   hideImageEditor,
@@ -1478,6 +1480,7 @@ function ImageEditorPage() {
   );
 }
 
+// eslint-disable-next-line react-doctor/no-high-complexity-react-function -- existing debt: split in phase 4 of docs/2026-12-30-architecture-refactor-plan.md
 function EditorPanel({
   base,
   crop,
@@ -1538,7 +1541,7 @@ function EditorPanel({
             aria-pressed={tool === id}
             onClick={() => onTool(id)}
           >
-            <Icon aria-hidden size={16} />
+            <Button.Icon icon={Icon} />
           </EditorToggleButton>
         ))}
       </div>
@@ -1551,7 +1554,7 @@ function EditorPanel({
           onClick={onUndo}
           disabled={undo.length === 0}
         >
-          <Undo2Icon aria-hidden size={15} />
+          <Button.Icon icon={Undo2Icon} />
         </EditorToggleButton>
         <EditorToggleButton
           size="icon"
@@ -1560,7 +1563,7 @@ function EditorPanel({
           onClick={onRedo}
           disabled={redo.length === 0}
         >
-          <Redo2Icon aria-hidden size={15} />
+          <Button.Icon icon={Redo2Icon} />
         </EditorToggleButton>
       </div>
 
@@ -1639,12 +1642,12 @@ function EditorPanel({
           onClick={onReset}
           disabled={!base || unchanged}
         >
-          <RotateCcwIcon aria-hidden size={14} />
+          <Button.Icon icon={RotateCcwIcon} />
           Reset
         </Button>
         <Button
           type="button"
-          variant="primary"
+          variant="default"
           className="flex-1"
           onClick={onSave}
           disabled={
@@ -1652,9 +1655,9 @@ function EditorPanel({
           }
         >
           {save === 'success' ? (
-            <CheckIcon aria-hidden size={14} />
+            <Button.Icon icon={CheckIcon} />
           ) : (
-            <SaveIcon aria-hidden size={14} />
+            <Button.Icon icon={SaveIcon} />
           )}
           {save === 'success'
             ? 'Saved'
@@ -1727,14 +1730,16 @@ function CropField({
         {label}
       </Text>
       <InputGroup>
-        <Input
+        <InputGroup.Input
           type="number"
           min={label === 'X' || label === 'Y' ? 0 : 1}
           value={Number.isFinite(value) ? value : ''}
           disabled={disabled}
           onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
         />
-        <InputGroup.Addon className="bg-background">px</InputGroup.Addon>
+        <InputGroup.Addon align="inline-end">
+          <InputGroup.Text>px</InputGroup.Text>
+        </InputGroup.Addon>
       </InputGroup>
     </label>
   );
@@ -1969,7 +1974,8 @@ function useViewportFit(
     const compute = () => {
       setFit(fitViewportToStage(stage, viewport));
     };
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- fit is derived from ResizeObserver measurements and the active image viewport
+
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription -- fit is measured from the DOM; there is no store to read a snapshot from
     compute();
     const ro = new ResizeObserver(compute);
     ro.observe(stage);
@@ -2229,10 +2235,10 @@ function useZoomPan(
         apply(zoom, { x: pan.x - e.deltaX, y: pan.y - e.deltaY });
       }
     }
-    // eslint-disable-next-line react-doctor/client-passive-event-listeners -- the handler calls preventDefault to own zoom/pan
+    // Not passive: the handler calls preventDefault to own zoom and pan.
     stage.addEventListener('wheel', onWheel, { passive: false });
     return () => stage.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react-doctor/exhaustive-deps -- handler reads viewRef + stable setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads viewRef + stable setters
   }, [stageRef, wrapperRef]);
 
   return { zoom: view.zoom, pan: view.pan, reset, panBy };
@@ -2604,6 +2610,7 @@ function EditorStage({
   );
 }
 
+// eslint-disable-next-line react-doctor/no-high-complexity-react-function -- existing debt: split in phase 4 of docs/2026-12-30-architecture-refactor-plan.md
 function EditorStageView({
   src,
   tool,
@@ -2761,12 +2768,12 @@ function EditorStageView({
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="icon-sm"
             title="Fit to window"
             aria-label="Fit to window"
             onClick={onFitZoom}
           >
-            <ScanIcon aria-hidden size={15} />
+            <Button.Icon icon={ScanIcon} />
             <span>{Math.round(zoom * 100)}%</span>
           </Button>
         </div>

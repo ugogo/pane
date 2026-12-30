@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { createFileRoute } from '@tanstack/react-router';
-import { Button, Text } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Text } from '@pickle-ui/react/text';
 import { accentPopupReady, accentSelect } from '@/lib/commands';
 
 interface AccentPayload {
@@ -73,17 +74,17 @@ function AccentPopupPage() {
         width: '100%',
       }}
     >
-      <div className="absolute inset-0 flex gap-1 bg-muted p-1 shadow-[0_8px_24px_var(--app-shadow-strong)]">
+      <div className="absolute inset-0 flex gap-1 bg-popover p-1 shadow-[0_8px_24px_var(--app-shadow-strong)]">
         {accents.map((ch, i) => {
           const active = i === selected;
           return (
             <Button
               key={ch}
               type="button"
-              variant={active ? 'primary' : 'ghost'}
+              variant={active ? 'default' : 'ghost'}
               aria-label={`Select ${ch}, shortcut ${i + 1}`}
               aria-current={active ? 'true' : undefined}
-              className="flex-1 flex-col"
+              className="h-full flex-1 flex-col gap-0"
               onClick={() => void accentSelect(ch)}
             >
               <Text as="span" variant="h3">

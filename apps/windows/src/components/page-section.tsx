@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Text, YStack } from 'pickle-ui';
+import { Text } from '@pickle-ui/react/text';
+import { YStack } from '@pickle-ui/react/y-stack';
 
 export function PageSection({
   title,

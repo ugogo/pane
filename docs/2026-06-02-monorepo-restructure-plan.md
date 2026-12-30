@@ -1,12 +1,15 @@
 ---
 title: Monorepo Restructure & Shared Protocol — Implementation Plan
 type: plan
-status: shipped
+status: superseded
 created: 2026-06-02
 updated: 2026-06-02
 ---
 
 # Monorepo Restructure & Shared Protocol — Implementation Plan
+
+> **Superseded on 2026-12-30.** The iPhone companion and its shared packages were
+> removed. This document is kept for history.
 
 > Audience: a cloud agent executing this cold. Everything needed is in this file.
 > Author context: solo personal project (`pane`). Favor pragmatic, low-overhead

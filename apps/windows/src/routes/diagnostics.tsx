@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Button, Card, Grid, Switch, Text, XStack, YStack } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Grid } from '@pickle-ui/react/grid';
+import { Switch } from '@pickle-ui/react/switch';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { PageStatus } from '@/components/page-status';
 import { getProcessMetrics } from '@/lib/commands';

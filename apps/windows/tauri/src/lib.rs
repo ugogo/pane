@@ -66,7 +66,6 @@ pub fn run() {
             brightness_keys::register(app.handle().clone());
             accent_popup::register(app.handle().clone());
             commands::audio::start_watch(app.handle().clone());
-            commands::companion::init(app.handle());
             let warm_windows_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -105,11 +104,6 @@ pub fn run() {
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
             commands::system::sleep_computer,
-            commands::companion::get_companion_status,
-            commands::companion::set_companion_enabled,
-            commands::companion::start_companion_pairing,
-            commands::companion::cancel_companion_pairing,
-            commands::companion::revoke_companion_device,
             commands::capture::capture_fullscreen,
             commands::capture::capture_region,
             commands::capture::take_latest_capture,

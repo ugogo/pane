@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon } from 'lucide-react';
-import { Button, Card, Grid, Text, YStack } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Grid } from '@pickle-ui/react/grid';
+import { Text } from '@pickle-ui/react/text';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { ShortcutInput } from '@/components/ShortcutInput';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { PageStatus } from '@/components/page-status';
@@ -156,7 +160,7 @@ function CapturePage() {
                 variant="secondary"
                 onClick={() => preview.mutate()}
               >
-                <EyeIcon aria-hidden size={14} />
+                <Button.Icon icon={EyeIcon} />
                 {previewVisible
                   ? 'Hide floating preview'
                   : 'Show floating preview'}

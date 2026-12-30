@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { createFileRoute } from '@tanstack/react-router';
-import { Badge } from 'pickle-ui';
+import { Badge } from '@pickle-ui/react/badge';
+import { cn } from '@/lib/cn';
 import {
   areaSelectorOrigin,
   commitRegionCapture,
   hideAreaSelector,
 } from '@/lib/commands';
+import { overlayControl } from '@/lib/overlay-control';
 
 interface Rect {
   x: number;
@@ -135,7 +137,10 @@ function AreaSelectorPage() {
         >
           <Badge
             variant="outline"
-            className="pointer-events-none absolute left-0"
+            className={cn(
+              'pointer-events-none absolute left-0',
+              overlayControl,
+            )}
             style={{
               top: sizeLabelInside ? 6 : -24,
             }}
@@ -147,7 +152,10 @@ function AreaSelectorPage() {
 
       <Badge
         variant="outline"
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2"
+        className={cn(
+          'pointer-events-none absolute left-1/2 -translate-x-1/2',
+          overlayControl,
+        )}
         style={{
           top: helperAtBottom ? undefined : 12,
           bottom: helperAtBottom ? 12 : undefined,
@@ -158,8 +166,8 @@ function AreaSelectorPage() {
 
       {error ? (
         <Badge
-          variant="destructive"
-          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2"
+          variant="error"
+          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 bg-destructive text-destructive-foreground"
         >
           {error}
         </Badge>

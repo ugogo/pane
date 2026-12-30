@@ -9,79 +9,23 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as StartupRouteImport } from './routes/startup'
-import { Route as SoundRouteImport } from './routes/sound'
-import { Route as PreviewRouteImport } from './routes/preview'
-import { Route as LightsRouteImport } from './routes/lights'
-import { Route as ImageEditorRouteImport } from './routes/image-editor'
-import { Route as DisplayRouteImport } from './routes/display'
-import { Route as DiagnosticsRouteImport } from './routes/diagnostics'
-import { Route as CompanionRouteImport } from './routes/companion'
-import { Route as CaptureZoomRouteImport } from './routes/capture-zoom'
-import { Route as CaptureRouteImport } from './routes/capture'
-import { Route as AreaSelectorRouteImport } from './routes/area-selector'
-import { Route as AccentPopupRouteImport } from './routes/accent-popup'
-import { Route as AccentRouteImport } from './routes/accent'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccentRouteImport } from './routes/accent'
+import { Route as AccentPopupRouteImport } from './routes/accent-popup'
+import { Route as AreaSelectorRouteImport } from './routes/area-selector'
+import { Route as CaptureRouteImport } from './routes/capture'
+import { Route as CaptureZoomRouteImport } from './routes/capture-zoom'
+import { Route as DiagnosticsRouteImport } from './routes/diagnostics'
+import { Route as DisplayRouteImport } from './routes/display'
+import { Route as ImageEditorRouteImport } from './routes/image-editor'
+import { Route as LightsRouteImport } from './routes/lights'
+import { Route as PreviewRouteImport } from './routes/preview'
+import { Route as SoundRouteImport } from './routes/sound'
+import { Route as StartupRouteImport } from './routes/startup'
 
-const StartupRoute = StartupRouteImport.update({
-  id: '/startup',
-  path: '/startup',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SoundRoute = SoundRouteImport.update({
-  id: '/sound',
-  path: '/sound',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PreviewRoute = PreviewRouteImport.update({
-  id: '/preview',
-  path: '/preview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LightsRoute = LightsRouteImport.update({
-  id: '/lights',
-  path: '/lights',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ImageEditorRoute = ImageEditorRouteImport.update({
-  id: '/image-editor',
-  path: '/image-editor',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DisplayRoute = DisplayRouteImport.update({
-  id: '/display',
-  path: '/display',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DiagnosticsRoute = DiagnosticsRouteImport.update({
-  id: '/diagnostics',
-  path: '/diagnostics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CompanionRoute = CompanionRouteImport.update({
-  id: '/companion',
-  path: '/companion',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CaptureZoomRoute = CaptureZoomRouteImport.update({
-  id: '/capture-zoom',
-  path: '/capture-zoom',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CaptureRoute = CaptureRouteImport.update({
-  id: '/capture',
-  path: '/capture',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AreaSelectorRoute = AreaSelectorRouteImport.update({
-  id: '/area-selector',
-  path: '/area-selector',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AccentPopupRoute = AccentPopupRouteImport.update({
-  id: '/accent-popup',
-  path: '/accent-popup',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccentRoute = AccentRouteImport.update({
@@ -89,9 +33,59 @@ const AccentRoute = AccentRouteImport.update({
   path: '/accent',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AccentPopupRoute = AccentPopupRouteImport.update({
+  id: '/accent-popup',
+  path: '/accent-popup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AreaSelectorRoute = AreaSelectorRouteImport.update({
+  id: '/area-selector',
+  path: '/area-selector',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaptureRoute = CaptureRouteImport.update({
+  id: '/capture',
+  path: '/capture',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaptureZoomRoute = CaptureZoomRouteImport.update({
+  id: '/capture-zoom',
+  path: '/capture-zoom',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiagnosticsRoute = DiagnosticsRouteImport.update({
+  id: '/diagnostics',
+  path: '/diagnostics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DisplayRoute = DisplayRouteImport.update({
+  id: '/display',
+  path: '/display',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImageEditorRoute = ImageEditorRouteImport.update({
+  id: '/image-editor',
+  path: '/image-editor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LightsRoute = LightsRouteImport.update({
+  id: '/lights',
+  path: '/lights',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewRoute = PreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoundRoute = SoundRouteImport.update({
+  id: '/sound',
+  path: '/sound',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StartupRoute = StartupRouteImport.update({
+  id: '/startup',
+  path: '/startup',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -102,7 +96,6 @@ export interface FileRoutesByFullPath {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -118,7 +111,6 @@ export interface FileRoutesByTo {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -135,7 +127,6 @@ export interface FileRoutesById {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -153,7 +144,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -169,7 +159,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -185,7 +174,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -202,7 +190,6 @@ export interface RootRouteChildren {
   AreaSelectorRoute: typeof AreaSelectorRoute
   CaptureRoute: typeof CaptureRoute
   CaptureZoomRoute: typeof CaptureZoomRoute
-  CompanionRoute: typeof CompanionRoute
   DiagnosticsRoute: typeof DiagnosticsRoute
   DisplayRoute: typeof DisplayRoute
   ImageEditorRoute: typeof ImageEditorRoute
@@ -214,88 +201,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/startup': {
-      id: '/startup'
-      path: '/startup'
-      fullPath: '/startup'
-      preLoaderRoute: typeof StartupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sound': {
-      id: '/sound'
-      path: '/sound'
-      fullPath: '/sound'
-      preLoaderRoute: typeof SoundRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/preview': {
-      id: '/preview'
-      path: '/preview'
-      fullPath: '/preview'
-      preLoaderRoute: typeof PreviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lights': {
-      id: '/lights'
-      path: '/lights'
-      fullPath: '/lights'
-      preLoaderRoute: typeof LightsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/image-editor': {
-      id: '/image-editor'
-      path: '/image-editor'
-      fullPath: '/image-editor'
-      preLoaderRoute: typeof ImageEditorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/display': {
-      id: '/display'
-      path: '/display'
-      fullPath: '/display'
-      preLoaderRoute: typeof DisplayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/diagnostics': {
-      id: '/diagnostics'
-      path: '/diagnostics'
-      fullPath: '/diagnostics'
-      preLoaderRoute: typeof DiagnosticsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/companion': {
-      id: '/companion'
-      path: '/companion'
-      fullPath: '/companion'
-      preLoaderRoute: typeof CompanionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/capture-zoom': {
-      id: '/capture-zoom'
-      path: '/capture-zoom'
-      fullPath: '/capture-zoom'
-      preLoaderRoute: typeof CaptureZoomRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/capture': {
-      id: '/capture'
-      path: '/capture'
-      fullPath: '/capture'
-      preLoaderRoute: typeof CaptureRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/area-selector': {
-      id: '/area-selector'
-      path: '/area-selector'
-      fullPath: '/area-selector'
-      preLoaderRoute: typeof AreaSelectorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accent-popup': {
-      id: '/accent-popup'
-      path: '/accent-popup'
-      fullPath: '/accent-popup'
-      preLoaderRoute: typeof AccentPopupRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accent': {
@@ -305,11 +215,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccentRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/accent-popup': {
+      id: '/accent-popup'
+      path: '/accent-popup'
+      fullPath: '/accent-popup'
+      preLoaderRoute: typeof AccentPopupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/area-selector': {
+      id: '/area-selector'
+      path: '/area-selector'
+      fullPath: '/area-selector'
+      preLoaderRoute: typeof AreaSelectorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capture': {
+      id: '/capture'
+      path: '/capture'
+      fullPath: '/capture'
+      preLoaderRoute: typeof CaptureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capture-zoom': {
+      id: '/capture-zoom'
+      path: '/capture-zoom'
+      fullPath: '/capture-zoom'
+      preLoaderRoute: typeof CaptureZoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/diagnostics': {
+      id: '/diagnostics'
+      path: '/diagnostics'
+      fullPath: '/diagnostics'
+      preLoaderRoute: typeof DiagnosticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/display': {
+      id: '/display'
+      path: '/display'
+      fullPath: '/display'
+      preLoaderRoute: typeof DisplayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/image-editor': {
+      id: '/image-editor'
+      path: '/image-editor'
+      fullPath: '/image-editor'
+      preLoaderRoute: typeof ImageEditorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lights': {
+      id: '/lights'
+      path: '/lights'
+      fullPath: '/lights'
+      preLoaderRoute: typeof LightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview': {
+      id: '/preview'
+      path: '/preview'
+      fullPath: '/preview'
+      preLoaderRoute: typeof PreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sound': {
+      id: '/sound'
+      path: '/sound'
+      fullPath: '/sound'
+      preLoaderRoute: typeof SoundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/startup': {
+      id: '/startup'
+      path: '/startup'
+      fullPath: '/startup'
+      preLoaderRoute: typeof StartupRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -322,7 +302,6 @@ const rootRouteChildren: RootRouteChildren = {
   AreaSelectorRoute: AreaSelectorRoute,
   CaptureRoute: CaptureRoute,
   CaptureZoomRoute: CaptureZoomRoute,
-  CompanionRoute: CompanionRoute,
   DiagnosticsRoute: DiagnosticsRoute,
   DisplayRoute: DisplayRoute,
   ImageEditorRoute: ImageEditorRoute,

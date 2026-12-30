@@ -452,37 +452,6 @@ mod watch {
     }
 }
 
-// ── Companion (window-free) ───────────────────────────────────────────────────
-//
-// The companion HTTP path needs the same audio operations without a caller
-// window. Each is a thin delegate to `imp::*` on Windows and a `NOT_WINDOWS`
-// error elsewhere; the macro stamps out both arms so the wrappers stay one line.
-
-macro_rules! companion_audio {
-    ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty => $body:expr) => {
-        #[cfg(windows)]
-        pub fn $name($($arg: $ty),*) -> Result<$ret, String> {
-            $body
-        }
-        #[cfg(not(windows))]
-        pub fn $name($($arg: $ty),*) -> Result<$ret, String> {
-            $(let _ = $arg;)*
-            Err(NOT_WINDOWS.into())
-        }
-    };
-}
-
-companion_audio!(companion_list_output_devices() -> Vec<AudioDevice> => imp::enumerate(imp::RENDER));
-companion_audio!(companion_list_input_devices() -> Vec<AudioDevice> => imp::enumerate(imp::CAPTURE));
-companion_audio!(companion_get_output_volume() -> VolumeInfo => imp::read_volume(imp::RENDER));
-companion_audio!(companion_get_input_volume() -> VolumeInfo => imp::read_volume(imp::CAPTURE));
-companion_audio!(companion_set_output_volume(volume: f64) -> () => imp::write_volume(imp::RENDER, volume));
-companion_audio!(companion_set_input_volume(volume: f64) -> () => imp::write_volume(imp::CAPTURE, volume));
-companion_audio!(companion_set_output_mute(muted: bool) -> () => imp::write_mute(imp::RENDER, muted));
-companion_audio!(companion_set_input_mute(muted: bool) -> () => imp::write_mute(imp::CAPTURE, muted));
-companion_audio!(companion_set_default_output(device_id: &str) -> () => imp::set_default(device_id));
-companion_audio!(companion_set_default_input(device_id: &str) -> () => imp::set_default(device_id));
-
 // ── Tauri commands ────────────────────────────────────────────────────────────
 //
 // Every audio command is restricted to the main window, then delegates to

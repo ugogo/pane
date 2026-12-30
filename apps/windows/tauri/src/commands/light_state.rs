@@ -10,7 +10,7 @@
 //!   come back to the user's last selection instead of the firmware default.
 //!
 //! Storage: `%LocalAppData%\{identifier}\lights.json` — identifier-scoped like
-//! the companion + capture hotkeys, but in `app_local_data_dir` (Local) rather
+//! the capture hotkeys, but in `app_local_data_dir` (Local) rather
 //! than their `app_config_dir` (Roaming), preserving the original `%LocalAppData%`
 //! location. So dev (`pane.dev`) and prod (`pane.prod`) keep separate state. The dir
 //! is bound once from Tauri `setup` via [`init_storage`]; before that (or in

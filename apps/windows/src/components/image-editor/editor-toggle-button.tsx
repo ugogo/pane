@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef } from 'react';
-import { Button } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
 import { cn } from '@/lib/cn';
 
 export function EditorToggleButton({
@@ -18,8 +18,8 @@ export function EditorToggleButton({
       {...props}
       type={type}
       aria-pressed={ariaPressed}
-      variant={size === 'swatch' || !pressed ? 'secondary' : 'primary'}
-      size="sm"
+      variant={size === 'swatch' || !pressed ? 'secondary' : 'default'}
+      size="icon-sm"
       className={cn(
         size === 'tool' && 'aspect-square w-full',
         size === 'swatch' && 'size-7 rounded-full',

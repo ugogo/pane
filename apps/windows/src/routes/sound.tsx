@@ -9,7 +9,12 @@ import {
   Volume2Icon,
   VolumeXIcon,
 } from 'lucide-react';
-import { Badge, Button, Card, Text, XStack, YStack } from 'pickle-ui';
+import { Badge } from '@pickle-ui/react/badge';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { LabeledSlider } from '@/components/labeled-slider';
 import { PageStatus } from '@/components/page-status';
@@ -265,19 +270,20 @@ function Section({
                   kind === 'output' ? 'Toggle output mute' : 'Toggle input mute'
                 }
                 aria-pressed={muted}
+                size="icon"
                 variant="secondary"
                 onClick={() => onToggleMute(kind)}
               >
                 {kind === 'output' ? (
                   muted ? (
-                    <VolumeXIcon aria-hidden size={14} />
+                    <Button.Icon icon={VolumeXIcon} />
                   ) : (
-                    <Volume2Icon aria-hidden size={14} />
+                    <Button.Icon icon={Volume2Icon} />
                   )
                 ) : muted ? (
-                  <MicOffIcon aria-hidden size={14} />
+                  <Button.Icon icon={MicOffIcon} />
                 ) : (
-                  <MicIcon aria-hidden size={14} />
+                  <Button.Icon icon={MicIcon} />
                 )}
               </Button>
               <div className="min-w-0 flex-1">
@@ -350,14 +356,14 @@ function AudioDeviceRow({
       </Button>
       <Button
         aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
+        size="icon"
         disabled={busy}
         variant="ghost"
         onClick={onToggleFavorite}
       >
-        <StarIcon
-          aria-hidden
+        <Button.Icon
+          icon={StarIcon}
           fill={isFavorite ? 'currentColor' : 'none'}
-          size={13}
         />
       </Button>
     </div>

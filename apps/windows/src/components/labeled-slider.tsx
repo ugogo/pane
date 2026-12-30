@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Slider, Text } from 'pickle-ui';
+import { Slider } from '@pickle-ui/react/slider';
+import { Text } from '@pickle-ui/react/text';
 
 export function LabeledSlider({
   label,

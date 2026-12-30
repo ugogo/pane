@@ -1,4 +1,4 @@
-import { Text } from 'pickle-ui';
+import { Text } from '@pickle-ui/react/text';
 
 export function EditorSectionHeading({
   children,

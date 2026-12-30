@@ -3,17 +3,16 @@
   "version": "2.0.0-beta.1",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.9.0",
+  "packageManager": "pnpm@12.31.0",
   "description": "Pane — Windows desktop utility suite (Tauri 2 + React + Rust)",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/*"
   ],
   "scripts": {
     "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/dev.ps1",
     "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/stop.ps1",
     "build": "pnpm --filter @pane/windows build",
-    "typecheck": "pnpm --filter @pane/ui typecheck && pnpm --filter @pane/windows typecheck && pnpm --filter @pane/companion typecheck",
+    "typecheck": "pnpm --filter @pane/windows typecheck",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "format": "prettier --write .",
@@ -25,17 +24,11 @@
     "tauri:gen:check": "node scripts/sync-tauri-gen.ts --check",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/release-it.ps1",
     "dev:trusted": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/dev-trusted.ps1",
-    "companion": "pnpm --filter @pane/companion start",
-    "companion:prod": "pnpm --filter @pane/companion start:prod",
-    "companion:clear": "pnpm --filter @pane/companion clear",
-    "companion:clear:prod": "pnpm --filter @pane/companion clear:prod",
-    "companion:install": "pnpm install --filter @pane/companion",
-    "companion:typecheck": "pnpm --filter @pane/companion typecheck",
     "tauri": "pnpm --filter @pane/windows tauri --",
     "prepare": "husky"
   },
   "lint-staged": {
-    "{apps,packages}/**/*.{ts,tsx}": [
+    "apps/**/*.{ts,tsx}": [
       "eslint --fix --max-warnings 0 --no-warn-ignored",
       "prettier --write"
     ],
@@ -48,20 +41,20 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "^25.9.1",
-    "eslint": "10.4.1",
-    "eslint-config-prettier": "10.1.8",
-    "eslint-plugin-react-doctor": "0.2.16",
+    "@types/node": "^26.6.12",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-doctor": "0.9.23",
     "eslint-plugin-react-hooks": "7.1.1",
-    "eslint-plugin-react-refresh": "0.5.2",
-    "eslint-plugin-react-you-might-not-need-an-effect": "0.11.1",
-    "globals": "17.6.0",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "eslint-plugin-react-you-might-not-need-an-effect": "1.4.1",
+    "globals": "17.15.1",
     "husky": "9.1.7",
-    "lint-staged": "17.0.6",
-    "oxc-parser": "0.133.0",
-    "prettier": "3.8.3",
-    "release-it": "^20.2.0",
+    "lint-staged": "17.7.1",
+    "oxc-parser": "0.165.1",
+    "prettier": "3.10.3",
+    "release-it": "^21.3.0",
     "typescript": "^6",
-    "typescript-eslint": "8.60.0"
+    "typescript-eslint": "8.79.0"
   }
 }

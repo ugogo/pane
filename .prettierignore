@@ -1,8 +1,6 @@
 # Build output & dependencies
 dist/
 node_modules/
-apps/mobile/**/node_modules/
-apps/mobile/**/.expo/
 .claude/
 
 # Rust / Tauri (formatted by rustfmt, not Prettier)
@@ -11,7 +9,6 @@ apps/windows/tauri/
 # Generated / vendored
 package-lock.json
 pnpm-lock.yaml
-apps/mobile/**/package-lock.json
 apps/windows/src/routeTree.gen.ts
 assets/
 *.min.js

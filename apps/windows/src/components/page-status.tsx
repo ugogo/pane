@@ -1,6 +1,6 @@
 /**
  * Button variants (Pickle UI):
- * - primary — one main action per card/section (Capture, Save)
+ * - default — one main action per card/section (Capture, Save)
  * - outline — secondary actions: Refresh, Apply, Copy/Save on overlays
  * - ghost — list rows, low-emphasis (device select, + Save preset)
  * - secondary — toggle/pressed states (aria-pressed), preset name pills

@@ -13,8 +13,7 @@ export type UpdateCheckResult =
   | { status: 'error'; message: string };
 
 export type UpdateInstallResult =
-  | { status: 'installed' }
-  | { status: 'error'; message: string };
+  { status: 'installed' } | { status: 'error'; message: string };
 
 function formatUpdateError(err: unknown) {
   if (err instanceof Error) return err.message;
