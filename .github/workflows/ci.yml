@@ -113,7 +113,11 @@ jobs:
 
       - name: cargo clippy
         working-directory: apps/windows/tauri
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        working-directory: apps/windows/tauri
+        run: cargo test
 
       - name: Check Tauri generated schemas match capabilities
         run: node scripts/sync-tauri-gen.ts --check
