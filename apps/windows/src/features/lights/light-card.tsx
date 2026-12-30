@@ -15,7 +15,7 @@ import {
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { useActionStatus } from '@/lib/use-action-status';
-import { hexToRgb, initialValues, type Rgb } from './light-values';
+import { cardValues, hexToRgb, lookOf, type Rgb } from './light-values';
 
 /** Returns what to tell the user. */
 async function applyLight(id: string, { r, g, b }: Rgb, brightness: number) {
@@ -33,13 +33,33 @@ export function LightCard({
   onApplied: (state: LightState) => void;
 }) {
   const { disabledReason } = light;
-  const [initial] = useState(() => initialValues(light));
-  const [color, setColor] = useState(initial.color);
-  const [brightness, setBrightness] = useState(initial.brightness);
+  const saved = cardValues(light.state);
+  const look = lookOf(light.state);
+  const [color, setColor] = useState(saved.color);
+  const [brightness, setBrightness] = useState(saved.brightness);
+  const [seenLook, setSeenLook] = useState(look);
+  /** What this card itself asked for last. */
+  const [ownLook, setOwnLook] = useState(look);
   const [busy, setBusy] = useState(false);
   const result = useActionStatus();
   const disabled = Boolean(disabledReason);
   const visibleStatus = disabled ? 'disabled' : result.status;
+
+  if (look !== seenLook) {
+    setSeenLook(look);
+
+    // After its own change, the card may already hold the next choice.
+    if (look !== ownLook) {
+      setOwnLook(look);
+      setColor(saved.color);
+      setBrightness(saved.brightness);
+    }
+  }
+
+  function remember(state: LightState) {
+    setOwnLook(lookOf(state));
+    onApplied(state);
+  }
 
   async function apply() {
     const rgb = hexToRgb(color);
@@ -54,7 +74,7 @@ export function LightCard({
     try {
       const level = brightness / 100;
       const message = await applyLight(light.id, rgb, level);
-      onApplied({ ...rgb, brightness: level, on: level > 0 });
+      remember({ ...rgb, brightness: level, on: level > 0 });
       result.set('pass', message);
     } catch (e) {
       result.set('fail', formatAppError(e));
@@ -69,7 +89,7 @@ export function LightCard({
 
     try {
       await turnOffLight(light.id);
-      onApplied({ ...rgb, brightness: 0, on: false });
+      remember({ ...rgb, brightness: 0, on: false });
       result.set('pass', 'Off.');
     } catch (e) {
       result.set('fail', formatAppError(e));

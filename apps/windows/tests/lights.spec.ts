@@ -1,4 +1,28 @@
+import type { Page } from '@playwright/test';
+import type { LightState } from '../src/lib/commands';
+import { replies } from './fake-data';
 import { expect, test } from './pane';
+
+function lightCard(page: Page, name: string) {
+  const swatch = page.getByRole('button', { name: `Color for ${name}` });
+  const card = page.locator('[data-slot="card"]').filter({ has: swatch });
+
+  return {
+    color: swatch.locator('[data-slot="color-picker-swatch"]'),
+    brightness: card.getByRole('slider', { name: 'Brightness' }),
+    apply: card.getByRole('button', { name: 'Apply' }),
+    off: card.getByRole('button', { name: 'Off' }),
+  };
+}
+
+/** The usual lights, with another state for the MSI motherboard. */
+function lightsWith(state: LightState) {
+  const lights = replies.list_lights.lights.map((light) =>
+    light.id === 'msi' ? { ...light, state } : light,
+  );
+
+  return { lights, problems: [] };
+}
 
 test('a light can be set and turned off', async ({ pane, page }) => {
   await pane.open('lights');
@@ -96,4 +120,83 @@ test('saving a preset takes the current state of every light', async ({
       },
     },
   ]);
+});
+
+const orange = { r: 255, g: 120, b: 40, brightness: 0.7, on: true };
+const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
+
+test('a card shows what a preset gave its light', async ({ pane, page }) => {
+  await pane.open('lights');
+  const msi = lightCard(page, 'MSI motherboard');
+  const strip = lightCard(page, 'DX Light strip');
+
+  await msi.apply.click();
+  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeVisible();
+  await strip.brightness.press('ArrowLeft');
+
+  pane.reply('apply_light_preset', [
+    ['msi', null],
+    ['dxlight', 'device is busy'],
+  ]);
+  pane.reply('list_lights', lightsWith(blue));
+  await page.getByRole('button', { name: 'Evening', exact: true }).click();
+
+  await expect(msi.brightness).toHaveValue('30');
+  await expect(msi.color).toHaveCSS('background-color', 'rgb(0, 0, 255)');
+  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeHidden();
+  // The preset did not reach this one, so it keeps what was picked.
+  await expect(strip.brightness).toHaveValue('74');
+});
+
+test('a preset replaces a choice that was not applied', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('lights');
+  const msi = lightCard(page, 'MSI motherboard');
+  await msi.brightness.press('ArrowLeft');
+  await expect(msi.brightness).toHaveValue('69');
+
+  pane.reply('apply_light_preset', [['msi', null]]);
+  await page.getByRole('button', { name: 'Evening', exact: true }).click();
+
+  await expect(msi.brightness).toHaveValue('70');
+});
+
+test('refresh only replaces a choice when the light changed', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('lights');
+  const msi = lightCard(page, 'MSI motherboard');
+  const refresh = page.getByRole('button', { name: 'Refresh' });
+  await msi.brightness.press('ArrowLeft');
+
+  pane.reply('list_lights', lightsWith({ ...orange }));
+  await refresh.click();
+  await expect.poll(() => pane.calls('list_lights').length).toBe(2);
+  await expect(refresh).toBeEnabled();
+  await expect(msi.brightness).toHaveValue('69');
+
+  pane.reply('list_lights', lightsWith(blue));
+  await refresh.click();
+  await expect(msi.brightness).toHaveValue('30');
+});
+
+test('a card keeps what is picked while it applies', async ({ pane, page }) => {
+  await pane.open('lights');
+  const msi = lightCard(page, 'MSI motherboard');
+  await msi.brightness.press('ArrowLeft');
+
+  pane.hold('set_light');
+  await msi.apply.click();
+  await msi.brightness.press('ArrowLeft');
+  pane.release('set_light');
+
+  await expect(page.getByText('rgb(255,120,40) at 69%.')).toBeVisible();
+  await expect(msi.brightness).toHaveValue('68');
+
+  await msi.off.click();
+  await expect(page.getByText('Off.', { exact: true })).toBeVisible();
+  await expect(msi.brightness).toHaveValue('68');
 });
