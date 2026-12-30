@@ -35,8 +35,9 @@ export function heldModifiers(event: KeyboardEvent) {
   const { altKey, ctrlKey, metaKey, shiftKey } = event;
 
   return [
-    (ctrlKey || metaKey) && 'CmdOrCtrl',
+    ctrlKey && 'CmdOrCtrl',
     altKey && 'Alt',
     shiftKey && 'Shift',
+    metaKey && 'Super',
   ].filter((name) => name !== false);
 }

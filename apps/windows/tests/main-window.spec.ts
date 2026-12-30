@@ -179,6 +179,24 @@ test('a capture shortcut can be recorded and cleared', async ({
   expect(pane.calls('clear_capture_hotkey')).toEqual([{ action: 'area' }]);
 });
 
+test('Tab passes a shortcut field without recording it', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('capture');
+  const shortcut = page.getByRole('button', { name: 'Area capture shortcut' });
+
+  await shortcut.focus();
+  await page.keyboard.press('Tab');
+  await expect(shortcut).not.toBeFocused();
+
+  await shortcut.click();
+  await page.keyboard.press('Meta+Shift+4');
+  await expect
+    .poll(() => pane.calls('set_capture_hotkey'))
+    .toEqual([{ action: 'area', accelerator: 'Shift+Super+4' }]);
+});
+
 test('an update can be installed', async ({ pane, page }) => {
   pane.reply('plugin:updater|check', { rid: 1, version: '2.1.0' });
   await pane.open('startup');

@@ -1,4 +1,4 @@
-use pane_core::hotkeys::{CaptureAction, Settings};
+use pane_core::hotkeys::{check, CaptureAction, Settings};
 use pane_core::{Error, ErrorCode, Result};
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -72,6 +72,9 @@ impl Bindings {
         accelerator: Option<String>,
         save: impl FnOnce(&Settings) -> Result<()>,
     ) -> Result<()> {
+        // Only here: one that was saved before this rule keeps working.
+        accelerator.as_deref().map(check).transpose()?;
+
         let new = accelerator.as_deref().map(parse).transpose()?;
         let old = self.active_shortcut(action);
 
@@ -322,6 +325,20 @@ mod tests {
             .change(&registry, Area, Some("Ctrl+1".into()), |_| Ok(()))
             .is_err());
         assert_eq!(action_for(&bindings, "Ctrl+1"), Some(Fullscreen));
+    }
+
+    #[test]
+    fn a_key_that_people_type_with_is_refused_but_kept_when_saved() {
+        let registry = FakeRegistry::default();
+        let mut bindings = restored(&registry, saved(Some("A"), None));
+        assert_eq!(action_for(&bindings, "A"), Some(Fullscreen));
+
+        let result = bindings.change(&registry, Area, Some("Tab".into()), |_| {
+            panic!("must not save")
+        });
+
+        assert!(result.is_err());
+        assert!(!registry.holds("Tab"));
     }
 
     #[test]

@@ -18,6 +18,11 @@ export function ShortcutInput({
   const [held, setHeld] = useState<string[] | null>(null);
 
   function press(event: KeyboardEvent<HTMLButtonElement>) {
+    const { altKey, ctrlKey, key: pressed, metaKey } = event;
+
+    // Moves on to the next field, as everywhere else.
+    if (pressed === 'Tab' && !altKey && !ctrlKey && !metaKey) return;
+
     event.preventDefault();
     event.stopPropagation();
 
