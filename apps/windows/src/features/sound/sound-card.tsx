@@ -1,10 +1,12 @@
 import { MicIcon, MicOffIcon, Volume2Icon, VolumeXIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
 import { Card } from '@pickle-ui/react/card';
+import { ScrollArea } from '@pickle-ui/react/scroll-area';
 import { Text } from '@pickle-ui/react/text';
 import { XStack } from '@pickle-ui/react/x-stack';
 import { LabeledSlider } from '@/components/labeled-slider';
 import type { AudioDirection, Volume } from '@/lib/commands';
+import { pressed } from '@/lib/pressed';
 import { AudioDeviceRow } from './audio-device-row';
 import { orderDevices } from './favorites';
 import type { Sound } from './sound-query';
@@ -58,7 +60,10 @@ export function SoundCard({
             <Text tone="muted">No devices.</Text>
           </div>
         ) : (
-          <div className="mt-3 max-h-43 overflow-y-auto rounded-lg border border-border">
+          <ScrollArea
+            className="mt-3 rounded-lg border border-border"
+            classNames={{ viewport: 'max-h-43' }}
+          >
             {orderDevices(devices, favorites).map((device, index) => (
               <AudioDeviceRow
                 key={device.id}
@@ -72,7 +77,7 @@ export function SoundCard({
                 onToggleFavorite={() => onToggleFavorite(device.id)}
               />
             ))}
-          </div>
+          </ScrollArea>
         )}
 
         {volume ? (
@@ -80,7 +85,7 @@ export function SoundCard({
             <XStack align="center" gap={2.5}>
               <Button
                 aria-label={muteLabel}
-                aria-pressed={volume.muted}
+                {...pressed(volume.muted)}
                 size="icon"
                 variant="secondary"
                 onClick={() => onMute({ ...volume, muted: !volume.muted })}

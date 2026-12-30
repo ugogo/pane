@@ -6,7 +6,9 @@ import {
   Undo2Icon,
 } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
+import { ScrollArea } from '@pickle-ui/react/scroll-area';
 import { Separator } from '@pickle-ui/react/separator';
+import { Hint } from '@/components/hint';
 import type { Dispatch, EditorState } from './editor-state';
 import { fills } from './geometry';
 import {
@@ -38,46 +40,51 @@ export function EditorPanel({
 
   return (
     <div className="flex w-[248px] shrink-0 flex-col border-l border-border bg-muted">
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4 *:shrink-0">
+      <ScrollArea
+        className="min-h-0 flex-1"
+        classNames={{ content: 'flex flex-col gap-3.5 p-4' }}
+      >
         <SectionTitle>Tools</SectionTitle>
         <div className="-mt-1 grid grid-cols-6 gap-1.5">
           {tools.map(({ id, label, icon, hint }) => (
-            <Button
-              key={id}
-              aria-label={label}
-              aria-pressed={tool === id}
-              className="aspect-square w-full"
-              size="icon-sm"
-              title={`${label} (${hint})`}
-              variant={tool === id ? 'default' : 'secondary'}
-              onClick={() => dispatch({ type: 'set-tool', tool: id })}
-            >
-              <Button.Icon icon={icon} />
-            </Button>
+            <Hint key={id} text={`${label} (${hint})`}>
+              <Button
+                aria-label={label}
+                aria-pressed={tool === id}
+                className="aspect-square w-full"
+                size="icon-sm"
+                variant={tool === id ? 'default' : 'secondary'}
+                onClick={() => dispatch({ type: 'set-tool', tool: id })}
+              >
+                <Button.Icon icon={icon} />
+              </Button>
+            </Hint>
           ))}
         </div>
 
         <div className="mb-1.5 flex gap-1.5">
-          <Button
-            aria-label="Undo"
-            disabled={undo.length === 0}
-            size="icon-sm"
-            title="Undo (Ctrl+Z)"
-            variant="secondary"
-            onClick={() => dispatch({ type: 'undo' })}
-          >
-            <Button.Icon icon={Undo2Icon} />
-          </Button>
-          <Button
-            aria-label="Redo"
-            disabled={redo.length === 0}
-            size="icon-sm"
-            title="Redo (Ctrl+Y)"
-            variant="secondary"
-            onClick={() => dispatch({ type: 'redo' })}
-          >
-            <Button.Icon icon={Redo2Icon} />
-          </Button>
+          <Hint text="Undo (Ctrl+Z)">
+            <Button
+              aria-label="Undo"
+              disabled={undo.length === 0}
+              size="icon-sm"
+              variant="secondary"
+              onClick={() => dispatch({ type: 'undo' })}
+            >
+              <Button.Icon icon={Undo2Icon} />
+            </Button>
+          </Hint>
+          <Hint text="Redo (Ctrl+Y)">
+            <Button
+              aria-label="Redo"
+              disabled={redo.length === 0}
+              size="icon-sm"
+              variant="secondary"
+              onClick={() => dispatch({ type: 'redo' })}
+            >
+              <Button.Icon icon={Redo2Icon} />
+            </Button>
+          </Hint>
         </div>
 
         <Line />
@@ -86,7 +93,7 @@ export function EditorPanel({
         <BackgroundSection state={state} dispatch={dispatch} />
         <Line />
         <CropSection state={state} dispatch={dispatch} />
-      </div>
+      </ScrollArea>
 
       {/* Always in sight, however low the window is. */}
       <div className="flex flex-col gap-2 border-t border-border p-4">
@@ -99,25 +106,27 @@ export function EditorPanel({
           Reset
         </Button>
         <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            disabled={!capture || save === 'busy'}
-            title="Keep the edit and copy it (Ctrl+C)"
-            variant="secondary"
-            onClick={onCopy}
-          >
-            <Button.Icon icon={ClipboardIcon} />
-            Copy
-          </Button>
-          <Button
-            className="flex-1"
-            disabled={!capture || save === 'busy'}
-            title="Keep the edit (Ctrl+S)"
-            onClick={onSave}
-          >
-            <Button.Icon icon={CheckIcon} />
-            Done
-          </Button>
+          <Hint text="Keep the edit and copy it (Ctrl+C)">
+            <Button
+              className="flex-1"
+              disabled={!capture || save === 'busy'}
+              variant="secondary"
+              onClick={onCopy}
+            >
+              <Button.Icon icon={ClipboardIcon} />
+              Copy
+            </Button>
+          </Hint>
+          <Hint text="Keep the edit (Ctrl+S)">
+            <Button
+              className="flex-1"
+              disabled={!capture || save === 'busy'}
+              onClick={onSave}
+            >
+              <Button.Icon icon={CheckIcon} />
+              Done
+            </Button>
+          </Hint>
         </div>
       </div>
     </div>

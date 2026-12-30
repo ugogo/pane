@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ScanIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
+import { Hint } from '@/components/hint';
 import { overlayControl } from '@/lib/overlay-control';
 import { drawCapture, SHADOW } from './canvas';
 import type { Capture, Dispatch, EditorState } from './editor-state';
@@ -111,17 +112,18 @@ export function EditorStage({
       </div>
 
       {zoom.zoom !== 1 ? (
-        <Button
-          aria-label="Fit to window"
-          className={`absolute top-3 right-3 z-10 ${overlayControl}`}
-          size="sm"
-          title="Fit to window"
-          variant="outline"
-          onClick={zoom.reset}
-        >
-          <Button.Icon icon={ScanIcon} />
-          {Math.round(zoom.zoom * 100)}%
-        </Button>
+        <Hint text="Fit to window">
+          <Button
+            aria-label="Fit to window"
+            className={`absolute top-3 right-3 z-10 ${overlayControl}`}
+            size="sm"
+            variant="outline"
+            onClick={zoom.reset}
+          >
+            <Button.Icon icon={ScanIcon} />
+            {Math.round(zoom.zoom * 100)}%
+          </Button>
+        </Hint>
       ) : null}
     </div>
   );

@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { CpuIcon, LightbulbIcon, MonitorIcon, MouseIcon } from 'lucide-react';
+import {
+  CpuIcon,
+  InfoIcon,
+  LightbulbIcon,
+  MonitorIcon,
+  MouseIcon,
+} from 'lucide-react';
+import { Alert } from '@pickle-ui/react/alert';
 import { Card } from '@pickle-ui/react/card';
 import { ColorPicker } from '@pickle-ui/react/color-picker';
 import { Switch } from '@pickle-ui/react/switch';
@@ -120,9 +127,12 @@ export function LightCard({
         </XStack>
 
         {disabledReason ? (
-          <div className="mt-3 rounded-lg border border-border bg-muted p-3 wrap-anywhere">
-            <Text tone="muted">{disabledReason}</Text>
-          </div>
+          <Alert className="mt-3">
+            <Alert.Icon>
+              <InfoIcon />
+            </Alert.Icon>
+            <Alert.Description>{disabledReason}</Alert.Description>
+          </Alert>
         ) : (
           <div className="mt-3">
             <XStack align="center" gap={3} wrap="wrap">
@@ -143,7 +153,7 @@ export function LightCard({
                   <ColorPicker.HueSlider />
                   <div className="flex items-center gap-2">
                     <ColorPicker.EyeDropper />
-                    <ColorPicker.Input />
+                    <ColorPicker.Input withoutAlpha />
                   </div>
                 </ColorPicker.Content>
               </ColorPicker>
