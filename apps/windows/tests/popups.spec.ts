@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test';
+import { replies } from './fake-data';
 import { expect, test } from './pane';
 
 /** A capture that differs from the one in the preview. */
 async function otherCapture(page: Page) {
   const src = await page.getByRole('img').getAttribute('src');
-  return { id: 8, url: `${src}#2`, width: 640, height: 480 };
+  return { id: 8, url: `${src}#2`, width: 640, height: 480, problem: null };
 }
 
 test('the preview copies, saves, edits, enlarges and closes', async ({
@@ -117,6 +118,40 @@ test('the preview closes after a copy', async ({ pane, page }) => {
   await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
 });
 
+test('the preview closes at once after a copy with the keyboard', async ({
+  pane,
+  page,
+}) => {
+  await page.clock.install();
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+  await page.keyboard.press('Control+c');
+  await page.getByRole('button', { name: 'Copied' }).waitFor();
+  await page.clock.fastForward(500);
+
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
+});
+
+test('a capture that could not be copied by itself says so', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  const capture = replies.take_latest_capture;
+  const problem = 'Not copied: another app holds the clipboard.';
+  pane.reply('take_latest_capture', { ...capture, problem });
+  await pane.emit('refresh-capture');
+
+  await expect(page.getByText(problem)).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Capture preview' }),
+  ).toBeVisible();
+});
+
 test('a saved capture can be shown in its folder', async ({ pane, page }) => {
   await pane.open('preview');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -217,4 +252,18 @@ test('picking an accent types it', async ({ pane, page }) => {
   await page.getByRole('button', { name: 'Select â' }).click();
 
   await expect.poll(() => pane.calls('accent_select')).toEqual([{ ch: 'â' }]);
+});
+
+test.describe('on a screen at 150%', () => {
+  test.use({ deviceScaleFactor: 1.5 });
+
+  test('the area shows the size that the file gets', async ({ pane, page }) => {
+    await pane.open('area-selector');
+    await page.getByText('Drag to select').waitFor();
+    await page.mouse.move(200, 150);
+    await page.mouse.down();
+    await page.mouse.move(600, 420);
+
+    await expect(page.getByText('600 × 405')).toBeVisible();
+  });
 });

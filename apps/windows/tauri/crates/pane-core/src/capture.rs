@@ -5,13 +5,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use image::imageops::{self, FilterType};
-use image::{GenericImageView, ImageFormat, RgbaImage};
+use image::{GenericImageView, ImageFormat, RgbaImage, SubImage};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, ErrorCode, Result};
 
 /// The longest side of each image, in pixels.
-const CARD_SIZE: u32 = 320;
+/// The card is 250 pixels wide, and up to twice that on a sharp screen.
+const CARD_SIZE: u32 = 500;
 const ZOOM_SIZE: u32 = 2560;
 
 /// In pixels of the capture.
@@ -21,6 +22,24 @@ pub struct CropArea {
     pub y: u32,
     pub width: u32,
     pub height: u32,
+}
+
+/// What happens with each new capture.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CaptureOptions {
+    /// Puts it on the clipboard at once.
+    pub copy: bool,
+    pub sound: bool,
+}
+
+impl Default for CaptureOptions {
+    fn default() -> Self {
+        Self {
+            copy: true,
+            sound: true,
+        }
+    }
 }
 
 /// An image that a window shows, made when it is first needed.
@@ -131,12 +150,18 @@ impl Capture {
     /// The image as a PNG. The second caller of a slow one waits for the first.
     pub fn view(&self, view: View) -> Result<Vec<u8>> {
         match view {
-            // It is tiny, so the roughest scaling will do.
-            View::Card => encode(&self.scaled(CARD_SIZE, FilterType::Nearest)),
+            // Quicker than the scaling below, and smooth enough for a small image.
+            View::Card => encode(&self.scaled(CARD_SIZE, |part, width, height| {
+                imageops::thumbnail(&**part, width, height)
+            })),
             // Keeps text readable, at a fraction of the time of the best scaling.
             View::Zoom => self
                 .zoom
-                .get_or_init(|| encode(&self.scaled(ZOOM_SIZE, FilterType::Triangle)))
+                .get_or_init(|| {
+                    encode(&self.scaled(ZOOM_SIZE, |part, width, height| {
+                        imageops::resize(&**part, width, height, FilterType::Triangle)
+                    }))
+                })
                 .clone(),
             View::Editor => self
                 .original
@@ -146,23 +171,31 @@ impl Capture {
         }
     }
 
-    fn scaled(&self, longest_side: u32, filter: FilterType) -> RgbaImage {
-        let CropArea {
-            x,
-            y,
-            width,
-            height,
-        } = self.crop;
-        let scale = f64::from(longest_side) / f64::from(width.max(height));
+    fn scaled(
+        &self,
+        longest_side: u32,
+        resize: impl Fn(&SubImage<&RgbaImage>, u32, u32) -> RgbaImage,
+    ) -> RgbaImage {
+        let (width, height) = self.scaled_size(longest_side);
 
-        if scale >= 1.0 {
+        if (width, height) == self.size() {
             return self.pixels();
         }
 
-        let scaled = |side: u32| ((f64::from(side) * scale).round() as u32).max(1);
-        let part = self.original.image.view(x, y, width, height);
+        let crop = self.crop;
+        let image = &self.original.image;
+        let part = image.view(crop.x, crop.y, crop.width, crop.height);
 
-        imageops::resize(&*part, scaled(width), scaled(height), filter)
+        resize(&part, width, height)
+    }
+
+    /// Never larger than the capture.
+    fn scaled_size(&self, longest_side: u32) -> (u32, u32) {
+        let (width, height) = self.size();
+        let scale = (f64::from(longest_side) / f64::from(width.max(height))).min(1.0);
+        let scaled = |side: u32| ((f64::from(side) * scale).round() as u32).max(1);
+
+        (scaled(width), scaled(height))
     }
 }
 
@@ -362,7 +395,7 @@ mod tests {
         let capture = Capture::new(RgbaImage::new(5120, 100));
         let size = |view| decode(&capture.view(view).unwrap()).dimensions();
 
-        assert_eq!(size(View::Card), (320, 6));
+        assert_eq!(size(View::Card), (500, 10));
         assert_eq!(size(View::Zoom), (2560, 50));
 
         let small = Capture::new(picture(100, 80));
@@ -379,7 +412,7 @@ mod tests {
             .unwrap();
         let card = decode(&right.view(View::Card).unwrap());
 
-        assert_eq!(card.dimensions(), (320, 320));
+        assert_eq!(card.dimensions(), (500, 500));
         assert!(card.pixels().all(|pixel| pixel.0[0] == 200));
     }
 

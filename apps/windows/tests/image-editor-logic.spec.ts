@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   editorReducer,
   initialState,
+  shownStroke,
   type EditorAction,
   type EditorState,
 } from '../src/features/image-editor/editor-state';
@@ -45,6 +46,27 @@ function drawRect(id: string): EditorAction[] {
 }
 
 const ids = ({ edit }: EditorState) => edit.annotations.map(({ id }) => id);
+
+test('a stroke is as wide on a 4K capture as on a small one', () => {
+  const load4K: EditorAction = {
+    ...load,
+    type: 'load',
+    capture: {
+      image: {} as HTMLImageElement,
+      sessionId: 1,
+      size: { width: 3840, height: 2160 },
+    },
+    crop: { x: 0, y: 0, w: 3840, h: 2160 },
+  };
+
+  const drawn = run(load4K, ...drawRect('a'));
+  expect(drawn.edit.annotations[0]).toMatchObject({ width: 24 });
+  expect(shownStroke(drawn)).toBe(8);
+
+  const wider = editorReducer(drawn, { type: 'set-stroke-width', width: 10 });
+  expect(wider.edit.annotations[0]).toMatchObject({ width: 30 });
+  expect(shownStroke(wider)).toBe(10);
+});
 
 test.describe('geometry', () => {
   test('a rectangle can be drawn in any direction, inside the capture', () => {

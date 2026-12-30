@@ -3,12 +3,16 @@
 use std::path::Path;
 
 use crate::store::StoredValue;
-use crate::{accents, capture_files, display, hotkeys, lights, screen_sync, startup};
+use crate::{
+    accents, capture, capture_files, display, editor, hotkeys, lights, screen_sync, startup,
+};
 
 pub struct Settings {
     pub accents: StoredValue<accents::Settings>,
     pub capture_files: StoredValue<capture_files::Settings>,
     pub capture_hotkeys: StoredValue<hotkeys::Settings>,
+    pub capture_options: StoredValue<capture::CaptureOptions>,
+    pub editor: StoredValue<editor::EditorSettings>,
     pub last_run: StoredValue<startup::LastRun>,
     pub light_presets: StoredValue<Vec<lights::LightPreset>>,
     pub light_states: StoredValue<lights::LightStates>,
@@ -34,6 +38,8 @@ impl Settings {
             accents: StoredValue::open(folder.join("accent-popup.json")),
             capture_files: StoredValue::open(folder.join("capture-files.json")),
             capture_hotkeys: StoredValue::open(folder.join("capture-hotkeys.json")),
+            capture_options: StoredValue::open(folder.join("capture-options.json")),
+            editor: StoredValue::open(folder.join("image-editor.json")),
             last_run: StoredValue::open(folder.join("last-run.json")),
             light_presets: StoredValue::open(folder.join("light-presets.json")),
             light_states: StoredValue::open_moved(light_states, old_light_states),

@@ -19,6 +19,13 @@ interface Point {
   y: number;
 }
 
+interface Drag {
+  start: Point;
+  end: Point;
+  /** How many pixels of the screen one CSS pixel has. */
+  scale: number;
+}
+
 interface Area {
   left: number;
   top: number;
@@ -33,6 +40,11 @@ function areaBetween(a: Point, b: Point): Area {
     width: Math.abs(a.x - b.x),
     height: Math.abs(a.y - b.y),
   };
+}
+
+/** As in the file, which has more pixels than this window on a scaled screen. */
+function sizeOnScreen({ width, height }: Area, scale = 1) {
+  return `${Math.round(width * scale)} × ${Math.round(height * scale)}`;
 }
 
 /** The area is in CSS pixels of this window, and Rust wants screen pixels. */
@@ -50,7 +62,7 @@ async function captureArea({ left, top, width, height }: Area) {
 
 /** Covers the screen, to draw the area to capture. */
 export function AreaSelectorPage() {
-  const [drag, setDrag] = useState<{ start: Point; end: Point } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isCapturing = useRef(false);
   const area = drag ? areaBetween(drag.start, drag.end) : null;
@@ -70,7 +82,7 @@ export function AreaSelectorPage() {
     if (isCapturing.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const start = { x: event.clientX, y: event.clientY };
-    setDrag({ start, end: start });
+    setDrag({ start, end: start, scale: window.devicePixelRatio });
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -118,7 +130,7 @@ export function AreaSelectorPage() {
             )}
             variant="outline"
           >
-            {Math.round(area.width)} × {Math.round(area.height)}
+            {sizeOnScreen(area, drag?.scale)}
           </Badge>
         </div>
       ) : (

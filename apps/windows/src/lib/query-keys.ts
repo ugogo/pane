@@ -3,6 +3,7 @@ export const queryKeys = {
   ambientSync: ['lights', 'ambient-sync'] as const,
   ambientSettings: ['lights', 'ambient-settings'] as const,
   captureFolder: ['capture', 'folder'] as const,
+  captureOptions: ['capture', 'options'] as const,
   captureHotkeys: ['capture', 'hotkeys'] as const,
   displayMonitors: ['display', 'monitors'] as const,
   displayPresets: ['display', 'presets'] as const,

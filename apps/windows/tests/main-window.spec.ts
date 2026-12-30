@@ -3,7 +3,7 @@ import { expect, test } from './pane';
 
 test('leaving Display sends the last slider change', async ({ pane }) => {
   await pane.open('display');
-  await pane.slider('Brightness').press('ArrowRight');
+  await pane.pressSlider('Brightness', 'ArrowRight');
   await pane.goTo('Sound');
 
   await expect
@@ -13,7 +13,7 @@ test('leaving Display sends the last slider change', async ({ pane }) => {
 
 test('leaving Sound sends the last volume change', async ({ pane }) => {
   await pane.open('sound');
-  await pane.slider('Volume').press('ArrowRight');
+  await pane.pressSlider('Volume', 'ArrowRight');
   await pane.goTo('Display');
 
   await expect
@@ -26,7 +26,7 @@ test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
   await page.getByRole('button', { name: 'Adjust' }).click();
   // A hidden slider takes no keys.
   await expect(pane.slider('Brightness')).toBeVisible();
-  await pane.slider('Brightness').press('ArrowRight');
+  await pane.pressSlider('Brightness', 'ArrowRight');
   await pane.goTo('Sound');
 
   await expect
@@ -54,7 +54,7 @@ test('a slow monitor read does not undo a slider change', async ({ pane }) => {
   pane.reply('list_monitors', [monitor, other]);
   pane.hold('list_monitors');
   await expect.poll(reads).toBe(2);
-  await pane.slider('Brightness').press('ArrowRight');
+  await pane.pressSlider('Brightness', 'ArrowRight');
 
   const moved = { ...monitor.brightness, value: 71 };
   pane.reply('list_monitors', [{ ...monitor, brightness: moved }, other]);
@@ -168,7 +168,7 @@ test('a display preset is saved after the last slider change', async ({
 }) => {
   pane.hold('set_monitor');
   await pane.open('display');
-  await pane.slider('Brightness').press('ArrowRight');
+  await pane.pressSlider('Brightness', 'ArrowRight');
   await page.getByRole('button', { name: 'Night preset options' }).click();
   await page.getByRole('menuitem', { name: 'Replace' }).click();
 
@@ -233,6 +233,18 @@ test('Tab passes a shortcut field without recording it', async ({
   await expect
     .poll(() => pane.calls('set_capture_hotkey'))
     .toEqual([{ action: 'area', accelerator: 'Shift+Super+4' }]);
+});
+
+test('new captures can stay off the clipboard', async ({ pane, page }) => {
+  pane.reply('set_capture_options', { copy: false, sound: true });
+  await pane.open('capture');
+  const copy = page.getByRole('switch', { name: 'Copy new captures' });
+  await copy.click();
+
+  await expect(copy).not.toBeChecked();
+  expect(pane.calls('set_capture_options')).toEqual([
+    { options: { copy: false, sound: true } },
+  ]);
 });
 
 test('a shortcut that another app holds is reported', async ({

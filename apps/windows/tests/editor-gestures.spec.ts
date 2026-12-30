@@ -153,7 +153,7 @@ test('annotations are drawn and saved in the image', async ({ pane, page }) => {
   await expect(page).toHaveScreenshot('editor-annotations.png');
 
   await pane.slider('Padding').fill('40');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
   const saves = () => pane.calls('replace_latest_capture_with_edit');
   await expect.poll(saves).toHaveLength(1);
 
@@ -207,8 +207,8 @@ test('the hand moves a zoomed capture', async ({ page }) => {
   expect(await crop(page)).toBe('160 90 900 500');
 });
 
-test('tool keys still work after moving a slider', async ({ page }) => {
-  await page.getByRole('slider', { name: 'Stroke' }).press('ArrowRight');
+test('tool keys still work after moving a slider', async ({ pane, page }) => {
+  await pane.pressSlider('Stroke', 'ArrowRight');
   await page.keyboard.press('a');
 
   await expect(page.getByRole('button', { name: 'Arrow' })).toHaveAttribute(

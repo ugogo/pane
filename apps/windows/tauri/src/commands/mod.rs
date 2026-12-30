@@ -35,8 +35,10 @@ fn owner(command: &str) -> &'static str {
 
         "commit_latest_capture_edit"
         | "finish_edit"
+        | "get_editor_settings"
         | "hide_image_editor"
         | "replace_latest_capture_with_edit"
+        | "save_editor_settings"
         | "take_latest_capture_edit" => "image-editor",
 
         _ => "main",

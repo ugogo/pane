@@ -44,8 +44,8 @@ test('a capture can be edited when Rust serves its image', async ({
   });
 
   await pane.open('image-editor');
-  await pane.slider('Padding').press('ArrowRight');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await pane.pressSlider('Padding', 'ArrowRight');
+  await page.getByRole('button', { name: 'Done' }).click();
 
   await expect
     .poll(() => pane.calls('replace_latest_capture_with_edit'))
@@ -56,7 +56,7 @@ test('a capture can be edited when Rust serves its image', async ({
 
 test('saving a crop sends only its position', async ({ pane, page }) => {
   await pane.open('image-editor');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
 
   await expect
     .poll(() => pane.calls('commit_latest_capture_edit'))
@@ -69,8 +69,8 @@ test('saving a crop sends only its position', async ({ pane, page }) => {
 
 test('saving with padding sends a new image', async ({ pane, page }) => {
   await pane.open('image-editor');
-  await pane.slider('Padding').press('ArrowRight');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await pane.pressSlider('Padding', 'ArrowRight');
+  await page.getByRole('button', { name: 'Done' }).click();
 
   await expect
     .poll(() => pane.calls('replace_latest_capture_with_edit'))
@@ -81,19 +81,19 @@ test('saving with padding sends a new image', async ({ pane, page }) => {
 test('an edit that cannot be saved stays open', async ({ pane, page }) => {
   pane.fail('replace_latest_capture_with_edit', 'Out of memory.');
   await pane.open('image-editor');
-  await pane.slider('Padding').press('ArrowRight');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await pane.pressSlider('Padding', 'ArrowRight');
+  await page.getByRole('button', { name: 'Done' }).click();
 
   await expect(page.getByRole('alert')).toContainText('Out of memory.');
-  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
   expect(pane.calls('hide_image_editor')).toEqual([]);
 });
 
-test('Save stays in reach in a low window', async ({ pane, page }) => {
+test('Done stays in reach in a low window', async ({ pane, page }) => {
   await page.setViewportSize({ width: 560, height: 420 });
   await pane.open('image-editor');
 
-  await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport({
+  await expect(page.getByRole('button', { name: 'Done' })).toBeInViewport({
     ratio: 1,
   });
   await page
@@ -112,7 +112,7 @@ test('an edit can be saved and copied with the keyboard', async ({
   await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled();
   await page.keyboard.press('Control+C');
   await expect.poll(() => pane.calls('finish_edit')).toEqual([{ copy: 8 }]);
-  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
 
   await page.keyboard.press('Control+S');
   await expect
@@ -125,7 +125,7 @@ test('Escape asks before it drops an edit', async ({ pane, page }) => {
   const closed = () => pane.calls('hide_image_editor').length;
   const dialog = page.getByRole('alertdialog', { name: 'Discard changes?' });
 
-  await pane.slider('Padding').press('ArrowRight');
+  await pane.pressSlider('Padding', 'ArrowRight');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 
@@ -150,7 +150,7 @@ test('another capture does not replace an unsaved edit', async ({
   page,
 }) => {
   await pane.open('image-editor');
-  await pane.slider('Padding').press('ArrowRight');
+  await pane.pressSlider('Padding', 'ArrowRight');
   await pane.emit('refresh-capture');
 
   await page.getByRole('button', { name: 'Keep editing' }).click();
@@ -180,4 +180,61 @@ test('Ctrl and the wheel zoom the capture', async ({ pane, page }) => {
   await page.getByRole('button', { name: 'Fit to window' }).click();
 
   await expect.poll(() => canvas.boundingBox()).toEqual(before);
+});
+
+test('the editor opens with the style it was left with', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('get_editor_settings', {
+    tool: 'arrow',
+    color: '#22c55e',
+    strokeWidth: 12,
+    padding: 40,
+    background: 'ocean',
+  });
+  await pane.open('image-editor');
+
+  await expect(page.getByRole('button', { name: 'Arrow' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(pane.slider('Stroke')).toHaveValue('12');
+  await expect(pane.slider('Padding')).toHaveValue('40');
+
+  // Nothing was edited yet, so it closes without a question.
+  await pane.pressSlider('Stroke', 'ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(() => pane.calls('save_editor_settings'))
+    .toEqual([
+      {
+        settings: {
+          tool: 'arrow',
+          color: '#22c55e',
+          strokeWidth: 13,
+          padding: 40,
+          background: 'ocean',
+        },
+      },
+    ]);
+  await expect.poll(() => pane.calls('hide_image_editor')).toHaveLength(1);
+});
+
+test('a tool that Pane does not know becomes the first one', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('get_editor_settings', {
+    tool: 'laser',
+    color: '#22c55e',
+    strokeWidth: 8,
+    padding: 0,
+    background: 'laser',
+  });
+  await pane.open('image-editor');
+
+  await expect(
+    page.getByRole('button', { name: 'Crop', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });

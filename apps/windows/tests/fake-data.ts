@@ -23,6 +23,7 @@ const capture: Reply<'takeLatestCaptureFull'> = {
   url: sampleImage,
   width: 1280,
   height: 720,
+  problem: null,
 };
 
 const feature = (value: number, supported = true) => ({
@@ -91,6 +92,10 @@ export const replies = {
     area: '',
     inactive: [],
   } satisfies Reply<'getCaptureHotkeys'>,
+  get_capture_options: {
+    copy: true,
+    sound: true,
+  } satisfies Reply<'getCaptureOptions'>,
   get_capture_folder: {
     path: 'C:\\Users\\Sam\\Pictures\\Captures',
     isDesktop: false,
@@ -102,6 +107,13 @@ export const replies = {
     sessionId: 1,
     crop: { x: 160, y: 90, width: 900, height: 500 },
   } satisfies Reply<'takeLatestCaptureEdit'>,
+  get_editor_settings: {
+    tool: 'crop',
+    color: '#f43f5e',
+    strokeWidth: 8,
+    padding: 0,
+    background: '',
+  } satisfies Reply<'getEditorSettings'>,
   commit_latest_capture_edit: 8,
   replace_latest_capture_with_edit: 9,
   area_selector_origin: [100, 50] satisfies Reply<'areaSelectorOrigin'>,

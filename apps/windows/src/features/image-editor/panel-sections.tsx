@@ -5,7 +5,7 @@ import { Text } from '@pickle-ui/react/text';
 import { LabeledSlider } from '@/components/labeled-slider';
 import {
   selectedAnnotation,
-  widthOf,
+  shownStroke,
   type Dispatch,
   type Edit,
   type EditorState,
@@ -33,7 +33,7 @@ export function SectionTitle({ children }: { children: string }) {
 export function StyleSection({ state, dispatch }: SectionProps) {
   const selected = selectedAnnotation(state);
   const color = selected?.color ?? state.color;
-  const width = selected ? widthOf(selected) : state.strokeWidth;
+  const width = shownStroke(state);
 
   return (
     <>
@@ -57,7 +57,7 @@ export function StyleSection({ state, dispatch }: SectionProps) {
         step={1}
         value={width ?? state.strokeWidth}
         disabled={width === null}
-        formatValue={(value) => `${value}px`}
+        formatValue={(value) => `${value}`}
         onValueChange={(width) => dispatch({ type: 'set-stroke-width', width })}
       />
     </>

@@ -56,6 +56,15 @@ export interface CaptureImage {
   url: string;
   width: number;
   height: number;
+  /** What did not work, such as copying it. */
+  problem: string | null;
+}
+
+/** What happens with each new capture. */
+export interface CaptureOptions {
+  /** Puts it on the clipboard at once. */
+  copy: boolean;
+  sound: boolean;
 }
 
 /** In pixels of the capture. */
@@ -64,6 +73,15 @@ export interface CropArea {
   y: number;
   width: number;
   height: number;
+}
+
+/** The page knows the tools and the backgrounds, and ignores a name that it does not. */
+export interface EditorSettings {
+  tool: string;
+  color: string;
+  strokeWidth: number;
+  padding: number;
+  background: string;
 }
 
 export type ErrorCode =
@@ -283,6 +301,23 @@ export function saveCapture(id: number) {
 /** Shows the file that was saved last in Explorer. */
 export function showSavedCapture() {
   return invoke<void>('show_saved_capture');
+}
+
+export function getCaptureOptions() {
+  return invoke<CaptureOptions>('get_capture_options');
+}
+
+export function setCaptureOptions(options: CaptureOptions) {
+  return invoke<CaptureOptions>('set_capture_options', { options });
+}
+
+/** How the editor was left. */
+export function getEditorSettings() {
+  return invoke<EditorSettings>('get_editor_settings');
+}
+
+export function saveEditorSettings(settings: EditorSettings) {
+  return invoke<void>('save_editor_settings', { settings });
 }
 
 export function getCaptureFolder() {

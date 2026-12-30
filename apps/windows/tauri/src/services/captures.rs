@@ -28,16 +28,16 @@ fn keep(capture: Capture) -> u64 {
     id
 }
 
-pub fn take_screen() -> Result<()> {
-    keep(Capture::new(screen::capture()?));
-    Ok(())
+/// Returns the number of the capture.
+pub fn take_screen() -> Result<u64> {
+    Ok(keep(Capture::new(screen::capture()?)))
 }
 
-/// The area is in physical pixels of the main screen.
-pub fn take_area(x: i32, y: i32, width: u32, height: u32) -> Result<()> {
+/// The area is in physical pixels of the main screen. Returns the number of the
+/// capture.
+pub fn take_area(x: i32, y: i32, width: u32, height: u32) -> Result<u64> {
     let image = cut_area(&screen::capture()?, x, y, width, height)?;
-    keep(Capture::new(image));
-    Ok(())
+    Ok(keep(Capture::new(image)))
 }
 
 /// Returns the number of the new capture.

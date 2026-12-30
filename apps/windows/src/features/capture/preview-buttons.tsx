@@ -66,20 +66,21 @@ export function ActionButton({
     run: () => Promise<unknown>;
   };
   onStart: () => void;
-  onDone: () => void;
+  /** `byKey` is false for a click. */
+  onDone: (byKey: boolean) => void;
   onError: (error: unknown) => void;
 }) {
   const [status, setStatus] = useState<'idle' | 'busy' | 'done'>('idle');
   const isDone = status === 'done';
   const next = isDone ? afterwards : undefined;
 
-  function start() {
+  function start(byKey: boolean) {
     setStatus('busy');
     onStart();
     run().then(
       () => {
         setStatus('done');
-        onDone();
+        onDone(byKey);
       },
       (e: unknown) => {
         setStatus('idle');
@@ -91,7 +92,7 @@ export function ActionButton({
   useKeyDown((event) => {
     if (!isCtrl(event, letter)) return;
     event.preventDefault();
-    if (!event.repeat && status !== 'busy' && !next) start();
+    if (!event.repeat && status !== 'busy' && !next) start(true);
   });
 
   return (
@@ -102,7 +103,7 @@ export function ActionButton({
       disabled={status === 'busy'}
       title={next ? next.hint : `${label} (Ctrl+${letter})`}
       variant="outline"
-      onClick={() => (next ? void next.run().catch(onError) : start())}
+      onClick={() => (next ? void next.run().catch(onError) : start(false))}
     >
       <Button.Icon icon={isDone ? (next?.icon ?? CheckIcon) : icon} />
       {/* As wide as the longer one, so that the other button stays in place. */}

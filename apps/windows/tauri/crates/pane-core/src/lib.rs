@@ -8,6 +8,7 @@ pub mod audio;
 pub mod capture;
 pub mod capture_files;
 pub mod display;
+pub mod editor;
 pub mod hotkeys;
 pub mod lights;
 pub mod placement;

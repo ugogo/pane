@@ -83,6 +83,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(false) = event {
+                if window.label() == Popup::CaptureZoom.label() {
+                    capture_flow::zoom_lost_focus(window.app_handle());
+                }
+            }
+
             // Close button hides the main window to tray rather than exiting.
             // The editor asks about unsaved changes. Other windows close normally.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -108,6 +114,10 @@ pub fn run() {
             commands::capture::copy_capture_to_clipboard,
             commands::capture::save_capture,
             commands::capture::show_saved_capture,
+            commands::capture::get_capture_options,
+            commands::capture::set_capture_options,
+            commands::capture::get_editor_settings,
+            commands::capture::save_editor_settings,
             commands::capture::get_capture_folder,
             commands::capture::choose_capture_folder,
             commands::capture::save_captures_to_desktop,

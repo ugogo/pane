@@ -1,4 +1,5 @@
-use pane_core::capture::{Capture, CropArea, View};
+use pane_core::capture::{Capture, CaptureOptions, CropArea, View};
+use pane_core::editor::EditorSettings;
 use pane_core::{Error, ErrorCode, Result};
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
@@ -19,6 +20,8 @@ pub struct CaptureImage {
     pub url: String,
     pub width: u32,
     pub height: u32,
+    /// What did not work, such as copying it.
+    pub problem: Option<String>,
 }
 
 impl CaptureImage {
@@ -30,6 +33,7 @@ impl CaptureImage {
             url: url(capture, view),
             width,
             height,
+            problem: capture_flow::problem_with(capture.id()),
         }
     }
 }
@@ -113,6 +117,30 @@ pub async fn save_capture(app: AppHandle, id: u64) -> Result<()> {
 #[tauri::command]
 pub async fn show_saved_capture() -> Result<()> {
     CAPTURE.run(captures::show_saved).await
+}
+
+#[tauri::command]
+pub fn get_capture_options() -> CaptureOptions {
+    settings().capture_options.get()
+}
+
+#[tauri::command]
+pub fn set_capture_options(options: CaptureOptions) -> Result<CaptureOptions> {
+    settings().capture_options.update(|saved| *saved = options)
+}
+
+/// How the editor was left.
+#[tauri::command]
+pub fn get_editor_settings() -> EditorSettings {
+    settings().editor.get()
+}
+
+#[tauri::command]
+pub fn save_editor_settings(settings: EditorSettings) -> Result<()> {
+    crate::settings::settings()
+        .editor
+        .update(|saved| *saved = settings)
+        .map(drop)
 }
 
 /// Where captures are saved.
