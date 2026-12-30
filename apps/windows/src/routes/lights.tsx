@@ -29,16 +29,13 @@ import {
   deleteLightPreset,
   getAmbientSettings,
   getLightPresets,
+  retuneAmbientSync,
   saveAmbientSettings,
   saveLightPreset,
-  setAmbientBrightness,
-  setAmbientFps,
-  setAmbientSaturation,
-  setAmbientWarmth,
-  setAmbientZones,
   setLight,
   startAmbientSync,
   stopAmbientSync,
+  type AmbientSettings,
   turnOffLight,
   type Light,
   type LightPreset,
@@ -120,7 +117,7 @@ function presetTarget({ id, state }: Light): LightPresetTarget {
 async function applyLight(id: string, color: Rgb, brightness: number) {
   const { r, g, b } = color;
   const level = `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`;
-  const warning = await setLight(id, color, brightness);
+  const warning = await setLight(id, r, g, b, brightness);
 
   return warning ? `${level} ${warning}` : level;
 }
@@ -274,6 +271,27 @@ function LightRow({
   );
 }
 
+/** Percentages, except for the counts `zones` and `fps`. */
+type SyncSliders = AmbientSettings;
+
+function toSliders(settings: AmbientSettings): SyncSliders {
+  return {
+    ...settings,
+    brightness: Math.round(settings.brightness * 100),
+    saturation: Math.round(settings.saturation * 100),
+    warmth: Math.round(settings.warmth * 100),
+  };
+}
+
+function fromSliders(sliders: SyncSliders): AmbientSettings {
+  return {
+    ...sliders,
+    brightness: sliders.brightness / 100,
+    saturation: sliders.saturation / 100,
+    warmth: sliders.warmth / 100,
+  };
+}
+
 function AmbientSyncCard() {
   const queryClient = useQueryClient();
   const statusQuery = useQuery({
@@ -289,9 +307,8 @@ function AmbientSyncCard() {
     queryKey: queryKeys.ambientSettings,
     queryFn: getAmbientSettings,
   });
-  // Slider values, in display units (percentages for brightness/saturation/
-  // warmth; counts for zones/fps). Seeded from the persisted settings below.
-  const [settings, setSettings] = useState({
+  // Seeded from the persisted settings below.
+  const [settings, setSettings] = useState<SyncSliders>({
     brightness: 60,
     saturation: 150,
     warmth: 150,
@@ -311,27 +328,13 @@ function AmbientSyncCard() {
     if (!data || seeded.current) return;
     seeded.current = true;
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state -- seeds the editable sliders once; they are not derived afterwards
-    setSettings({
-      brightness: Math.round(data.brightness * 100),
-      saturation: Math.round(data.saturation * 100),
-      warmth: Math.round(data.warmth * 100),
-      zones: data.zones,
-      fps: data.fps,
-    });
+    setSettings(toSliders(data));
   }, [settingsQuery.data]);
 
   // Persist tuning, debounced so dragging a slider doesn't hammer the disk.
   const schedule = useDebouncedWrite(500);
 
-  function persist(next: typeof settings) {
-    const saved = {
-      brightness: next.brightness / 100,
-      saturation: next.saturation / 100,
-      warmth: next.warmth / 100,
-      zones: next.zones,
-      fps: next.fps,
-    };
-
+  function persist(saved: AmbientSettings) {
     // The query seeds the sliders on the next visit, and it never goes stale.
     queryClient.setQueryData(queryKeys.ambientSettings, saved);
 
@@ -350,13 +353,7 @@ function AmbientSyncCard() {
         await stopAmbientSync();
         result.set('pass', 'Screen sync off.');
       } else {
-        await startAmbientSync(
-          brightness / 100,
-          saturation / 100,
-          warmth / 100,
-          zones,
-          fps,
-        );
+        await startAmbientSync(fromSliders(settings));
         result.set(
           'pass',
           `Syncing the strip to your screen — ${zoneCount} at ${fps} fps.`,
@@ -370,33 +367,14 @@ function AmbientSyncCard() {
     setBusy(false);
   }
 
-  // Update one slider, retune a live loop in place (the backend setters no-op
-  // when idle), and queue a debounced persist of the new values.
-  function change(patch: Partial<typeof settings>, live?: () => void) {
+  /** Show the new value, pass it to a running loop, and save it a bit later. */
+  function change(patch: Partial<SyncSliders>) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    if (running) live?.();
-    persist(next);
-  }
 
-  function onBrightnessChange(next: number) {
-    change({ brightness: next }, () => void setAmbientBrightness(next / 100));
-  }
-
-  function onSaturationChange(next: number) {
-    change({ saturation: next }, () => void setAmbientSaturation(next / 100));
-  }
-
-  function onWarmthChange(next: number) {
-    change({ warmth: next }, () => void setAmbientWarmth(next / 100));
-  }
-
-  function onZonesChange(next: number) {
-    change({ zones: next }, () => void setAmbientZones(next));
-  }
-
-  function onFpsChange(next: number) {
-    change({ fps: next }, () => void setAmbientFps(next));
+    const saved = fromSliders(next);
+    if (running) void retuneAmbientSync(saved);
+    persist(saved);
   }
 
   return (
@@ -443,7 +421,7 @@ function AmbientSyncCard() {
                   max={100}
                   step={1}
                   value={brightness}
-                  onValueChange={(value) => onBrightnessChange(value)}
+                  onValueChange={(value) => change({ brightness: value })}
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -453,7 +431,7 @@ function AmbientSyncCard() {
                   max={300}
                   step={5}
                   value={saturation}
-                  onValueChange={(value) => onSaturationChange(value)}
+                  onValueChange={(value) => change({ saturation: value })}
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -463,7 +441,7 @@ function AmbientSyncCard() {
                   max={200}
                   step={1}
                   value={warmth}
-                  onValueChange={(value) => onWarmthChange(value)}
+                  onValueChange={(value) => change({ warmth: value })}
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -476,7 +454,7 @@ function AmbientSyncCard() {
                   formatValue={(n) =>
                     n === 1 ? '1 (single color)' : String(n)
                   }
-                  onValueChange={(value) => onZonesChange(value)}
+                  onValueChange={(value) => change({ zones: value })}
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -487,7 +465,7 @@ function AmbientSyncCard() {
                   step={1}
                   value={fps}
                   formatValue={(n) => `${n} fps`}
-                  onValueChange={(value) => onFpsChange(value)}
+                  onValueChange={(value) => change({ fps: value })}
                 />
               </div>
             </XStack>

@@ -6,16 +6,16 @@ use crate::{Error, ErrorCode, Result};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Preset {
+pub struct LightPreset {
     pub name: String,
     #[serde(default)]
-    pub targets: Vec<Target>,
+    pub targets: Vec<LightPresetTarget>,
 }
 
 /// What a preset does to one light.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Target {
+pub struct LightPresetTarget {
     pub key: LightId,
     pub r: u8,
     pub g: u8,
@@ -26,13 +26,13 @@ pub struct Target {
     pub on: bool,
 }
 
-impl Named for Preset {
+impl Named for LightPreset {
     fn name(&self) -> &str {
         &self.name
     }
 }
 
-impl Preset {
+impl LightPreset {
     /// Trim the texts and bring the brightness into range. Fails on an empty
     /// name or light key.
     pub fn validated(self) -> Result<Self> {
@@ -41,14 +41,14 @@ impl Preset {
         let targets = self
             .targets
             .into_iter()
-            .map(Target::validated)
+            .map(LightPresetTarget::validated)
             .collect::<Result<_, _>>()?;
 
         Ok(Self { name, targets })
     }
 }
 
-impl Target {
+impl LightPresetTarget {
     fn validated(self) -> Result<Self> {
         let key = self.key.trimmed();
 
@@ -77,10 +77,10 @@ impl Target {
 mod tests {
     use super::*;
 
-    fn preset(name: &str, key: &str, brightness: f64) -> Preset {
-        Preset {
+    fn preset(name: &str, key: &str, brightness: f64) -> LightPreset {
+        LightPreset {
             name: name.into(),
-            targets: vec![Target {
+            targets: vec![LightPresetTarget {
                 key: LightId::new(key),
                 r: 255,
                 g: 170,
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn keeps_the_file_format() {
         let json = r#"[{"name":"Night","targets":[{"key":"dxlight","r":255,"g":170,"b":96,"brightness":0.28,"on":true}]}]"#;
-        let presets: Vec<Preset> = serde_json::from_str(json).unwrap();
+        let presets: Vec<LightPreset> = serde_json::from_str(json).unwrap();
 
         assert_eq!(presets, [preset("Night", "dxlight", 0.28)]);
         assert_eq!(serde_json::to_string(&presets).unwrap(), json);
@@ -105,7 +105,7 @@ mod tests {
         let json = r#"{"name":"Night","targets":[{"key":"dxlight","r":255,"g":170,"b":96}]}"#;
 
         assert_eq!(
-            serde_json::from_str::<Preset>(json).unwrap(),
+            serde_json::from_str::<LightPreset>(json).unwrap(),
             preset("Night", "dxlight", 1.0)
         );
     }

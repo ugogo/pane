@@ -1,31 +1,205 @@
+// Generated from the Rust source by `pnpm run commands:gen`. Do not edit.
+
 import { invoke } from '@/lib/invoke';
 
-// ── Instrumentation ──────────────────────────────────────────────────────────
+export interface AccentPayload {
+  accents: string[];
+}
+
+/**
+ * Screen-sync tuning, persisted so it survives restarts. Units match the
+ * loop's internal ones: `brightness` and `warmth`/`saturation` are factors
+ * (not percentages), `zones`/`fps` are counts.
+ */
+export interface AmbientSettings {
+  brightness: number;
+  saturation: number;
+  warmth: number;
+  zones: number;
+  fps: number;
+}
+
+/** A speaker, headset or microphone that Windows lists as active. */
+export interface AudioDevice {
+  /** Windows' own id: opaque and stable. */
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export type AudioDirection = 'input' | 'output';
+
+/** The capture actions that can be bound to a global shortcut. */
+export type CaptureAction = 'fullscreen' | 'area';
+
+export interface CaptureEditResult {
+  sessionId: number;
+  dataUrl: string;
+  width: number;
+  height: number;
+  crop: EditRect;
+}
+
+export interface CaptureHotkeys {
+  fullscreen: string;
+  area: string;
+}
+
+export interface CaptureResult {
+  /** Fast preview data URL, ready to drop into an <img src>. */
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface EditRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type ErrorCode =
+  | 'failed'
+  | 'invalidInput'
+  | 'notAllowed'
+  | 'notConnected'
+  | 'notFound'
+  | 'notSaved'
+  | 'shortcutUnavailable'
+  | 'unsupported';
+
+export interface HotkeyResult {
+  action: CaptureAction;
+  accelerator: string;
+}
+
+/** A light that is plugged in. */
+export interface Light {
+  id: LightId;
+  name: string;
+  description: string;
+  /** Why Pane can see this light but not control it. */
+  disabledReason: string | null;
+  /** The last state Pane gave it. */
+  state: LightState | null;
+}
+
+/**
+ * Identifies one light: the key of its driver, then its device if the driver
+ * has several, as in `msi` or `dynamic:{device}`. Saved in settings files.
+ */
+export type LightId = string;
+
+export interface LightPreset {
+  name: string;
+  targets: LightPresetTarget[];
+}
+
+/** What a preset does to one light. */
+export interface LightPresetTarget {
+  key: LightId;
+  r: number;
+  g: number;
+  b: number;
+  brightness: number;
+  on: boolean;
+}
+
+export interface LightScan {
+  lights: Light[];
+  /** One text per driver that could not list its lights. */
+  problems: string[];
+}
+
+export interface LightState {
+  r: number;
+  g: number;
+  b: number;
+  brightness: number;
+  /**
+   * Tracks the last explicit on/off intent. Apply-color counts as `on`;
+   * only an explicit "Off" button press sets `on=false` (preserving the
+   * last color so the user sees it pre-selected next time).
+   */
+  on: boolean;
+}
+
+/** What Pane can change on a monitor. The gains set the white balance. */
+export type MonitorControl =
+  'brightness' | 'contrast' | 'redGain' | 'greenGain' | 'blueGain';
+
+/** The state of one control on a monitor. */
+export interface MonitorFeature {
+  value: number;
+  max: number;
+  /** False when the monitor doesn't expose this control. */
+  supported: boolean;
+}
+
+export interface MonitorInfo {
+  /** Enumeration index as a string — stable within a session. */
+  id: string;
+  name: string;
+  /**
+   * False when the monitor has not answered yet. Its values then mean
+   * nothing, and the UI should read again instead of showing them.
+   */
+  ready: boolean;
+  brightness: MonitorFeature;
+  contrast: MonitorFeature;
+  redGain: MonitorFeature;
+  greenGain: MonitorFeature;
+  blueGain: MonitorFeature;
+}
+
+/**
+ * A reusable target, stored as percentages so it applies across monitors with
+ * different ranges.
+ */
+export interface MonitorPreset {
+  name: string;
+  brightnessPct: number;
+  contrastPct: number;
+  redGainPct: number;
+  greenGainPct: number;
+  blueGainPct: number;
+}
 
 export interface ProcessMetrics {
   /** OS process ID — cross-reference with Task Manager. */
   pid: number;
-  /** ms elapsed from Rust main() entry to this IPC call (includes WebView2 init). */
+  /** Milliseconds since `StartTime` was captured. */
   startupElapsedMs: number;
-  /** Physical RAM in the working set, bytes. */
+  /** Physical RAM in the working set (bytes). */
   workingSetBytes: number;
-  /** Physical RAM in the working set, MB (pre-divided). */
+  /** Working set in MB (pre-divided for the frontend). */
   workingSetMb: number;
-  /** Virtual address space committed, bytes. */
+  /** Virtual address space committed (bytes). */
   virtualMemoryBytes: number;
-  /** Virtual address space committed, MB. */
+  /** Virtual memory in MB. */
   virtualMemoryMb: number;
 }
-
-export function getProcessMetrics() {
-  return invoke<ProcessMetrics>('get_process_metrics');
-}
-
-// ── Core infrastructure ───────────────────────────────────────────────────────
 
 export interface StartupResult {
   enabled: boolean;
   detail: string;
+}
+
+/** The volume of the default device. */
+export interface Volume {
+  /** 0..1 */
+  volume: number;
+  muted: boolean;
+}
+
+/** Sent to the UI when the volume changes from anywhere. */
+export interface VolumeChange extends Volume {
+  direction: AudioDirection;
+}
+
+export function getProcessMetrics() {
+  return invoke<ProcessMetrics>('get_process_metrics');
 }
 
 export function getRunAtStartup() {
@@ -36,67 +210,35 @@ export function setRunAtStartup(enabled: boolean) {
   return invoke<StartupResult>('set_run_at_startup', { enabled });
 }
 
+/** Windows returns from the sleep request only after the PC wakes up. */
 export function sleepComputer() {
   return invoke<void>('sleep_computer');
-}
-
-// ── Capture ───────────────────────────────────────────────────────────────────
-
-export interface CaptureResult {
-  /** PNG, base64-encoded, ready for <img src>. */
-  dataUrl: string;
-  width: number;
-  height: number;
-}
-
-export interface CaptureEditResult extends CaptureResult {
-  sessionId: number;
-  crop: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
 }
 
 export function captureFullscreen() {
   return invoke<CaptureResult>('capture_fullscreen');
 }
 
-export function captureRegion(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-) {
-  return invoke<CaptureResult>('capture_region', { x, y, width, height });
-}
-
+/** Fetched by the preview window after it opens. */
 export function takeLatestCapture() {
   return invoke<CaptureResult | null>('take_latest_capture');
 }
 
-/** Full-resolution capture for the enlarged preview (crisp when scaled up). */
+/**
+ * Full-resolution capture as a PNG data URL, for the enlarged preview. The card
+ * uses the cheap downscaled preview; the enlarged view fetches this on demand so
+ * it stays crisp when scaled up.
+ */
 export function takeLatestCaptureFull() {
   return invoke<CaptureResult>('take_latest_capture_full');
 }
 
-/** Full editor source plus the current crop rectangle. */
 export function takeLatestCaptureEdit() {
   return invoke<CaptureEditResult>('take_latest_capture_edit');
 }
 
-export function commitLatestCaptureEdit(
-  sessionId: number,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-) {
-  return invoke<void>('commit_latest_capture_edit', {
-    sessionId,
-    crop: { x, y, width, height },
-  });
+export function commitLatestCaptureEdit(sessionId: number, crop: EditRect) {
+  return invoke<void>('commit_latest_capture_edit', { sessionId, crop });
 }
 
 export function copyLatestCaptureToClipboard() {
@@ -107,24 +249,84 @@ export function saveLatestCaptureToDesktop() {
   return invoke<string>('save_latest_capture_to_desktop');
 }
 
-/** Persist an edited (e.g. resized) capture, given a PNG/JPEG data URL. */
-export function saveEditedCaptureToDesktop(dataUrl: string) {
-  return invoke<string>('save_edited_capture_to_desktop', { dataUrl });
-}
-
-/** Replace the latest capture with an edited PNG/JPEG data URL. */
+/**
+ * Replace the latest capture with an edited image from the image editor and
+ * ask the floating preview to refresh against the new capture state.
+ */
 export function replaceLatestCaptureWithEdit(dataUrl: string) {
   return invoke<void>('replace_latest_capture_with_edit', { dataUrl });
 }
 
-// ── Window helpers ────────────────────────────────────────────────────────────
+export function listLights() {
+  return invoke<LightScan>('list_lights');
+}
 
-export function showAreaSelector() {
-  return invoke<void>('show_area_selector');
+/** Returns what did not work when the light only partly followed. */
+export function setLight(
+  id: LightId,
+  r: number,
+  g: number,
+  b: number,
+  brightness: number,
+) {
+  return invoke<string | null>('set_light', { id, r, g, b, brightness });
+}
+
+export function turnOffLight(id: LightId) {
+  return invoke<void>('turn_off_light', { id });
+}
+
+export function getLightPresets() {
+  return invoke<LightPreset[]>('get_light_presets');
+}
+
+export function saveLightPreset(preset: LightPreset) {
+  return invoke<LightPreset[]>('save_light_preset', { preset });
+}
+
+export function deleteLightPreset(name: string) {
+  return invoke<LightPreset[]>('delete_light_preset', { name });
+}
+
+/** Returns one entry per light, with the error if it failed. */
+export function applyLightPreset(name: string) {
+  return invoke<[LightId, string | null][]>('apply_light_preset', { name });
+}
+
+/** Make the DX Light strip follow the colors of the main screen. */
+export function startAmbientSync(settings: AmbientSettings) {
+  return invoke<void>('start_ambient_sync', { settings });
+}
+
+export function stopAmbientSync() {
+  return invoke<void>('stop_ambient_sync');
+}
+
+/** Change a running loop without restarting it. Does nothing when none runs. */
+export function retuneAmbientSync(settings: AmbientSettings) {
+  return invoke<void>('retune_ambient_sync', { settings });
+}
+
+export function ambientSyncStatus() {
+  return invoke<boolean>('ambient_sync_status');
+}
+
+/** The persisted screen-sync settings, used to seed the UI sliders on load. */
+export function getAmbientSettings() {
+  return invoke<AmbientSettings>('get_ambient_settings');
+}
+
+/** Save the settings for the next start. Does not change a running loop. */
+export function saveAmbientSettings(settings: AmbientSettings) {
+  return invoke<void>('save_ambient_settings', { settings });
 }
 
 export function prepareCaptureWindows() {
   return invoke<void>('prepare_capture_windows');
+}
+
+export function showAreaSelector() {
+  return invoke<void>('show_area_selector');
 }
 
 export function showCapturePreview() {
@@ -135,12 +337,39 @@ export function previewReady() {
   return invoke<void>('preview_ready');
 }
 
-export function hideAreaSelector() {
-  return invoke<void>('hide_area_selector');
-}
-
 export function hideCapturePreview() {
   return invoke<void>('hide_capture_preview');
+}
+
+/**
+ * Hide the enlarged preview. Sync so it runs on the main thread and dismisses
+ * without an async-runtime hop — the close should feel instant. Called directly
+ * by the zoom window (Space/Escape/close button).
+ */
+export function hideCaptureZoom() {
+  return invoke<void>('hide_capture_zoom');
+}
+
+/** Toggle the enlarged preview. The card uses this so Space opens (or closes) it. */
+export function toggleCaptureZoom() {
+  return invoke<boolean>('toggle_capture_zoom');
+}
+
+/**
+ * Open the image editor for the latest capture. Reuses the warmed window when
+ * present, otherwise builds one, then centers, refreshes, and focuses it.
+ */
+export function showImageEditor() {
+  return invoke<void>('show_image_editor');
+}
+
+/** Hide the image editor. Sync so the close feels instant (no async-runtime hop). */
+export function hideImageEditor() {
+  return invoke<void>('hide_image_editor');
+}
+
+export function hideAreaSelector() {
+  return invoke<void>('hide_area_selector');
 }
 
 export function areaSelectorOrigin() {
@@ -160,43 +389,6 @@ export function toggleCapturePreview() {
   return invoke<boolean>('toggle_capture_preview');
 }
 
-/** Show the separate enlarged-preview window (controls-free, centered). */
-export function showCaptureZoom() {
-  return invoke<void>('show_capture_zoom');
-}
-
-export function hideCaptureZoom() {
-  return invoke<void>('hide_capture_zoom');
-}
-
-/** Toggle the enlarged-preview window; resolves to its new visibility. */
-export function toggleCaptureZoom() {
-  return invoke<boolean>('toggle_capture_zoom');
-}
-
-/** Open the image editor window for the latest capture. */
-export function showImageEditor() {
-  return invoke<void>('show_image_editor');
-}
-
-export function hideImageEditor() {
-  return invoke<void>('hide_image_editor');
-}
-
-// ── Hotkeys ───────────────────────────────────────────────────────────────────
-
-export type CaptureAction = 'fullscreen' | 'area';
-
-export interface HotkeyResult {
-  action: string;
-  accelerator: string;
-}
-
-export interface CaptureHotkeys {
-  fullscreen: string;
-  area: string;
-}
-
 export function getCaptureHotkeys() {
   return invoke<CaptureHotkeys>('get_capture_hotkeys');
 }
@@ -209,32 +401,6 @@ export function clearCaptureHotkey(action: CaptureAction) {
   return invoke<void>('clear_capture_hotkey', { action });
 }
 
-// ── Monitor controls (DDC/CI) ──────────────────────────────────────────────────
-
-/** What Pane can change on a monitor. The gains set the white balance. */
-export type MonitorControl =
-  'brightness' | 'contrast' | 'redGain' | 'greenGain' | 'blueGain';
-
-export interface MonitorFeature {
-  value: number;
-  /** The monitor's own maximum, often 100. */
-  max: number;
-  /** False when the monitor doesn't expose this control. */
-  supported: boolean;
-}
-
-export type MonitorInfo = Record<MonitorControl, MonitorFeature> & {
-  /** Stable while nothing is plugged in or out. */
-  id: string;
-  name: string;
-  /**
-   * False when the monitor has not answered yet. Its values then mean nothing:
-   * read again instead of showing them.
-   */
-  ready: boolean;
-};
-
-/** Read every control of every monitor. */
 export function listMonitors() {
   return invoke<MonitorInfo[]>('list_monitors');
 }
@@ -243,21 +409,10 @@ export function setMonitor(id: string, control: MonitorControl, value: number) {
   return invoke<void>('set_monitor', { id, control, value });
 }
 
-/** A reusable monitor target, stored as percentages (Rust `Preset`). */
-export interface MonitorPreset {
-  name: string;
-  brightnessPct: number;
-  contrastPct: number;
-  redGainPct: number;
-  greenGainPct: number;
-  blueGainPct: number;
-}
-
 export function getMonitorPresets() {
   return invoke<MonitorPreset[]>('get_monitor_presets');
 }
 
-/** Create or overwrite (by name) a preset; returns the updated list. */
 export function saveMonitorPreset(preset: MonitorPreset) {
   return invoke<MonitorPreset[]>('save_monitor_preset', { preset });
 }
@@ -266,183 +421,8 @@ export function deleteMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('delete_monitor_preset', { name });
 }
 
-/** Apply a preset to every capable monitor. */
 export function applyMonitorPreset(name: string) {
   return invoke<MonitorInfo[]>('apply_monitor_preset', { name });
-}
-
-// ── Lights ───────────────────────────────────────────────────────────────────
-
-export interface LightState {
-  r: number;
-  g: number;
-  b: number;
-  /** 0..1 */
-  brightness: number;
-  /** False means the user explicitly turned the light off (last color kept). */
-  on: boolean;
-}
-
-export interface Light {
-  /** The kind of light, then the device if there can be several: `dynamic:…`. */
-  id: string;
-  name: string;
-  description: string;
-  /** Why Pane can see this light but not control it. */
-  disabledReason: string | null;
-  /** The last state Pane gave it. */
-  state: LightState | null;
-}
-
-export interface LightScan {
-  lights: Light[];
-  /** One text per kind of light that could not be listed. */
-  problems: string[];
-}
-
-export function listLights() {
-  return invoke<LightScan>('list_lights');
-}
-
-/** Returns what did not work when the light only partly followed. */
-export function setLight(
-  id: string,
-  color: Pick<LightState, 'r' | 'g' | 'b'>,
-  brightness: number,
-) {
-  return invoke<string | null>('set_light', { id, ...color, brightness });
-}
-
-export function turnOffLight(id: string) {
-  return invoke<void>('turn_off_light', { id });
-}
-
-// ── Screen sync ──────────────────────────────────────────────────────────────
-
-/** Start driving the DX Light strip from the primary monitor's on-screen color. */
-export function startAmbientSync(
-  brightness: number,
-  saturation?: number,
-  warmth?: number,
-  zones?: number,
-  fps?: number,
-) {
-  return invoke<void>('start_ambient_sync', {
-    brightness,
-    saturation: saturation ?? null,
-    warmth: warmth ?? null,
-    zones: zones ?? null,
-    fps: fps ?? null,
-  });
-}
-
-export function stopAmbientSync() {
-  return invoke<void>('stop_ambient_sync');
-}
-
-/** Retune a running sync loop's brightness without restarting it. */
-export function setAmbientBrightness(brightness: number) {
-  return invoke<void>('set_ambient_brightness', { brightness });
-}
-
-/** Retune a running sync loop's saturation boost without restarting it. */
-export function setAmbientSaturation(saturation: number) {
-  return invoke<void>('set_ambient_saturation', { saturation });
-}
-
-/** Retune a running sync loop's white-balance warmth without restarting it. */
-export function setAmbientWarmth(warmth: number) {
-  return invoke<void>('set_ambient_warmth', { warmth });
-}
-
-/** Retune a running sync loop's zone count without restarting it. */
-export function setAmbientZones(zones: number) {
-  return invoke<void>('set_ambient_zones', { zones });
-}
-
-/** Retune a running sync loop's frame rate without restarting it. */
-export function setAmbientFps(fps: number) {
-  return invoke<void>('set_ambient_fps', { fps });
-}
-
-/**
- * Persisted screen-sync tuning, in the loop's internal units: `brightness` and
- * `saturation`/`warmth` are factors (not percentages), `zones`/`fps` are counts.
- */
-export interface AmbientSettings {
-  brightness: number;
-  saturation: number;
-  warmth: number;
-  zones: number;
-  fps: number;
-}
-
-/** Persisted screen-sync settings, used to seed the UI on load. */
-export function getAmbientSettings() {
-  return invoke<AmbientSettings>('get_ambient_settings');
-}
-
-/** Persist screen-sync settings so they survive restarts. */
-export function saveAmbientSettings(settings: AmbientSettings) {
-  return invoke<void>('save_ambient_settings', { settings });
-}
-
-export function ambientSyncStatus() {
-  return invoke<boolean>('ambient_sync_status');
-}
-
-// ── Light presets ────────────────────────────────────────────────────────────
-
-export interface LightPresetTarget {
-  key: string;
-  r: number;
-  g: number;
-  b: number;
-  brightness: number;
-  on: boolean;
-}
-
-export interface LightPreset {
-  name: string;
-  targets: LightPresetTarget[];
-}
-
-export function getLightPresets() {
-  return invoke<LightPreset[]>('get_light_presets');
-}
-
-export function saveLightPreset(preset: LightPreset) {
-  return invoke<LightPreset[]>('save_light_preset', { preset });
-}
-
-export function deleteLightPreset(name: string) {
-  return invoke<LightPreset[]>('delete_light_preset', { name });
-}
-
-export function applyLightPreset(name: string) {
-  return invoke<Array<[string, string | null]>>('apply_light_preset', { name });
-}
-
-// ── Sound ─────────────────────────────────────────────────────────────────────
-
-export type AudioDirection = 'input' | 'output';
-
-export interface AudioDevice {
-  /** Opaque Windows id, used to set the default. */
-  id: string;
-  name: string;
-  isDefault: boolean;
-}
-
-export interface Volume {
-  /** 0..1 */
-  volume: number;
-  muted: boolean;
-}
-
-/** Sent as `audio-volume-changed`, whatever app changed the volume. */
-export interface VolumeChange extends Volume {
-  direction: AudioDirection;
 }
 
 export function listAudioDevices(direction: AudioDirection) {
@@ -466,14 +446,8 @@ export function setMute(direction: AudioDirection, muted: boolean) {
   return invoke<void>('set_mute', { direction, muted });
 }
 
-// ── Accent popup ──────────────────────────────────────────────────────────────
-
 export function accentSelect(ch: string) {
   return invoke<void>('accent_select', { ch });
-}
-
-export function accentDismiss() {
-  return invoke<void>('accent_dismiss');
 }
 
 export function accentPopupReady() {

@@ -14,7 +14,7 @@
 
 use std::ffi::c_void;
 
-use pane_core::audio::{AudioDevice, Direction, Volume};
+use pane_core::audio::{AudioDevice, AudioDirection, Volume};
 use pane_core::{Error, Result};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
@@ -31,10 +31,10 @@ use windows::Win32::System::Variant::VT_LPWSTR;
 
 use policy_config::{IPolicyConfig, CLSID_POLICY_CONFIG_CLIENT};
 
-fn flow(direction: Direction) -> EDataFlow {
+fn flow(direction: AudioDirection) -> EDataFlow {
     match direction {
-        Direction::Input => eCapture,
-        Direction::Output => eRender,
+        AudioDirection::Input => eCapture,
+        AudioDirection::Output => eRender,
     }
 }
 
@@ -77,7 +77,7 @@ unsafe fn friendly_name(device: &windows::Win32::Media::Audio::IMMDevice) -> Opt
     propvariant_string(&prop)
 }
 
-pub fn devices(direction: Direction) -> Result<Vec<AudioDevice>> {
+pub fn devices(direction: AudioDirection) -> Result<Vec<AudioDevice>> {
     let flow = flow(direction);
     init_com();
     unsafe {
@@ -133,7 +133,7 @@ pub fn set_default(device_id: &str) -> Result<()> {
     }
 }
 
-fn endpoint_volume(direction: Direction) -> Result<IAudioEndpointVolume> {
+fn endpoint_volume(direction: AudioDirection) -> Result<IAudioEndpointVolume> {
     init_com();
     unsafe {
         let enumerator: IMMDeviceEnumerator =
@@ -146,7 +146,7 @@ fn endpoint_volume(direction: Direction) -> Result<IAudioEndpointVolume> {
     }
 }
 
-pub fn volume(direction: Direction) -> Result<Volume> {
+pub fn volume(direction: AudioDirection) -> Result<Volume> {
     let vol = endpoint_volume(direction)?;
     unsafe {
         let volume = vol.GetMasterVolumeLevelScalar().map_err(Error::failed)? as f64;
@@ -155,7 +155,7 @@ pub fn volume(direction: Direction) -> Result<Volume> {
     }
 }
 
-pub fn set_volume(direction: Direction, value: f64) -> Result<()> {
+pub fn set_volume(direction: AudioDirection, value: f64) -> Result<()> {
     let vol = endpoint_volume(direction)?;
     let level = value.clamp(0.0, 1.0) as f32;
     unsafe {
@@ -165,7 +165,7 @@ pub fn set_volume(direction: Direction, value: f64) -> Result<()> {
     Ok(())
 }
 
-pub fn set_mute(direction: Direction, muted: bool) -> Result<()> {
+pub fn set_mute(direction: AudioDirection, muted: bool) -> Result<()> {
     let vol = endpoint_volume(direction)?;
     unsafe {
         vol.SetMute(muted, std::ptr::null())
@@ -229,7 +229,7 @@ mod watch {
 
     use std::sync::{Arc, Mutex};
 
-    use pane_core::audio::{Direction, Volume, VolumeChange};
+    use pane_core::audio::{AudioDirection, Volume, VolumeChange};
     use tauri::{AppHandle, Emitter};
     use windows::core::{implement, Result, PCWSTR};
     use windows::Win32::Foundation::PROPERTYKEY;
@@ -249,7 +249,7 @@ mod watch {
     #[implement(IAudioEndpointVolumeCallback)]
     struct VolumeCallback {
         app: AppHandle,
-        direction: Direction,
+        direction: AudioDirection,
     }
 
     impl IAudioEndpointVolumeCallback_Impl for VolumeCallback_Impl {
@@ -302,9 +302,9 @@ mod watch {
             }
 
             let direction = if flow == eRender {
-                Direction::Output
+                AudioDirection::Output
             } else {
-                Direction::Input
+                AudioDirection::Input
             };
 
             let bound = unsafe {

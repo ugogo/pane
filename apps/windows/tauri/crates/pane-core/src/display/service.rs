@@ -5,7 +5,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use super::{Control, Feature, MonitorInfo, Preset};
+use super::{MonitorControl, MonitorFeature, MonitorInfo, MonitorPreset};
 use crate::{Error, ErrorCode, Result};
 
 /// One plugged-in monitor. Its settings travel over a slow and flaky side
@@ -14,9 +14,9 @@ pub trait Screen {
     fn name(&self) -> String;
 
     /// The value and maximum of a control, or `None` without an answer.
-    fn read(&mut self, control: Control) -> Option<(u16, u16)>;
+    fn read(&mut self, control: MonitorControl) -> Option<(u16, u16)>;
 
-    fn write(&mut self, control: Control, value: u16) -> Result<()>;
+    fn write(&mut self, control: MonitorControl, value: u16) -> Result<()>;
 }
 
 pub trait MonitorDriver: Send + Sync {
@@ -55,7 +55,7 @@ impl Monitors {
     }
 
     /// Set one control of one monitor. Values above its maximum are lowered.
-    pub fn set(&self, id: &str, control: Control, value: u16) -> Result<()> {
+    pub fn set(&self, id: &str, control: MonitorControl, value: u16) -> Result<()> {
         let index: usize = id.parse().map_err(|_| {
             let message = format!("invalid monitor id '{id}'");
             Error::new(ErrorCode::InvalidInput, message)
@@ -82,17 +82,20 @@ impl Monitors {
     /// Move the brightness of every monitor by `delta`.
     pub fn step_brightness(&self, delta: i32) -> Vec<MonitorInfo> {
         self.change_all(|control, feature| {
-            (control == Control::Brightness).then(|| feature.stepped(delta))
+            (control == MonitorControl::Brightness).then(|| feature.stepped(delta))
         })
     }
 
-    pub fn apply(&self, preset: &Preset) -> Vec<MonitorInfo> {
+    pub fn apply(&self, preset: &MonitorPreset) -> Vec<MonitorInfo> {
         self.change_all(|control, feature| Some(feature.from_pct(preset.pct(control))))
     }
 
     /// Set each control to what `target` returns for it. A monitor that
     /// refuses keeps its value and does not stop the others.
-    fn change_all(&self, target: impl Fn(Control, &Feature) -> Option<u16>) -> Vec<MonitorInfo> {
+    fn change_all(
+        &self,
+        target: impl Fn(MonitorControl, &MonitorFeature) -> Option<u16>,
+    ) -> Vec<MonitorInfo> {
         let mut known = self.known();
 
         if known.is_empty() {
@@ -102,7 +105,7 @@ impl Monitors {
         let mut screens = self.driver.connected();
 
         for (monitor, screen) in known.iter_mut().zip(&mut screens) {
-            for control in Control::ALL {
+            for control in MonitorControl::ALL {
                 let feature = monitor.feature(control);
 
                 if !feature.supported {
@@ -136,7 +139,7 @@ impl Monitors {
 }
 
 fn read_monitor(index: usize, screen: &mut dyn Screen) -> MonitorInfo {
-    let brightness = read_control(screen, Control::Brightness, FIRST_READ_TRIES);
+    let brightness = read_control(screen, MonitorControl::Brightness, FIRST_READ_TRIES);
     let ready = brightness.supported;
     let tries = if ready { NEXT_READ_TRIES } else { 1 };
     let mut read = |control| read_control(screen, control, tries);
@@ -145,22 +148,22 @@ fn read_monitor(index: usize, screen: &mut dyn Screen) -> MonitorInfo {
         id: index.to_string(),
         ready,
         brightness,
-        contrast: read(Control::Contrast),
-        red_gain: read(Control::RedGain),
-        green_gain: read(Control::GreenGain),
-        blue_gain: read(Control::BlueGain),
+        contrast: read(MonitorControl::Contrast),
+        red_gain: read(MonitorControl::RedGain),
+        green_gain: read(MonitorControl::GreenGain),
+        blue_gain: read(MonitorControl::BlueGain),
         name: screen.name(),
     }
 }
 
-fn read_control(screen: &mut dyn Screen, control: Control, tries: u8) -> Feature {
+fn read_control(screen: &mut dyn Screen, control: MonitorControl, tries: u8) -> MonitorFeature {
     for attempt in 0..tries {
         if attempt > 0 {
             std::thread::sleep(PAUSE_BETWEEN_TRIES);
         }
 
         if let Some((value, max)) = screen.read(control) {
-            return Feature {
+            return MonitorFeature {
                 value,
                 max,
                 supported: true,
@@ -168,7 +171,7 @@ fn read_control(screen: &mut dyn Screen, control: Control, tries: u8) -> Feature
         }
     }
 
-    Feature {
+    MonitorFeature {
         value: 0,
         max: 100,
         supported: false,
@@ -185,7 +188,7 @@ mod tests {
 
     #[derive(Default)]
     struct FakeMonitor {
-        controls: HashMap<Control, (u16, u16)>,
+        controls: HashMap<MonitorControl, (u16, u16)>,
         /// How many reads fail before the monitor answers.
         asleep_for: usize,
         reads: usize,
@@ -201,7 +204,7 @@ mod tests {
             format!("Monitor {}", self.1)
         }
 
-        fn read(&mut self, control: Control) -> Option<(u16, u16)> {
+        fn read(&mut self, control: MonitorControl) -> Option<(u16, u16)> {
             let monitor = &mut self.0.lock().unwrap()[self.1];
             monitor.reads += 1;
 
@@ -212,7 +215,7 @@ mod tests {
             monitor.controls.get(&control).copied()
         }
 
-        fn write(&mut self, control: Control, value: u16) -> Result<()> {
+        fn write(&mut self, control: MonitorControl, value: u16) -> Result<()> {
             let monitor = &mut self.0.lock().unwrap()[self.1];
 
             if monitor.refuses_writes {
@@ -236,7 +239,7 @@ mod tests {
         }
     }
 
-    fn monitor(controls: &[(Control, u16, u16)]) -> FakeMonitor {
+    fn monitor(controls: &[(MonitorControl, u16, u16)]) -> FakeMonitor {
         FakeMonitor {
             controls: controls
                 .iter()
@@ -251,14 +254,14 @@ mod tests {
         (Monitors::new(Box::new(FakeDriver(desk.clone()))), desk)
     }
 
-    fn value(desk: &Desk, index: usize, control: Control) -> u16 {
+    fn value(desk: &Desk, index: usize, control: MonitorControl) -> u16 {
         desk.lock().unwrap()[index].controls[&control].0
     }
 
     #[test]
     fn a_scan_tells_a_missing_control_from_a_sleeping_monitor() {
         let (monitors, desk) = desk(vec![
-            monitor(&[(Control::Brightness, 70, 100)]),
+            monitor(&[(MonitorControl::Brightness, 70, 100)]),
             monitor(&[]),
         ]);
 
@@ -277,7 +280,7 @@ mod tests {
 
     #[test]
     fn a_monitor_that_wakes_up_slowly_is_read() {
-        let mut slow = monitor(&[(Control::Brightness, 70, 100)]);
+        let mut slow = monitor(&[(MonitorControl::Brightness, 70, 100)]);
         slow.asleep_for = 3;
         let (monitors, _) = desk(vec![slow]);
 
@@ -286,49 +289,52 @@ mod tests {
 
     #[test]
     fn setting_a_control_stays_in_range_and_is_remembered() {
-        let (monitors, desk) = desk(vec![monitor(&[(Control::Brightness, 70, 80)])]);
+        let (monitors, desk) = desk(vec![monitor(&[(MonitorControl::Brightness, 70, 80)])]);
         monitors.scan();
-        monitors.set("0", Control::Brightness, 200).unwrap();
+        monitors.set("0", MonitorControl::Brightness, 200).unwrap();
 
-        assert_eq!(value(&desk, 0, Control::Brightness), 80);
+        assert_eq!(value(&desk, 0, MonitorControl::Brightness), 80);
         assert_eq!(monitors.step_brightness(-10)[0].brightness.value, 70);
     }
 
     #[test]
     fn setting_tells_why_it_failed() {
-        let mut stuck = monitor(&[(Control::Brightness, 70, 100)]);
+        let mut stuck = monitor(&[(MonitorControl::Brightness, 70, 100)]);
         stuck.refuses_writes = true;
         let (monitors, desk) = desk(vec![stuck]);
         monitors.scan();
 
         let code = |id: &str, control| monitors.set(id, control, 1).unwrap_err().code;
 
-        assert_eq!(code("x", Control::Brightness), ErrorCode::InvalidInput);
-        assert_eq!(code("1", Control::Brightness), ErrorCode::NotFound);
-        assert_eq!(code("0", Control::Contrast), ErrorCode::Unsupported);
-        assert_eq!(code("0", Control::Brightness), ErrorCode::Failed);
+        assert_eq!(
+            code("x", MonitorControl::Brightness),
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(code("1", MonitorControl::Brightness), ErrorCode::NotFound);
+        assert_eq!(code("0", MonitorControl::Contrast), ErrorCode::Unsupported);
+        assert_eq!(code("0", MonitorControl::Brightness), ErrorCode::Failed);
 
         desk.lock().unwrap().clear();
-        assert_eq!(code("0", Control::Brightness), ErrorCode::NotFound);
+        assert_eq!(code("0", MonitorControl::Brightness), ErrorCode::NotFound);
     }
 
     #[test]
     fn a_brightness_key_works_before_the_first_scan() {
         let (monitors, desk) = desk(vec![monitor(&[
-            (Control::Brightness, 70, 100),
-            (Control::Contrast, 50, 100),
+            (MonitorControl::Brightness, 70, 100),
+            (MonitorControl::Contrast, 50, 100),
         ])]);
 
         assert_eq!(monitors.step_brightness(10)[0].brightness.value, 80);
-        assert_eq!(value(&desk, 0, Control::Brightness), 80);
-        assert_eq!(value(&desk, 0, Control::Contrast), 50);
+        assert_eq!(value(&desk, 0, MonitorControl::Brightness), 80);
+        assert_eq!(value(&desk, 0, MonitorControl::Contrast), 50);
     }
 
     #[test]
     fn a_preset_reaches_every_monitor_that_accepts_it() {
         let controls = [
-            (Control::Brightness, 70, 200),
-            (Control::BlueGain, 100, 100),
+            (MonitorControl::Brightness, 70, 200),
+            (MonitorControl::BlueGain, 100, 100),
         ];
 
         let mut stuck = monitor(&controls);
@@ -338,7 +344,7 @@ mod tests {
 
         assert_eq!(after[0].brightness.value, 70);
         assert_eq!(after[1].brightness.value, 60);
-        assert_eq!(value(&desk, 1, Control::Brightness), 60);
-        assert_eq!(value(&desk, 1, Control::BlueGain), 32);
+        assert_eq!(value(&desk, 1, MonitorControl::Brightness), 60);
+        assert_eq!(value(&desk, 1, MonitorControl::BlueGain), 32);
     }
 }

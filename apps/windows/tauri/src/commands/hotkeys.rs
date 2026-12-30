@@ -218,7 +218,7 @@ async fn dispatch_hotkey_capture(app: AppHandle, action: CaptureAction) -> Resul
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyResult {
-    pub action: String,
+    pub action: CaptureAction,
     pub accelerator: String,
 }
 
@@ -251,7 +251,7 @@ pub fn set_capture_hotkey(
     change_hotkey(&app, action, binding)?;
 
     Ok(HotkeyResult {
-        action: action.as_str().into(),
+        action,
         accelerator,
     })
 }

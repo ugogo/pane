@@ -8,16 +8,13 @@
 //! unaffected.
 
 #[cfg(windows)]
-pub use imp::{commit_char, dismiss, is_enabled, mark_ready, register, set_enabled};
+pub use imp::{commit_char, is_enabled, mark_ready, register, set_enabled};
 
 #[cfg(not(windows))]
 pub fn register(_app: tauri::AppHandle) {}
 
 #[cfg(not(windows))]
 pub fn commit_char(_ch: char) {}
-
-#[cfg(not(windows))]
-pub fn dismiss() {}
 
 #[cfg(not(windows))]
 pub fn is_enabled() -> bool {
@@ -172,7 +169,7 @@ mod imp {
             .accents
             .update_even_if_unsaved(|saved| saved.enabled = enabled);
         if !enabled {
-            dismiss();
+            close_popup();
         } else {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -219,11 +216,6 @@ mod imp {
                 let _ = w.eval(format!("window.__accentSel&&window.__accentSel({next})"));
             }
         }
-    }
-
-    /// Called by the `accent_dismiss` Tauri command (click-away).
-    pub fn dismiss() {
-        close_popup();
     }
 
     /// Shared teardown: clears pending state, hides the popup, and — only if the

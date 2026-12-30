@@ -73,7 +73,7 @@ const BLACK_FLOOR: f64 = 16.0;
 /// (not percentages), `zones`/`fps` are counts.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct Settings {
+pub struct AmbientSettings {
     pub brightness: f64,
     pub saturation: f64,
     pub warmth: f64,
@@ -81,7 +81,7 @@ pub struct Settings {
     pub fps: u32,
 }
 
-impl Default for Settings {
+impl Default for AmbientSettings {
     fn default() -> Self {
         Self {
             brightness: DEFAULT_BRIGHTNESS,
@@ -93,7 +93,7 @@ impl Default for Settings {
     }
 }
 
-impl Settings {
+impl AmbientSettings {
     /// Clamp every field into its valid range.
     pub fn sanitized(self) -> Self {
         Self {
@@ -344,12 +344,12 @@ mod tests {
 
     #[test]
     fn settings_fill_in_missing_fields_and_stay_in_range() {
-        let saved: Settings = serde_json::from_str(r#"{"brightness":3,"fps":500}"#).unwrap();
+        let saved: AmbientSettings = serde_json::from_str(r#"{"brightness":3,"fps":500}"#).unwrap();
 
-        let expected = Settings {
+        let expected = AmbientSettings {
             brightness: 1.0,
             fps: MAX_FPS,
-            ..Settings::default()
+            ..AmbientSettings::default()
         };
 
         assert_eq!(saved.sanitized(), expected);

@@ -1226,7 +1226,12 @@ async function saveEdit(
   // The background only shows in the padding margin, so a gradient with no
   // padding has no visible effect — a plain crop can still take the fast path.
   if (annotations.length === 0 && paddingPx(padding) <= 0) {
-    await commitLatestCaptureEdit(sessionId, crop.x, crop.y, crop.w, crop.h);
+    await commitLatestCaptureEdit(sessionId, {
+      x: crop.x,
+      y: crop.y,
+      width: crop.w,
+      height: crop.h,
+    });
     return;
   }
 

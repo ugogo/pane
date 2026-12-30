@@ -3,11 +3,11 @@ import { listen } from '@tauri-apps/api/event';
 import { createFileRoute } from '@tanstack/react-router';
 import { Button } from '@pickle-ui/react/button';
 import { Text } from '@pickle-ui/react/text';
-import { accentPopupReady, accentSelect } from '@/lib/commands';
-
-interface AccentPayload {
-  accents: string[];
-}
+import {
+  accentPopupReady,
+  accentSelect,
+  type AccentPayload,
+} from '@/lib/commands';
 
 interface AccentPopupSearch {
   chars?: string;

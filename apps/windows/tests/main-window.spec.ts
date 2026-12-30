@@ -28,6 +28,9 @@ test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
   await pane.goTo('Sound');
 
   await expect
+    .poll(() => pane.calls('retune_ambient_sync'))
+    .toEqual([{ settings: expect.objectContaining({ brightness: 0.61 }) }]);
+  await expect
     .poll(() => pane.calls('save_ambient_settings'))
     .toEqual([{ settings: expect.objectContaining({ brightness: 0.61 }) }]);
 

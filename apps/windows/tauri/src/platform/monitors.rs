@@ -2,7 +2,7 @@
 //! Windows has no built-in way to change the brightness of an external monitor.
 
 use ddc::Ddc;
-use pane_core::display::{Control, MonitorDriver, Screen};
+use pane_core::display::{MonitorControl, MonitorDriver, Screen};
 use pane_core::{Error, Result};
 
 pub struct DdcMonitors;
@@ -26,12 +26,12 @@ impl Screen for DdcScreen {
         self.0.description()
     }
 
-    fn read(&mut self, control: Control) -> Option<(u16, u16)> {
+    fn read(&mut self, control: MonitorControl) -> Option<(u16, u16)> {
         let answer = self.0.get_vcp_feature(code(control)).ok()?;
         Some((answer.value(), answer.maximum()))
     }
 
-    fn write(&mut self, control: Control, value: u16) -> Result<()> {
+    fn write(&mut self, control: MonitorControl, value: u16) -> Result<()> {
         self.0
             .set_vcp_feature(code(control), value)
             .map_err(Error::failed)
@@ -39,12 +39,12 @@ impl Screen for DdcScreen {
 }
 
 /// The control's number in the DDC/CI standard (its "VCP code").
-fn code(control: Control) -> u8 {
+fn code(control: MonitorControl) -> u8 {
     match control {
-        Control::Brightness => 0x10,
-        Control::Contrast => 0x12,
-        Control::RedGain => 0x16,
-        Control::GreenGain => 0x18,
-        Control::BlueGain => 0x1A,
+        MonitorControl::Brightness => 0x10,
+        MonitorControl::Contrast => 0x12,
+        MonitorControl::RedGain => 0x16,
+        MonitorControl::GreenGain => 0x18,
+        MonitorControl::BlueGain => 0x1A,
     }
 }

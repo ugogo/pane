@@ -58,6 +58,7 @@ pnpm run lint:fix       # eslint . --fix --max-warnings 0
 pnpm run format         # prettier --write .
 pnpm run format:check   # prettier --check .
 pnpm run rust:fmt       # cargo fmt
+pnpm run commands:gen   # update src/lib/commands.ts from the Rust commands
 pnpm run rust:clippy    # cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -155,6 +156,16 @@ Some modules in `commands/` still mix these; split them when you change them.
 To support a new kind of light, implement `LightDriver` in `platform/` and add it to `services/lights.rs`. The Lights page, presets, sleep and wake then work without changes.
 
 The drivers are traits in `pane-core` (`LightDriver`, `MonitorDriver`), so its tests use fake devices.
+
+### Commands in TypeScript
+
+`apps/windows/src/lib/commands.ts` is generated from the Rust source; never edit it. After changing a command, or a type that one uses, run:
+
+```powershell
+pnpm run commands:gen
+```
+
+A test in `pane-core` fails when the file is out of date. A type that reaches the UI needs a name that no other Rust type has (`MonitorPreset`, not `Preset`). An event payload that no command uses goes in `MORE_TYPES` in `crates/pane-core/tests/typescript.rs`.
 
 ### Errors
 

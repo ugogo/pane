@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use super::{LightId, LightState, LightStates, Preset, Target};
+use super::{LightId, LightPreset, LightPresetTarget, LightState, LightStates};
 use crate::store::StoredValue;
 use crate::{Error, ErrorCode, Result};
 
@@ -44,7 +44,7 @@ pub struct Light {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Scan {
+pub struct LightScan {
     pub lights: Vec<Light>,
     /// One text per driver that could not list its lights.
     pub problems: Vec<String>,
@@ -64,7 +64,7 @@ impl<'a> Lights<'a> {
         Self { drivers, states }
     }
 
-    pub fn scan(&self) -> Scan {
+    pub fn scan(&self) -> LightScan {
         let states = self.states.get();
         let mut lights = Vec::new();
         let mut problems = Vec::new();
@@ -79,7 +79,7 @@ impl<'a> Lights<'a> {
             }
         }
 
-        Scan { lights, problems }
+        LightScan { lights, problems }
     }
 
     /// Give a light a color and remember it. Returns what did not work when the
@@ -163,7 +163,7 @@ impl<'a> Lights<'a> {
         outcomes
     }
 
-    pub fn apply(&self, preset: &Preset) -> Outcomes {
+    pub fn apply(&self, preset: &LightPreset) -> Outcomes {
         preset
             .targets
             .iter()
@@ -171,7 +171,7 @@ impl<'a> Lights<'a> {
             .collect()
     }
 
-    fn apply_target(&self, target: &Target) -> Result<()> {
+    fn apply_target(&self, target: &LightPresetTarget) -> Result<()> {
         let id = &target.key;
 
         let connected = self
@@ -315,8 +315,8 @@ mod tests {
         }
     }
 
-    fn target(key: &str, on: bool) -> Target {
-        Target {
+    fn target(key: &str, on: bool) -> LightPresetTarget {
+        LightPresetTarget {
             key: id(key),
             r: 1,
             g: 2,
@@ -431,7 +431,7 @@ mod tests {
             &states,
         );
 
-        let preset = Preset {
+        let preset = LightPreset {
             name: "Film".into(),
             targets: vec![
                 target("msi", true),
