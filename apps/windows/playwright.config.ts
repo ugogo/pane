@@ -18,6 +18,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
+    timezoneId: 'UTC',
     // Draw text the same way on every Linux machine.
     launchOptions: {
       args: ['--font-render-hinting=none', '--disable-lcd-text'],

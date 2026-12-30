@@ -1,5 +1,5 @@
 use pane_core::lights::{LightChange, LightId, LightPreset, LightScan, LightState};
-use pane_core::presets::{self, Deleted};
+use pane_core::presets::Undo;
 use pane_core::Result;
 use serde::Serialize;
 use tauri::AppHandle;
@@ -9,12 +9,13 @@ use crate::services::lights::{apply_preset, lights};
 use crate::settings::settings;
 use crate::tray;
 
-static DELETED: Deleted<LightPreset> = Deleted::new();
+static UNDO: Undo<LightPreset> = Undo::new();
 
 /// What a preset did to one light: it has a new state, or an error.
 #[derive(Serialize)]
 pub struct LightPresetResult {
     pub id: LightId,
+    pub name: String,
     pub state: Option<LightState>,
     pub error: Option<String>,
     /// What did not work, when the light only partly followed.
@@ -23,15 +24,19 @@ pub struct LightPresetResult {
 
 impl LightPresetResult {
     fn new(id: LightId, outcome: Result<LightChange>) -> Self {
+        let name = lights().name(&id);
+
         match outcome {
             Ok(LightChange { state, warning }) => Self {
                 id,
+                name,
                 state: Some(state),
                 error: None,
                 warning,
             },
             Err(e) => Self {
                 id,
+                name,
                 state: None,
                 error: Some(e.message),
                 warning: None,
@@ -41,8 +46,12 @@ impl LightPresetResult {
 }
 
 #[tauri::command]
-pub async fn list_lights() -> Result<LightScan> {
-    LIGHTS.run(|| Ok(lights().scan())).await
+pub async fn list_lights(app: AppHandle) -> Result<LightScan> {
+    let scan = LIGHTS.run(|| Ok(lights().scan())).await?;
+
+    // Its switch for screen sync comes and goes with the strip.
+    tray::refresh(&app);
+    Ok(scan)
 }
 
 #[tauri::command]
@@ -69,9 +78,7 @@ pub async fn save_light_preset(app: AppHandle, name: String) -> Result<Vec<Light
         .run(move || {
             let preset = lights().preset(&name)?;
 
-            settings()
-                .light_presets
-                .update(|saved| presets::upsert(saved, preset))
+            UNDO.save(&settings().light_presets, preset)
         })
         .await?;
 
@@ -82,18 +89,18 @@ pub async fn save_light_preset(app: AppHandle, name: String) -> Result<Vec<Light
 #[tauri::command]
 pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>> {
     let presets = LIGHTS
-        .run(move || DELETED.delete(&settings().light_presets, &name))
+        .run(move || UNDO.delete(&settings().light_presets, &name))
         .await?;
 
     tray::refresh(&app);
     Ok(presets)
 }
 
-/// Takes the last deletion of this preset back.
+/// Takes back the last deletion or replacement of this preset.
 #[tauri::command]
 pub async fn restore_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>> {
     let presets = LIGHTS
-        .run(move || DELETED.restore(&settings().light_presets, &name))
+        .run(move || UNDO.restore(&settings().light_presets, &name))
         .await?;
 
     tray::refresh(&app);

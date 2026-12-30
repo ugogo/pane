@@ -52,8 +52,12 @@ export function AccentPage() {
             <Key>â</Key>, or <Key>ä</Key>.
           </Text>
           <Text tone="muted">
-            Press number keys <Key>1</Key>, <Key>2</Key>, or <Key>3</Key> to
-            pick a variant, or <Key>Esc</Key> to dismiss without typing.
+            Click a variant or press its number. Or move with <Key>←</Key> and{' '}
+            <Key>→</Key>, then press <Key>Enter</Key>. <Key>Esc</Key> closes the
+            picker without a change.
+          </Text>
+          <Text tone="muted">
+            These letters have variants: A, C, E, I, N, O, S, U, Y and Z.
           </Text>
         </YStack>
       </div>

@@ -21,8 +21,10 @@ import { queryKeys } from '@/lib/query-keys';
 import { useNotify } from '@/lib/use-notify';
 import { CaptureCard } from './capture-card';
 import { FolderCard } from './folder-card';
+import { OptionCards } from './option-cards';
 import { keyLabels } from './shortcut';
 import { useCaptureFolder } from './use-capture-folder';
+import { useCaptureOptions } from './use-capture-options';
 
 const captures = [
   {
@@ -65,6 +67,7 @@ export function CapturePage() {
   const queryClient = useQueryClient();
   const { notifyError } = useNotify();
   const folder = useCaptureFolder();
+  const options = useCaptureOptions();
 
   const query = useQuery({
     queryKey: queryKeys.captureHotkeys,
@@ -105,7 +108,7 @@ export function CapturePage() {
     onError: notifyError,
   });
 
-  if (query.isPending || folder.isPending) {
+  if (query.isPending || folder.isPending || options.isPending) {
     return <PageSpinner />;
   }
 
@@ -134,6 +137,7 @@ export function CapturePage() {
         ))}
       </Grid>
 
+      <OptionCards />
       <FolderCard />
 
       <SettingCard

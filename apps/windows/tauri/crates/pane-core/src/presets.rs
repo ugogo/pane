@@ -1,6 +1,6 @@
 //! Lists of presets that the user saves under a name. Names ignore case.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -23,7 +23,7 @@ fn not_found(name: &str) -> Error {
 }
 
 /// Replace the preset with the same name, or add a new one at the end.
-pub fn upsert<T: Named>(presets: &mut Vec<T>, preset: T) {
+fn upsert<T: Named>(presets: &mut Vec<T>, preset: T) {
     match presets
         .iter_mut()
         .find(|existing| is_named(*existing, preset.name()))
@@ -33,13 +33,38 @@ pub fn upsert<T: Named>(presets: &mut Vec<T>, preset: T) {
     }
 }
 
-/// The presets that were deleted since Pane started, and where each one stood, so
-/// that the user can take a deletion back.
-pub struct Deleted<T>(Mutex<Vec<(usize, T)>>);
+/// The presets that were deleted or replaced since Pane started, so that the user
+/// can take that back.
+pub struct Undo<T>(Mutex<Vec<Lost<T>>>);
 
-impl<T: Named + Clone + DeserializeOwned + Serialize> Deleted<T> {
+#[derive(Clone)]
+enum Lost<T> {
+    /// With the place where it stood.
+    Deleted(usize, T),
+    Replaced(T),
+}
+
+impl<T> Lost<T> {
+    fn preset(&self) -> &T {
+        match self {
+            Self::Deleted(_, preset) | Self::Replaced(preset) => preset,
+        }
+    }
+}
+
+impl<T: Named + Clone + DeserializeOwned + Serialize> Undo<T> {
     pub const fn new() -> Self {
         Self(Mutex::new(Vec::new()))
+    }
+
+    /// Replaces the preset with the same name, or adds a new one. Returns every
+    /// preset.
+    pub fn save(&self, saved: &StoredValue<Vec<T>>, preset: T) -> Result<Vec<T>> {
+        let replaced = find(&saved.get(), preset.name()).ok().cloned();
+        let presets = saved.update(|presets| upsert(presets, preset))?;
+
+        self.lost().extend(replaced.map(Lost::Replaced));
+        Ok(presets)
     }
 
     /// Returns the presets that are left.
@@ -51,34 +76,42 @@ impl<T: Named + Clone + DeserializeOwned + Serialize> Deleted<T> {
         };
 
         let left = saved.update(|presets| drop(presets.remove(at)))?;
-        self.0.lock().unwrap().push((at, presets[at].clone()));
+        self.lost().push(Lost::Deleted(at, presets[at].clone()));
         Ok(left)
     }
 
     /// Puts the preset back as it was. Returns every preset.
     pub fn restore(&self, saved: &StoredValue<Vec<T>>, name: &str) -> Result<Vec<T>> {
-        if find(&saved.get(), name).is_ok() {
-            return Err(Error::new(
-                ErrorCode::InvalidInput,
-                format!("There is already another preset \"{name}\"."),
-            ));
-        }
+        let mut lost = self.lost();
 
-        let mut deleted = self.0.lock().unwrap();
-
-        let last = deleted
+        let last = lost
             .iter()
-            .rposition(|(_, preset)| is_named(preset, name))
+            .rposition(|lost| is_named(lost.preset(), name))
             .ok_or_else(|| not_found(name))?;
 
-        let (at, preset) = deleted[last].clone();
-        let presets = saved.update(|presets| presets.insert(at.min(presets.len()), preset))?;
-        deleted.remove(last);
+        let presets = match lost[last].clone() {
+            Lost::Deleted(..) if find(&saved.get(), name).is_ok() => {
+                return Err(Error::new(
+                    ErrorCode::InvalidInput,
+                    format!("There is already another preset \"{name}\"."),
+                ));
+            }
+            Lost::Deleted(at, preset) => {
+                saved.update(|presets| presets.insert(at.min(presets.len()), preset))?
+            }
+            Lost::Replaced(preset) => saved.update(|presets| upsert(presets, preset))?,
+        };
+
+        lost.remove(last);
         Ok(presets)
+    }
+
+    fn lost(&self) -> MutexGuard<'_, Vec<Lost<T>>> {
+        self.0.lock().unwrap()
     }
 }
 
-impl<T: Named + Clone + DeserializeOwned + Serialize> Default for Deleted<T> {
+impl<T: Named + Clone + DeserializeOwned + Serialize> Default for Undo<T> {
     fn default() -> Self {
         Self::new()
     }
@@ -148,28 +181,48 @@ mod tests {
         let saved = StoredValue::open(temp_folder().join("presets.json"));
         let all = vec![preset("Day", 1), preset("Night", 2), preset("Film", 3)];
         saved.update(|presets| *presets = all.clone()).unwrap();
-        let deleted = Deleted::new();
+        let undo = Undo::new();
 
         let left = vec![preset("Day", 1), preset("Film", 3)];
-        assert_eq!(deleted.delete(&saved, "NIGHT"), Ok(left.clone()));
-        assert_eq!(deleted.delete(&saved, "Night"), Ok(left));
+        assert_eq!(undo.delete(&saved, "NIGHT"), Ok(left.clone()));
+        assert_eq!(undo.delete(&saved, "Night"), Ok(left));
 
-        assert_eq!(deleted.restore(&saved, "Night"), Ok(all.clone()));
-        assert!(deleted.restore(&saved, "Night").is_err());
+        assert_eq!(undo.restore(&saved, "Night"), Ok(all.clone()));
+        assert!(undo.restore(&saved, "Night").is_err());
         assert_eq!(saved.get(), all);
     }
 
     #[test]
     fn a_deleted_preset_never_replaces_a_newer_one() {
         let saved = StoredValue::<Vec<Preset>>::open(temp_folder().join("presets.json"));
-        let deleted = Deleted::new();
+        let undo = Undo::new();
 
         saved.update(|all| all.push(preset("Day", 1))).unwrap();
-        deleted.delete(&saved, "Day").unwrap();
+        undo.delete(&saved, "Day").unwrap();
         saved.update(|all| all.push(preset("day", 2))).unwrap();
 
-        assert!(deleted.restore(&saved, "Day").is_err());
+        assert!(undo.restore(&saved, "Day").is_err());
         assert_eq!(saved.get(), [preset("day", 2)]);
+    }
+
+    #[test]
+    fn a_replaced_preset_gets_its_old_values_back() {
+        let saved = StoredValue::<Vec<Preset>>::open(temp_folder().join("presets.json"));
+        let undo = Undo::new();
+
+        undo.save(&saved, preset("Day", 1)).unwrap();
+        undo.save(&saved, preset("Night", 1)).unwrap();
+        assert!(undo.restore(&saved, "Day").is_err(), "it was new");
+
+        undo.save(&saved, preset("day", 2)).unwrap();
+        let restored = undo.restore(&saved, "day").unwrap();
+        assert_eq!(restored, [preset("Day", 1), preset("Night", 1)]);
+
+        // Each undo takes back the last thing that happened to it.
+        undo.save(&saved, preset("Day", 2)).unwrap();
+        undo.delete(&saved, "Day").unwrap();
+        assert_eq!(undo.restore(&saved, "Day").unwrap()[0], preset("Day", 2));
+        assert_eq!(undo.restore(&saved, "Day").unwrap()[0], preset("Day", 1));
     }
 
     #[test]

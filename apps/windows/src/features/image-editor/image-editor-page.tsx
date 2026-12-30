@@ -5,6 +5,8 @@ import { ChildWindowTitlebar } from '@/components/shell/child-window-titlebar';
 import {
   finishEdit as closeAfterEdit,
   hideImageEditor,
+  getEditorSettings,
+  saveEditorSettings,
   takeLatestCaptureEdit,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
@@ -12,6 +14,7 @@ import { loadImage } from '@/lib/load-image';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { DiscardDialog } from './discard-dialog';
 import { EditorPanel } from './editor-panel';
+import { toSettings, toStyle, type Style } from './editor-settings';
 import { EditorStage } from './editor-stage';
 import {
   editorReducer,
@@ -35,6 +38,14 @@ async function takeCapture(): Promise<{ capture: Capture; crop: Rect }> {
   };
 }
 
+/** How the editor was left. Without that it still works, with its defaults. */
+function readStyle(): Promise<Style> {
+  return getEditorSettings().then(toStyle, (e) => {
+    console.error(e);
+    return initialState;
+  });
+}
+
 /** What makes the editor drop the current edit. */
 type Leaving = 'close' | 'next-capture';
 
@@ -47,8 +58,22 @@ async function finishEdit(
   await closeAfterEdit(copies ? id : null);
 }
 
+/** The controls wait for the style, which would undo a change made before it. */
 export function ImageEditorPage() {
-  const [state, dispatch] = useReducer(editorReducer, initialState);
+  const [style, setStyle] = useState<Style | null>(null);
+
+  useEffect(() => {
+    void readStyle().then(setStyle);
+  }, []);
+
+  return style ? <ImageEditor style={style} /> : null;
+}
+
+function ImageEditor({ style }: { style: Style }) {
+  const [state, dispatch] = useReducer(editorReducer, {
+    ...initialState,
+    ...style,
+  });
   const { capture, error } = state;
   const isLoading = useRef(false);
   /** Waits for the user to decide about unsaved changes. */
@@ -74,9 +99,18 @@ export function ImageEditorPage() {
   const loadFirst = useEffectEvent(load);
   useEffect(() => loadFirst(), []);
 
+  function keepStyle() {
+    void saveEditorSettings(toSettings(state)).catch(showError);
+  }
+
   function go(to: Leaving) {
-    if (to === 'next-capture') load();
-    else void hideImageEditor();
+    if (to === 'next-capture') {
+      load();
+      return;
+    }
+
+    keepStyle();
+    void hideImageEditor();
   }
 
   /** Runs what would lose unsaved changes, or asks first. */
@@ -102,6 +136,7 @@ export function ImageEditorPage() {
 
     finishEdit(capture, state, copies).then(() => {
       dispatch({ type: 'saved' });
+      keepStyle();
       setLeaving(null);
     }, showError);
   }

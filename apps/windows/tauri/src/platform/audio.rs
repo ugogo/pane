@@ -227,6 +227,7 @@ pub fn start_watch(app: tauri::AppHandle) {
 mod watch {
     #![allow(non_snake_case)]
 
+    use pane_core::problem;
     use std::sync::{Arc, Mutex};
 
     use pane_core::audio::{AudioDirection, Volume, VolumeChange};
@@ -381,7 +382,7 @@ mod watch {
                 match unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) } {
                     Ok(e) => e,
                     Err(e) => {
-                        eprintln!("[audio-watch] enumerator: {e}");
+                        problem!("[audio-watch] enumerator: {e}");
                         return;
                     }
                 };
@@ -408,7 +409,7 @@ mod watch {
             }
             .into();
             if let Err(e) = unsafe { enumerator.RegisterEndpointNotificationCallback(&client) } {
-                eprintln!("[audio-watch] register notify: {e}");
+                problem!("[audio-watch] register notify: {e}");
             }
 
             // Keep COM and every registration alive for the life of the process.

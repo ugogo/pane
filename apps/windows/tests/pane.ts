@@ -53,6 +53,18 @@ class Pane {
     return this.page.getByRole('slider', { name }).first();
   }
 
+  /** The browser drops a key that comes before it has drawn the slider. */
+  async pressSlider(name: string, key: string) {
+    await this.slider(name).waitFor();
+    await this.page.evaluate(
+      () =>
+        new Promise((resume) => {
+          requestAnimationFrame(() => requestAnimationFrame(resume));
+        }),
+    );
+    await this.slider(name).press(key);
+  }
+
   /** The arguments of every call made to a command so far. */
   calls(command: string) {
     return this.#calls

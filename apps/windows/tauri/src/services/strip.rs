@@ -13,6 +13,10 @@ pub fn strip() -> &'static Strip {
     &STRIP
 }
 
+pub fn is_connected() -> bool {
+    dx_light::is_connected().unwrap_or(false)
+}
+
 /// The strip as one of the lights on the Lights page.
 pub struct StripLight;
 

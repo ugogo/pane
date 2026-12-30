@@ -1,18 +1,29 @@
 use pane_core::screen_sync::AmbientSettings;
 use pane_core::Result;
+use tauri::AppHandle;
 
 use crate::hardware::LIGHTS;
 use crate::services::screen_sync;
+use crate::tray;
 
 /// Make the DX Light strip follow the colors of the main screen.
 #[tauri::command]
-pub async fn start_ambient_sync(settings: AmbientSettings) -> Result<()> {
-    LIGHTS.run(move || screen_sync::turn_on(settings)).await
+pub async fn start_ambient_sync(app: AppHandle, settings: AmbientSettings) -> Result<()> {
+    let handle = app.clone();
+
+    let started = LIGHTS
+        .run(move || screen_sync::turn_on(&handle, settings))
+        .await;
+
+    tray::refresh(&app);
+    started
 }
 
 #[tauri::command]
-pub async fn stop_ambient_sync() -> Result<()> {
-    LIGHTS.run(screen_sync::turn_off).await
+pub async fn stop_ambient_sync(app: AppHandle) -> Result<()> {
+    let stopped = LIGHTS.run(screen_sync::turn_off).await;
+    tray::refresh(&app);
+    stopped
 }
 
 /// Change a running loop without restarting it. Does nothing when none runs.

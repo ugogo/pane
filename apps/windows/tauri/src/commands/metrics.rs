@@ -1,3 +1,4 @@
+use pane_core::problems::{self, Problem};
 use pane_core::{Error, Result};
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -50,6 +51,12 @@ pub async fn get_process_metrics(start_time: State<'_, StartTime>) -> Result<Pro
     let startup_ms = start_time.took.get().map(|took| took.as_millis() as u64);
 
     SYSTEM.run(move || read_process_metrics(startup_ms)).await
+}
+
+/// What went wrong in the background since Pane started, the latest first.
+#[tauri::command]
+pub fn get_recent_problems() -> Vec<Problem> {
+    problems::recent()
 }
 
 fn read_process_metrics(startup_ms: Option<u64>) -> Result<ProcessMetrics> {

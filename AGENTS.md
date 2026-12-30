@@ -99,6 +99,7 @@ against it, with a fake Rust backend. Run
   would refuse: a command that is missing from `lib.rs` or belongs to another
   window.
 - Add a reply to `tests/fake-data.ts` for a new command that returns data.
+- Press a key on a slider with `pane.pressSlider`: the browser drops one that comes before it has drawn the slider.
 
 ## UI Guidelines
 
@@ -138,7 +139,7 @@ Button variants: `default` for the one main action of a card, `outline` for the 
 ### Folders
 
 - `src/features/<module>/` holds the page of a module, its hooks and its calculations. A file in `src/routes/` only connects a URL to a page.
-- `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it.
+- `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it, and have no query client.
 - To add a module, add its route there and its entry in `components/shell/modules.ts`.
 - A stylesheet lies next to the only component that uses it.
 - `components/shell/use-outside-changes.ts` updates the pages when the tray, a key or Windows changes something. A page does not listen itself.
@@ -175,6 +176,7 @@ These modules own a decision that several threads or pages need. Ask them; don't
 - `pane-core/src/accents.rs`: what a key press does while a letter is held. The keyboard hook only carries it out.
 - `pane-core/src/startup.rs`: whether Pane starts in the tray.
 - `pane-core/src/tray.rs`: what the items of the tray menu do. Call `tray::refresh` when something that the menu lists has changed.
+- `pane-core/src/presets.rs`: `Undo` saves, deletes and brings back presets. Don't change a list of presets without it.
 - `services/restore.rs`: bringing the lights and screen sync back after a start or a wake-up, with further tries for a slow USB device.
 - `services/capture_flow.rs`: which window a capture shows in, and where its errors go.
 - `Lights::preset` and `Monitors::preset`: what a saved preset holds. A page only sends a name, and shows the state that a command returns.
@@ -192,6 +194,8 @@ A test in `pane-core` fails when the file is out of date. A type that reaches th
 ### Errors
 
 Return `pane_core::Result`. Give an error a precise `ErrorCode` when the UI or a test could act on it; otherwise use `.map_err(Error::failed)`, or `?` on a text. In the frontend, call commands through `src/lib/invoke.ts` and show errors with `formatAppError`, never `String(error)`.
+
+Report what goes wrong in the background, where nobody waits for it, with `pane_core::problem!` instead of `eprintln!`. The Diagnostics page lists it.
 
 ### Sync commands deadlock window creation
 

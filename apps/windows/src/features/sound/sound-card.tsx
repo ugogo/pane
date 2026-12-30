@@ -6,7 +6,7 @@ import { XStack } from '@pickle-ui/react/x-stack';
 import { LabeledSlider } from '@/components/labeled-slider';
 import type { AudioDirection, Volume } from '@/lib/commands';
 import { AudioDeviceRow } from './audio-device-row';
-import { orderDevices, useFavorites } from './favorites';
+import { orderDevices } from './favorites';
 import type { Sound } from './sound-query';
 import { toPercent } from './volume';
 
@@ -28,20 +28,23 @@ const directions = {
 export function SoundCard({
   direction,
   sound: { devices, volume },
+  favorites,
   busy,
   onSelect,
+  onToggleFavorite,
   onMute,
   onVolume,
 }: {
   direction: AudioDirection;
   sound: Sound;
+  favorites: Set<string>;
   busy: boolean;
   onSelect: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
   onMute: (volume: Volume) => void;
   onVolume: (volume: Volume) => void;
 }) {
   const { label, muteLabel, icon, mutedIcon } = directions[direction];
-  const { favorites, toggle } = useFavorites(direction);
 
   return (
     <Card>
@@ -66,7 +69,7 @@ export function SoundCard({
                 onSelect={() => {
                   if (!device.isDefault) onSelect(device.id);
                 }}
-                onToggleFavorite={() => toggle(device.id)}
+                onToggleFavorite={() => onToggleFavorite(device.id)}
               />
             ))}
           </div>

@@ -6,14 +6,16 @@ import { expect, test } from './pane';
 const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
 
 /** What a preset did to a light. */
-const reached = (id: string, state: LightState) => ({
+const reached = (id: string, name: string, state: LightState) => ({
   id,
+  name,
   state,
   error: null,
   warning: null,
 });
 const busyStrip = {
   id: 'dxlight',
+  name: 'DX Light strip',
   state: null,
   error: 'device is busy',
   warning: null,
@@ -112,12 +114,15 @@ test('a light is saved in a preset with its last change', async ({
 });
 
 test('a preset reports the lights that failed', async ({ pane, page }) => {
-  pane.reply('apply_light_preset', [reached('msi', blue), busyStrip]);
+  pane.reply('apply_light_preset', [
+    reached('msi', 'MSI motherboard', blue),
+    busyStrip,
+  ]);
   await pane.open('lights');
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
   await expect(
-    page.getByText('Applied 1/2; failed: dxlight (device is busy)'),
+    page.getByText('Applied 1/2; failed: DX Light strip (device is busy)'),
   ).toBeVisible();
 });
 
@@ -126,11 +131,13 @@ test('a preset tells that the strip follows the screen for now', async ({
   page,
 }) => {
   const warning = 'It shows this once screen sync stops.';
-  pane.reply('apply_light_preset', [{ ...reached('dxlight', blue), warning }]);
+  pane.reply('apply_light_preset', [
+    { ...reached('dxlight', 'DX Light strip', blue), warning },
+  ]);
   await pane.open('lights');
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
-  await expect(page.getByText(`dxlight: ${warning}`)).toBeVisible();
+  await expect(page.getByText(`DX Light strip: ${warning}`)).toBeVisible();
 });
 
 test('screen sync that goes on by itself shows on the page', async ({
@@ -211,7 +218,10 @@ test('a card shows what a preset gave its light', async ({ pane, page }) => {
 
   await strip.brightness.press('ArrowLeft');
 
-  pane.reply('apply_light_preset', [reached('msi', blue), busyStrip]);
+  pane.reply('apply_light_preset', [
+    reached('msi', 'MSI motherboard', blue),
+    busyStrip,
+  ]);
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
   await expect(msi.brightness).toHaveValue('30');
@@ -234,4 +244,17 @@ test('a refresh shows what changed outside the card', async ({
   pane.reply('list_lights', lightsWith({ ...blue, brightness: 0, on: false }));
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(msi.power).not.toBeChecked();
+});
+
+test('the page reads the lights again when the window reopens', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('lights');
+  const { power } = lightCard(page, 'MSI motherboard');
+  await expect(power).toBeChecked();
+
+  pane.reply('list_lights', lightsWith({ ...blue, on: false }));
+  await pane.emit('window-reopened');
+  await expect(power).not.toBeChecked();
 });

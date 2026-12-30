@@ -56,6 +56,15 @@ export interface CaptureImage {
   url: string;
   width: number;
   height: number;
+  /** What did not work, such as copying it. */
+  problem: string | null;
+}
+
+/** What happens with each new capture. */
+export interface CaptureOptions {
+  /** Puts it on the clipboard at once. */
+  copy: boolean;
+  sound: boolean;
 }
 
 /** In pixels of the capture. */
@@ -64,6 +73,15 @@ export interface CropArea {
   y: number;
   width: number;
   height: number;
+}
+
+/** The page knows the tools and the backgrounds, and ignores a name that it does not. */
+export interface EditorSettings {
+  tool: string;
+  color: string;
+  strokeWidth: number;
+  padding: number;
+  background: string;
 }
 
 export type ErrorCode =
@@ -113,6 +131,7 @@ export interface LightPreset {
 /** What a preset did to one light: it has a new state, or an error. */
 export interface LightPresetResult {
   id: LightId;
+  name: string;
   state: LightState | null;
   error: string | null;
   /** What did not work, when the light only partly followed. */
@@ -196,6 +215,14 @@ export interface MonitorPresetResult {
   refused: string[];
 }
 
+export interface Problem {
+  text: string;
+  /** The last time, in milliseconds since 1970. */
+  at: number;
+  /** How often it happened. */
+  count: number;
+}
+
 export interface ProcessMetrics {
   /** OS process ID — cross-reference with Task Manager. */
   pid: number;
@@ -230,6 +257,11 @@ export interface VolumeChange extends Volume {
 
 export function getProcessMetrics() {
   return invoke<ProcessMetrics>('get_process_metrics');
+}
+
+/** What went wrong in the background since Pane started, the latest first. */
+export function getRecentProblems() {
+  return invoke<Problem[]>('get_recent_problems');
 }
 
 export function getRunAtStartup() {
@@ -283,6 +315,23 @@ export function saveCapture(id: number) {
 /** Shows the file that was saved last in Explorer. */
 export function showSavedCapture() {
   return invoke<void>('show_saved_capture');
+}
+
+export function getCaptureOptions() {
+  return invoke<CaptureOptions>('get_capture_options');
+}
+
+export function setCaptureOptions(options: CaptureOptions) {
+  return invoke<CaptureOptions>('set_capture_options', { options });
+}
+
+/** How the editor was left. */
+export function getEditorSettings() {
+  return invoke<EditorSettings>('get_editor_settings');
+}
+
+export function saveEditorSettings(settings: EditorSettings) {
+  return invoke<void>('save_editor_settings', { settings });
 }
 
 export function getCaptureFolder() {
@@ -345,7 +394,7 @@ export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
 }
 
-/** Takes the last deletion of this preset back. */
+/** Takes back the last deletion or replacement of this preset. */
 export function restoreLightPreset(name: string) {
   return invoke<LightPreset[]>('restore_light_preset', { name });
 }
@@ -480,7 +529,7 @@ export function deleteMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('delete_monitor_preset', { name });
 }
 
-/** Takes the last deletion of this preset back. */
+/** Takes back the last deletion or replacement of this preset. */
 export function restoreMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('restore_monitor_preset', { name });
 }
@@ -496,6 +545,15 @@ export function listAudioDevices(direction: AudioDirection) {
 /** Whether the device plays or records is part of its id. */
 export function setDefaultAudioDevice(deviceId: string) {
   return invoke<void>('set_default_audio_device', { deviceId });
+}
+
+/** The ids of the devices that come first in the lists. */
+export function getFavoriteDevices() {
+  return invoke<string[]>('get_favorite_devices');
+}
+
+export function setFavoriteDevices(ids: string[]) {
+  return invoke<string[]>('set_favorite_devices', { ids });
 }
 
 export function getVolume(direction: AudioDirection) {

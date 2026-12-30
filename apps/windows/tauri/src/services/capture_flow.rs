@@ -1,6 +1,7 @@
 //! From the moment a capture is asked for until its windows close again. Commands and
 //! shortcuts both start here.
 
+use pane_core::problem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use crate::hardware::CAPTURE;
 use crate::platform::capture_sound;
 use crate::popups::{self, Popup};
 use crate::services::captures::{self, captures};
+use crate::settings::settings;
 
 /// How long Windows takes to fade a window or a menu out.
 pub const FADE_OUT: Duration = Duration::from_millis(250);
@@ -23,6 +25,21 @@ fn failure() -> MutexGuard<'static, Option<Error>> {
     static FAILURE: Mutex<Option<Error>> = Mutex::new(None);
 
     FAILURE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The number of a capture that could not be copied by itself, and why.
+fn not_copied() -> MutexGuard<'static, Option<(u64, String)>> {
+    static NOT_COPIED: Mutex<Option<(u64, String)>> = Mutex::new(None);
+
+    NOT_COPIED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What did not work with a capture that is there.
+pub fn problem_with(id: u64) -> Option<String> {
+    not_copied()
+        .as_ref()
+        .filter(|(capture, _)| *capture == id)
+        .map(|(_, problem)| problem.clone())
 }
 
 /// Loads the windows in the background, so that the first use of each is fast.
@@ -51,8 +68,8 @@ pub async fn run_shortcut(app: &AppHandle, action: CaptureAction) {
 }
 
 pub async fn take_screen(app: &AppHandle) -> Result<()> {
-    CAPTURE.run(captures::take_screen).await?;
-    show_new_capture(app)
+    let id = CAPTURE.run(captures::take_screen).await?;
+    show_new_capture(app, id).await
 }
 
 /// For the button in the main window, which would otherwise be in the picture.
@@ -66,9 +83,9 @@ pub async fn take_screen_behind_pane(app: &AppHandle) -> Result<()> {
     let taken = CAPTURE.run(captures::take_screen).await;
     let shown = main.show().map_err(Error::failed);
 
-    taken?;
+    let id = taken?;
     shown?;
-    show_new_capture(app)
+    show_new_capture(app, id).await
 }
 
 /// Lets the user draw the area to capture.
@@ -92,28 +109,46 @@ pub async fn take_area(app: &AppHandle, area: (i32, i32, u32, u32)) -> Result<()
 
     let taken = CAPTURE
         .run(move || captures::take_area(x, y, width, height))
-        .await
-        .and_then(|()| show_new_capture(app));
+        .await;
 
-    if let Err(e) = taken {
+    let shown = match taken {
+        Ok(id) => show_new_capture(app, id).await,
+        Err(e) => Err(e),
+    };
+
+    if let Err(e) = shown {
         show_failure(app, e);
     }
 
     Ok(())
 }
 
-fn show_new_capture(app: &AppHandle) -> Result<()> {
+async fn show_new_capture(app: &AppHandle, id: u64) -> Result<()> {
+    let options = settings().capture_options.get();
     *failure() = None;
-    capture_sound::play_capture_sound(app);
-    show_preview(app)
+
+    if options.sound {
+        capture_sound::play_capture_sound(app);
+    }
+
+    show_preview(app)?;
+
+    if options.copy {
+        if let Err(e) = CAPTURE.run(move || captures::copy(id)).await {
+            *not_copied() = Some((id, format!("Not copied: {}", e.message)));
+            popups::refresh(app, Popup::CapturePreview)?;
+        }
+    }
+
+    Ok(())
 }
 
 fn show_failure(app: &AppHandle, error: Error) {
-    eprintln!("[capture] failed: {error}");
+    problem!("[capture] failed: {error}");
     *failure() = Some(error);
 
     if let Err(e) = show_preview(app) {
-        eprintln!("[capture] could not show why: {e}");
+        problem!("[capture] could not show why: {e}");
     }
 }
 
@@ -172,13 +207,36 @@ pub fn toggle_zoom(app: &AppHandle) -> Result<bool> {
 
 pub fn hide_zoom(app: &AppHandle) -> Result<()> {
     popups::hide(app, Popup::CaptureZoom)?;
+    focus_card(app);
+    Ok(())
+}
 
-    // The next press of the space bar has to reach the card.
+/// The user clicked elsewhere, where the zoom would be in the way.
+pub fn zoom_lost_focus(app: &AppHandle) {
+    let app = app.clone();
+
+    tauri::async_runtime::spawn(async move {
+        // The focus also moves within the window, for example when it is dragged.
+        tokio::time::sleep(Duration::from_millis(150)).await;
+
+        let is_left = popups::find(&app, Popup::CaptureZoom)
+            .is_some_and(|zoom| !zoom.is_focused().unwrap_or(true));
+
+        if is_left {
+            let _ = popups::hide(&app, Popup::CaptureZoom);
+        }
+    });
+}
+
+/// The next key has to reach the card, such as the space bar or Ctrl+C.
+fn focus_card(app: &AppHandle) {
+    if !popups::is_visible(app, Popup::CapturePreview) {
+        return;
+    }
+
     if let Some(card) = popups::find(app, Popup::CapturePreview) {
         let _ = card.set_focus();
     }
-
-    Ok(())
 }
 
 pub fn open_editor(app: &AppHandle) -> Result<()> {
@@ -194,7 +252,9 @@ pub async fn finish_edit(app: &AppHandle, copy: Option<u64>) -> Result<()> {
     }
 
     popups::hide(app, Popup::ImageEditor)?;
-    popups::refresh(app, Popup::CapturePreview)
+    popups::refresh(app, Popup::CapturePreview)?;
+    focus_card(app);
+    Ok(())
 }
 
 /// The window does not close by itself, because the page first asks what to do with

@@ -93,7 +93,7 @@ test('an error in the editor lies above the handles of the crop', async ({
   pane.fail('finish_edit', 'The disk is full. '.repeat(10));
   await page.setViewportSize({ width: 560, height: 420 });
   await pane.open('image-editor');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
 
   const alert = page.getByRole('alert');
   await expect(alert).toBeVisible();

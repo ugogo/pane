@@ -11,6 +11,8 @@ pub enum TrayAction {
     /// By name.
     LightPreset(String),
     LightsOff,
+    /// Turns it on or off.
+    ScreenSync,
     /// By the id of the device.
     SoundOutput(String),
     Quit,
@@ -29,6 +31,7 @@ impl TrayAction {
             Self::MonitorPreset(name) => format!("{MONITOR_PRESET}:{name}"),
             Self::LightPreset(name) => format!("{LIGHT_PRESET}:{name}"),
             Self::LightsOff => "lights-off".into(),
+            Self::ScreenSync => "screen-sync".into(),
             Self::SoundOutput(device) => format!("{SOUND_OUTPUT}:{device}"),
             Self::Quit => "quit".into(),
         }
@@ -51,6 +54,7 @@ impl TrayAction {
             Self::CaptureArea,
             Self::CaptureScreen,
             Self::LightsOff,
+            Self::ScreenSync,
             Self::Quit,
         ]
         .into_iter()
@@ -76,6 +80,7 @@ mod tests {
             TrayAction::MonitorPreset("Day: bright".into()),
             TrayAction::LightPreset("quit".into()),
             TrayAction::LightsOff,
+            TrayAction::ScreenSync,
             TrayAction::SoundOutput("{0.0.0}.{a:b}".into()),
             TrayAction::Quit,
         ] {

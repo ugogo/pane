@@ -102,6 +102,12 @@ impl Screen {
     }
 }
 
+/// Where to act as if the caret was, for an app that does not tell: near the bottom
+/// of its window, where chats and terminals have it.
+pub fn assumed_caret(left: i32, top: i32, right: i32, bottom: i32) -> (i32, i32) {
+    (left + (right - left) / 2, bottom - (bottom - top) / 8)
+}
+
 /// One of the monitors. Its place is in physical pixels, because each monitor can
 /// have its own scale.
 #[derive(Clone, Copy, Debug)]
@@ -154,6 +160,11 @@ mod tests {
         height: 1000.0,
         work_bottom: 960.0,
     };
+
+    #[test]
+    fn an_app_that_hides_its_caret_gets_the_accents_near_its_bottom() {
+        assert_eq!(assumed_caret(-1000, 100, -200, 900), (-600, 800));
+    }
 
     fn placement(x: f64, y: f64, width: f64, height: f64) -> Placement {
         Placement {

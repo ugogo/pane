@@ -60,16 +60,18 @@ export function previewReducer(
       const isOpen = phase !== 'hidden' && phase !== 'closing';
 
       if (isOpen && action.capture.url === (next ?? capture)?.url) {
-        return { ...state, error: null };
+        return { ...state, error: action.capture.problem };
       }
 
+      const error = action.capture.problem;
+
       return isOpen && phase !== 'painting' && capture
-        ? { phase: 'shrinking', capture, next: action.capture, error: null }
+        ? { phase: 'shrinking', capture, next: action.capture, error }
         : {
             phase: 'painting',
             capture: action.capture,
             next: null,
-            error: null,
+            error,
           };
     }
 

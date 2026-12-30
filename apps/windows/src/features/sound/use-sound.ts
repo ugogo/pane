@@ -19,7 +19,7 @@ const queryKey = queryKeys.sound;
 export function useSound() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey, queryFn: fetchSound });
-  const { schedule } = useDebouncedWrite();
+  const { schedule } = useDebouncedWrite({ live: true });
   const { notifyError } = useNotify();
 
   const selectDevice = useMutation({
@@ -53,9 +53,9 @@ export function useSound() {
     changeVolume(direction: AudioDirection, volume: Volume) {
       showVolume(direction, volume);
 
-      schedule(direction, () => {
-        void setVolume(direction, volume.volume).catch(notifyError);
-      });
+      schedule(direction, () =>
+        setVolume(direction, volume.volume).catch(notifyError),
+      );
     },
 
     changeMute(direction: AudioDirection, volume: Volume) {

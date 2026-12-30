@@ -42,6 +42,7 @@ export interface EditorState {
   /** The rest stays the same from one capture to the next. */
   tool: Tool;
   color: string;
+  /** As it looks on an image of `STROKE_BASE` pixels: see `strokeScale`. */
   strokeWidth: number;
   /** The width of the background around the crop. */
   padding: number;
@@ -150,7 +151,7 @@ export function editorReducer(
       return restyle({ ...state, strokeWidth: action.width }, (annotation) =>
         annotation.kind === 'highlight'
           ? annotation
-          : { ...annotation, width: action.width },
+          : { ...annotation, width: action.width * strokeScale(capture) },
       );
 
     case 'set-padding':
@@ -186,7 +187,8 @@ export function editorReducer(
     case 'draw': {
       if (!capture) return state;
       const { id, kind, start, point } = action;
-      const style = { id, color: state.color, width: state.strokeWidth };
+      const width = state.strokeWidth * strokeScale(capture);
+      const style = { id, color: state.color, width };
 
       return {
         ...state,
@@ -308,8 +310,28 @@ function restyle(
 }
 
 /** A highlight has no stroke. */
-export function widthOf(annotation: Annotation) {
+function widthOf(annotation: Annotation) {
   return annotation.kind === 'highlight' ? null : annotation.width;
+}
+
+/** The longest side of an image where one step of the stroke is one pixel. */
+const STROKE_BASE = 1280;
+
+/** So that a stroke looks the same on a small capture and on a 4K screen. */
+function strokeScale(capture: Capture | null) {
+  if (!capture) return 1;
+  const { width, height } = capture.size;
+
+  return Math.max(width, height) / STROKE_BASE;
+}
+
+/** What the slider shows: null for a highlight. */
+export function shownStroke(state: EditorState) {
+  const selected = selectedAnnotation(state);
+  if (!selected) return state.strokeWidth;
+  const width = widthOf(selected);
+
+  return width && Math.round(width / strokeScale(state.capture));
 }
 
 function replace({ annotations }: Edit, next: Annotation) {

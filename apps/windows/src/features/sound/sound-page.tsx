@@ -2,6 +2,7 @@ import { Button } from '@pickle-ui/react/button';
 import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/page-spinner';
 import { PageStatus } from '@/components/page-status';
+import { useFavorites } from './favorites';
 import { SoundCard } from './sound-card';
 import { useSound } from './use-sound';
 
@@ -16,8 +17,9 @@ export function SoundPage() {
     sound,
     status,
   } = useSound();
+  const favorites = useFavorites();
 
-  if (loading) {
+  if (loading || favorites.loading) {
     return <PageSpinner />;
   }
 
@@ -38,8 +40,10 @@ export function SoundPage() {
               key={direction}
               direction={direction}
               sound={sound[direction]}
-              busy={busy}
+              favorites={favorites.favorites}
+              busy={busy || favorites.busy}
               onSelect={selectDevice}
+              onToggleFavorite={favorites.toggle}
               onMute={(volume) => changeMute(direction, volume)}
               onVolume={(volume) => changeVolume(direction, volume)}
             />

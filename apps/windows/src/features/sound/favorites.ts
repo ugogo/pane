@@ -1,39 +1,63 @@
-import { useState } from 'react';
-import type { AudioDevice, AudioDirection } from '@/lib/commands';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getFavoriteDevices,
+  setFavoriteDevices,
+  type AudioDevice,
+} from '@/lib/commands';
+import { queryKeys } from '@/lib/query-keys';
+import { useNotify } from '@/lib/use-notify';
 
-/** The devices marked as a favorite, by id, kept in this browser profile. */
-export function useFavorites(direction: AudioDirection) {
-  const key = `pane.audio.favorites.${direction}`;
-  const [favorites, setFavorites] = useState(() => read(key));
+const queryKey = queryKeys.favoriteDevices;
+
+/** The devices marked as a favorite, by id. The tray menu lists them first too. */
+export function useFavorites() {
+  const queryClient = useQueryClient();
+  const { notifyError } = useNotify();
+  const query = useQuery({ queryKey, queryFn: readFavorites });
+
+  const save = useMutation({
+    mutationFn: setFavoriteDevices,
+    onSuccess: (saved: string[]) => queryClient.setQueryData(queryKey, saved),
+    onError: notifyError,
+  });
+
+  const favorites = new Set(query.data);
 
   function toggle(id: string) {
     const next = new Set(favorites);
     if (!next.delete(id)) next.add(id);
 
-    setFavorites(next);
-    write(key, next);
+    save.mutate([...next]);
   }
 
-  return { favorites, toggle };
+  return { favorites, toggle, busy: save.isPending, loading: query.isPending };
 }
 
-function read(key: string): Set<string> {
+/** Pane used to keep them in the browser profile, for each direction. */
+const oldKeys = ['output', 'input'].map(
+  (direction) => `pane.audio.favorites.${direction}`,
+);
+
+async function readFavorites() {
+  const saved = await getFavoriteDevices();
+  const old = oldKeys.flatMap(readOld);
+  if (old.length === 0) return saved;
+
+  const all = await setFavoriteDevices([...new Set([...saved, ...old])]);
+  oldKeys.forEach((key) => localStorage.removeItem(key));
+
+  return all;
+}
+
+function readOld(key: string): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
 
     return Array.isArray(saved)
-      ? new Set(saved.filter((id) => typeof id === 'string'))
-      : new Set();
+      ? saved.filter((id) => typeof id === 'string')
+      : [];
   } catch {
-    return new Set();
-  }
-}
-
-function write(key: string, favorites: Set<string>) {
-  try {
-    localStorage.setItem(key, JSON.stringify([...favorites]));
-  } catch {
-    // Without storage, favorites last until the page closes.
+    return [];
   }
 }
 

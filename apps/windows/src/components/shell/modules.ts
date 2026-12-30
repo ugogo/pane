@@ -31,7 +31,7 @@ export const modules = [
   {
     path: '/lights',
     title: 'Lights',
-    description: 'Supported lighting hardware.',
+    description: 'Colors, presets and screen sync.',
     icon: LightbulbIcon,
   },
   {
@@ -49,7 +49,7 @@ export const modules = [
   {
     path: '/diagnostics',
     title: 'Diagnostics',
-    description: 'Memory, startup timing, and process ID.',
+    description: 'Memory, startup time and recent problems.',
     icon: ActivityIcon,
   },
 ] as const;

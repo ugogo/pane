@@ -1,3 +1,4 @@
+use pane_core::problem;
 use std::sync::LazyLock;
 
 use pane_core::lights::{LightChange, LightState, Lights, Outcomes};
@@ -40,7 +41,7 @@ pub fn turn_all_off() -> Result<Outcomes<LightState>> {
 pub fn log_failures(action: &str, outcomes: Outcomes) {
     for (id, outcome) in outcomes {
         if let Err(e) = outcome {
-            eprintln!("[lights] {action} {id} failed: {e}");
+            problem!("[lights] {action} {id} failed: {e}");
         }
     }
 }

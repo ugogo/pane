@@ -4,6 +4,7 @@
 //!
 //! Windows calls this on a thread of its own, and waits for it before it sleeps.
 
+use pane_core::problem;
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::{mpsc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -67,7 +68,7 @@ fn sleep() {
 
     // Right here: Windows may not run another thread in time.
     if let Err(e) = strip().sleep() {
-        eprintln!("[sleep] could not turn off the strip: {e}");
+        problem!("[sleep] could not turn off the strip: {e}");
     }
 
     let (tx, rx) = mpsc::channel();
@@ -79,7 +80,7 @@ fn sleep() {
     });
 
     if rx.recv_timeout(Duration::from_millis(1_800)).is_err() {
-        eprintln!("[sleep] timed out waiting for lights to turn off");
+        problem!("[sleep] timed out waiting for lights to turn off");
     }
 }
 
@@ -95,7 +96,7 @@ fn wake() {
             .run(|| {
                 if cycle().is_current(wake_up) {
                     if let Err(e) = strip().wake() {
-                        eprintln!("[wake] could not reach the strip: {e}");
+                        problem!("[wake] could not reach the strip: {e}");
                     }
                 }
 
@@ -104,7 +105,7 @@ fn wake() {
             .await;
 
         if let Err(e) = woken {
-            eprintln!("[wake] could not wake the strip: {e}");
+            problem!("[wake] could not wake the strip: {e}");
         }
 
         // It does nothing when the PC sleeps again.

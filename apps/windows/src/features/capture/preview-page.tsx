@@ -30,6 +30,8 @@ import './preview.css';
 
 /** After a copy, in milliseconds. */
 const COPIED_CLOSE_DELAY = 2200;
+/** Whoever uses the keyboard pastes next, which needs the focus back. */
+const COPIED_BY_KEY_CLOSE_DELAY = 400;
 /** Leaves time to open the folder. */
 const SAVED_CLOSE_DELAY = 4000;
 
@@ -144,9 +146,9 @@ export function PreviewPage() {
     }
   });
 
-  function closeSoon(delay: number) {
+  function closeSoon(delay: number, leave = close) {
     window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(close, delay);
+    closeTimer.current = window.setTimeout(leave, delay);
   }
 
   return (
@@ -182,7 +184,11 @@ export function PreviewPage() {
                 doneLabel="Copied"
                 run={() => copyCaptureToClipboard(capture.id)}
                 onStart={() => dispatch({ type: 'retry' })}
-                onDone={() => closeSoon(COPIED_CLOSE_DELAY)}
+                onDone={(byKey) =>
+                  byKey
+                    ? closeSoon(COPIED_BY_KEY_CLOSE_DELAY, hide)
+                    : closeSoon(COPIED_CLOSE_DELAY)
+                }
                 onError={showError}
               />
               <ActionButton

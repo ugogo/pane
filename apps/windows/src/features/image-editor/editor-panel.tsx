@@ -3,7 +3,6 @@ import {
   ClipboardIcon,
   Redo2Icon,
   RotateCcwIcon,
-  SaveIcon,
   Undo2Icon,
 } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
@@ -17,8 +16,6 @@ import {
   StyleSection,
 } from './panel-sections';
 import { tools } from './tools';
-
-const saveLabels = { idle: 'Save', busy: 'Saving…', done: 'Saved' };
 
 export function EditorPanel({
   state,
@@ -105,7 +102,7 @@ export function EditorPanel({
           <Button
             className="flex-1"
             disabled={!capture || save === 'busy'}
-            title="Save and copy (Ctrl+C)"
+            title="Keep the edit and copy it (Ctrl+C)"
             variant="secondary"
             onClick={onCopy}
           >
@@ -115,11 +112,11 @@ export function EditorPanel({
           <Button
             className="flex-1"
             disabled={!capture || save === 'busy'}
-            title="Save (Ctrl+S)"
+            title="Keep the edit (Ctrl+S)"
             onClick={onSave}
           >
-            <Button.Icon icon={save === 'done' ? CheckIcon : SaveIcon} />
-            {saveLabels[save]}
+            <Button.Icon icon={CheckIcon} />
+            Done
           </Button>
         </div>
       </div>

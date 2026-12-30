@@ -1,4 +1,4 @@
-import { CameraIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react';
+import { MinusIcon, PanelsTopLeftIcon, SquareIcon, XIcon } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Text } from '@pickle-ui/react/text';
 import { WindowControl } from '@/components/shell/window-control';
@@ -21,7 +21,7 @@ export function AppTitlebar() {
           className="flex size-4 items-center justify-center rounded bg-primary text-primary-foreground"
           data-tauri-drag-region
         >
-          <CameraIcon aria-hidden size={12} />
+          <PanelsTopLeftIcon aria-hidden size={12} />
         </span>
         <span
           className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-foreground/86"

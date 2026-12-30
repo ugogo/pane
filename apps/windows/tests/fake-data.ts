@@ -23,6 +23,7 @@ const capture: Reply<'takeLatestCaptureFull'> = {
   url: sampleImage,
   width: 1280,
   height: 720,
+  problem: null,
 };
 
 const feature = (value: number, supported = true) => ({
@@ -76,6 +77,13 @@ const byDirection =
 export const replies = {
   'plugin:app|version': '2.0.0',
 
+  get_recent_problems: [
+    {
+      text: '[restore] could not go on with screen sync: not connected',
+      at: Date.UTC(2026, 0, 5, 12),
+      count: 3,
+    },
+  ] satisfies Reply<'getRecentProblems'>,
   get_process_metrics: {
     pid: 4242,
     startupMs: 812,
@@ -91,6 +99,10 @@ export const replies = {
     area: '',
     inactive: [],
   } satisfies Reply<'getCaptureHotkeys'>,
+  get_capture_options: {
+    copy: true,
+    sound: true,
+  } satisfies Reply<'getCaptureOptions'>,
   get_capture_folder: {
     path: 'C:\\Users\\Sam\\Pictures\\Captures',
     isDesktop: false,
@@ -102,6 +114,13 @@ export const replies = {
     sessionId: 1,
     crop: { x: 160, y: 90, width: 900, height: 500 },
   } satisfies Reply<'takeLatestCaptureEdit'>,
+  get_editor_settings: {
+    tool: 'crop',
+    color: '#f43f5e',
+    strokeWidth: 8,
+    padding: 0,
+    background: '',
+  } satisfies Reply<'getEditorSettings'>,
   commit_latest_capture_edit: 8,
   replace_latest_capture_with_edit: 9,
   area_selector_origin: [100, 50] satisfies Reply<'areaSelectorOrigin'>,
@@ -120,6 +139,9 @@ export const replies = {
     ],
     input: [{ id: 'c', name: 'Microphone (USB)', isDefault: true }],
   }),
+  get_favorite_devices: [] satisfies Reply<'getFavoriteDevices'>,
+  set_favorite_devices: ({ ids }: { ids: string[] }) =>
+    ids satisfies Reply<'setFavoriteDevices'>,
   get_volume: byDirection<Reply<'getVolume'>>({
     output: { volume: 0.6, muted: false },
     input: { volume: 0.8, muted: true },
