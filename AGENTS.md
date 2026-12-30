@@ -200,19 +200,16 @@ Keep the hotkey commands synchronous: they hold a lock that the shortcut handler
 
 Each command belongs to one window, listed in `owner` in `apps/windows/tauri/src/commands/mod.rs`. Unlisted commands belong to the main window, so add a line there for a command that a popup calls.
 
-### Child window URLs
+### Popup windows
 
-`WebviewUrl::App("index.html?view=preview".into())` drops the query string silently. Use `child_webview_url` (`apps/windows/tauri/src/child_webview_url.rs`) so every secondary webview gets a **direct frontend route path** from the main window's origin:
+Every window but the main one is a `Popup` in `apps/windows/tauri/src/popups.rs`, which builds, places, shows and hides them. Do not use `WebviewWindowBuilder` elsewhere: `WebviewUrl::App("index.html?view=…")` drops the query string silently, and a window placed by hand misses the taskbar or the screen scale.
 
-```rust
-use crate::child_webview_url::{self, routes};
+To add one:
 
-let url = child_webview_url::webview_url(app, routes::CAPTURE_PREVIEW)?;
-// optional query (e.g. accent chars on first paint):
-let url = child_webview_url::route_url_with_query(app, routes::ACCENT_POPUP, &[("chars", "à,â,ä")])?;
-```
-
-Add new popup routes to `child_webview_url::routes` and `apps/windows/src/routes/` together.
+1. Add it to `Popup`, with its label, route and title.
+2. Add its place to `Screen` in `crates/pane-core/src/placement.rs`, with a test.
+3. Add its file in `apps/windows/src/routes/`, outside `_main/`.
+4. Add its label to `apps/windows/tauri/capabilities/`, and its commands to `owner`.
 
 ### Multi-step flows that destroy windows
 

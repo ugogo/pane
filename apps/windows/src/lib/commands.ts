@@ -211,10 +211,6 @@ export function sleepComputer() {
   return invoke<void>('sleep_computer');
 }
 
-export function captureFullscreen() {
-  return invoke<CaptureResult>('capture_fullscreen');
-}
-
 /** Fetched by the preview window after it opens. */
 export function takeLatestCapture() {
   return invoke<CaptureResult | null>('take_latest_capture');
@@ -317,18 +313,21 @@ export function saveAmbientSettings(settings: AmbientSettings) {
   return invoke<void>('save_ambient_settings', { settings });
 }
 
-export function prepareCaptureWindows() {
-  return invoke<void>('prepare_capture_windows');
+/** Loads the popups in the background, so that the first use of each is fast. */
+export function preparePopups() {
+  return invoke<void>('prepare_popups');
+}
+
+/** Takes the picture and shows it, for the button and for the shortcut. */
+export function captureFullscreen() {
+  return invoke<void>('capture_fullscreen');
 }
 
 export function showAreaSelector() {
   return invoke<void>('show_area_selector');
 }
 
-export function showCapturePreview() {
-  return invoke<void>('show_capture_preview');
-}
-
+/** The page has drawn the capture and is about to slide it in. */
 export function previewReady() {
   return invoke<void>('preview_ready');
 }
@@ -337,29 +336,21 @@ export function hideCapturePreview() {
   return invoke<void>('hide_capture_preview');
 }
 
-/**
- * Hide the enlarged preview. Sync so it runs on the main thread and dismisses
- * without an async-runtime hop — the close should feel instant. Called directly
- * by the zoom window (Space/Escape/close button).
- */
+/** Runs on the main thread, without a detour, so that it closes at once. */
 export function hideCaptureZoom() {
   return invoke<void>('hide_capture_zoom');
 }
 
-/** Toggle the enlarged preview. The card uses this so Space opens (or closes) it. */
+/** Whether the enlarged capture is visible now. */
 export function toggleCaptureZoom() {
   return invoke<boolean>('toggle_capture_zoom');
 }
 
-/**
- * Open the image editor for the latest capture. Reuses the warmed window when
- * present, otherwise builds one, then centers, refreshes, and focuses it.
- */
 export function showImageEditor() {
   return invoke<void>('show_image_editor');
 }
 
-/** Hide the image editor. Sync so the close feels instant (no async-runtime hop). */
+/** Runs on the main thread, without a detour, so that it closes at once. */
 export function hideImageEditor() {
   return invoke<void>('hide_image_editor');
 }
@@ -372,6 +363,7 @@ export function areaSelectorOrigin() {
   return invoke<[number, number]>('area_selector_origin');
 }
 
+/** Takes the picture of the selected area, in physical pixels of the main screen. */
 export function commitRegionCapture(
   x: number,
   y: number,
@@ -381,6 +373,7 @@ export function commitRegionCapture(
   return invoke<void>('commit_region_capture', { x, y, width, height });
 }
 
+/** Whether the preview is visible now. */
 export function toggleCapturePreview() {
   return invoke<boolean>('toggle_capture_preview');
 }

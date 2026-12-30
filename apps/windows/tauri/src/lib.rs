@@ -1,9 +1,9 @@
 mod accent_popup;
 mod brightness_keys;
-mod child_webview_url;
 mod commands;
 mod hardware;
 mod platform;
+mod popups;
 mod power_notify;
 mod services;
 mod settings;
@@ -70,13 +70,6 @@ pub fn run() {
             brightness_keys::register(app.handle().clone());
             accent_popup::register(app.handle().clone());
             platform::audio::start_watch(app.handle().clone());
-            let warm_windows_app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                if let Err(e) = commands::windows::prepare_capture_windows(warm_windows_app).await {
-                    eprintln!("[startup] failed to warm capture windows: {e}");
-                }
-            });
             // Push persisted color/brightness back to each device so the
             // hardware matches what the UI displays. Cold-boot launches may
             // race USB enumeration, so give devices a moment to settle —
@@ -104,7 +97,6 @@ pub fn run() {
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
             commands::system::sleep_computer,
-            commands::capture::capture_fullscreen,
             commands::capture::take_latest_capture,
             commands::capture::take_latest_capture_full,
             commands::capture::take_latest_capture_edit,
@@ -125,9 +117,9 @@ pub fn run() {
             commands::ambient::ambient_sync_status,
             commands::ambient::get_ambient_settings,
             commands::ambient::save_ambient_settings,
-            commands::windows::prepare_capture_windows,
+            commands::windows::prepare_popups,
+            commands::windows::capture_fullscreen,
             commands::windows::show_area_selector,
-            commands::windows::show_capture_preview,
             commands::windows::preview_ready,
             commands::windows::hide_capture_preview,
             commands::windows::hide_capture_zoom,

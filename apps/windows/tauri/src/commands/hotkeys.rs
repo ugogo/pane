@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcut, GlobalShortcutExt, Shortcut, ShortcutState};
 
-use crate::commands::{capture, capture_sound, windows};
+use crate::commands::windows;
 use crate::settings::settings;
 
 /// The system-wide shortcut registry; tests use a fake one.
@@ -203,16 +203,9 @@ pub fn on_shortcut(
 
 async fn dispatch_hotkey_capture(app: AppHandle, action: CaptureAction) -> Result<()> {
     match action {
-        CaptureAction::Fullscreen => {
-            capture::perform_fullscreen_capture(&app)?;
-            capture_sound::play_capture_sound(&app);
-            windows::show_capture_preview(app).await?;
-        }
-        CaptureAction::Area => {
-            windows::show_area_selector(app).await?;
-        }
+        CaptureAction::Fullscreen => windows::capture_fullscreen(app).await,
+        CaptureAction::Area => windows::show_area_selector(app).await,
     }
-    Ok(())
 }
 
 #[derive(Serialize)]
