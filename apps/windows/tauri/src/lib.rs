@@ -1,4 +1,3 @@
-mod accent_popup;
 mod brightness_keys;
 mod capture_images;
 mod commands;
@@ -65,7 +64,7 @@ pub fn run() {
                 eprintln!("Failed to register power notification: {e}");
             }
             brightness_keys::register(app.handle().clone());
-            accent_popup::register(app.handle().clone());
+            services::accents::register(app.handle().clone());
             platform::audio::start_watch(app.handle().clone());
             // Push persisted color/brightness back to each device so the
             // hardware matches what the UI displays. Cold-boot launches may

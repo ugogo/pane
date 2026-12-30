@@ -1,28 +1,26 @@
 use pane_core::Result;
 
+use crate::services::accents;
+
 #[tauri::command]
 pub fn accent_select(ch: String) -> Result<()> {
-    let ch = ch.chars().next().ok_or("empty character")?;
-    // Hides the popup, deletes the base letter that was typed on key-down, and
-    // injects the chosen accent in its place. The popup never took focus, so the
-    // original app is still frontmost and receives the injection.
-    crate::accent_popup::commit_char(ch);
+    accents::pick(ch.chars().next().ok_or("empty character")?);
     Ok(())
 }
 
 #[tauri::command]
 pub fn accent_popup_ready() -> Result<()> {
-    crate::accent_popup::mark_ready();
+    accents::page_ready();
     Ok(())
 }
 
 #[tauri::command]
 pub fn get_accent_popup_enabled() -> bool {
-    crate::accent_popup::is_enabled()
+    accents::is_enabled()
 }
 
 #[tauri::command]
 pub fn set_accent_popup_enabled(app: tauri::AppHandle, enabled: bool) -> Result<()> {
-    crate::accent_popup::set_enabled(&app, enabled);
+    accents::set_enabled(&app, enabled);
     Ok(())
 }

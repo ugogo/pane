@@ -3,10 +3,10 @@ use std::time::Duration;
 use pane_core::{Error, Result};
 use tauri::{AppHandle, Emitter};
 
-use crate::accent_popup;
 use crate::hardware::CAPTURE;
 use crate::platform::capture_sound;
 use crate::popups::{self, Popup};
+use crate::services::accents;
 use crate::services::captures::{self, captures};
 
 /// Loads the popups in the background, so that the first use of each is fast.
@@ -14,11 +14,11 @@ use crate::services::captures::{self, captures};
 pub async fn prepare_popups(app: AppHandle) -> Result<()> {
     let (_, screen) = popups::main_screen(&app)?;
 
-    popups::open(&app, Popup::AreaSelector, screen.area_selector(), &[])?;
-    popups::open(&app, Popup::CapturePreview, screen.capture_preview(), &[])?;
-    popups::open(&app, Popup::CaptureZoom, screen.capture_zoom(None), &[])?;
+    popups::open(&app, Popup::AreaSelector, screen.area_selector())?;
+    popups::open(&app, Popup::CapturePreview, screen.capture_preview())?;
+    popups::open(&app, Popup::CaptureZoom, screen.capture_zoom(None))?;
 
-    accent_popup::prepare(&app);
+    accents::prepare(&app);
     Ok(())
 }
 
@@ -57,7 +57,7 @@ async fn take_and_show(
 #[tauri::command]
 pub async fn show_area_selector(app: AppHandle) -> Result<()> {
     let (_, screen) = popups::main_screen(&app)?;
-    let window = popups::open(&app, Popup::AreaSelector, screen.area_selector(), &[])?;
+    let window = popups::open(&app, Popup::AreaSelector, screen.area_selector())?;
 
     app.emit_to(window.label(), "reset-area-selector", ())
         .map_err(Error::failed)?;
@@ -86,7 +86,7 @@ fn show_preview(app: &AppHandle) -> Result<()> {
 
 fn show_card(app: &AppHandle) -> Result<()> {
     let (_, screen) = popups::main_screen(app)?;
-    let window = popups::open(app, Popup::CapturePreview, screen.capture_preview(), &[])?;
+    let window = popups::open(app, Popup::CapturePreview, screen.capture_preview())?;
     popups::show(&window)
 }
 
@@ -136,7 +136,7 @@ pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool> {
 
     let (_, screen) = popups::main_screen(&app)?;
     let size = captures().latest().ok().map(|capture| capture.size());
-    let window = popups::open(&app, Popup::CaptureZoom, screen.capture_zoom(size), &[])?;
+    let window = popups::open(&app, Popup::CaptureZoom, screen.capture_zoom(size))?;
 
     popups::refresh(&app, Popup::CaptureZoom)?;
     popups::show(&window)?;
@@ -146,7 +146,7 @@ pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool> {
 #[tauri::command]
 pub async fn show_image_editor(app: AppHandle) -> Result<()> {
     let (_, screen) = popups::main_screen(&app)?;
-    let window = popups::open(&app, Popup::ImageEditor, screen.image_editor(), &[])?;
+    let window = popups::open(&app, Popup::ImageEditor, screen.image_editor())?;
 
     popups::refresh(&app, Popup::ImageEditor)?;
     popups::show(&window)
