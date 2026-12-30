@@ -10,10 +10,10 @@ import { Badge } from '@pickle-ui/react/badge';
 import { afterPaint } from '@/lib/after-paint';
 import { cn } from '@/lib/cn';
 import {
-  copyLatestCaptureToClipboard,
+  copyCaptureToClipboard,
   hideCapturePreview,
   previewReady,
-  saveLatestCaptureToDesktop,
+  saveCaptureToDesktop,
   showImageEditor,
   takeLatestCapture,
   toggleCaptureZoom,
@@ -51,18 +51,18 @@ export function PreviewPage() {
   function load() {
     window.clearTimeout(closeTimer.current);
     latestRequest.current += 1;
-    const id = latestRequest.current;
+    const turn = latestRequest.current;
 
     loadCapture()
       .then((latest) => {
-        if (id !== latestRequest.current) return;
-        if (latest) dispatch({ type: 'show', capture: { ...latest, id } });
+        if (turn !== latestRequest.current) return;
+        if (latest) dispatch({ type: 'show', capture: { ...latest, turn } });
         // An empty window would only be in the way of the desktop.
         else return hideCapturePreview();
       })
       .catch((e: unknown) => {
         // The image of a capture is gone once there is another one.
-        if (id === latestRequest.current) showError(e);
+        if (turn === latestRequest.current) showError(e);
       });
   }
 
@@ -133,7 +133,7 @@ export function PreviewPage() {
               src={capture.url}
             />
             <div
-              key={capture.id}
+              key={capture.turn}
               className={cn(
                 'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay backdrop-blur-[1px]',
                 onHover,
@@ -143,7 +143,7 @@ export function PreviewPage() {
                 icon={ClipboardIcon}
                 label="Copy"
                 doneLabel="Copied"
-                run={copyLatestCaptureToClipboard}
+                run={() => copyCaptureToClipboard(capture.id)}
                 onDone={closeSoon}
                 onError={showError}
               />
@@ -151,7 +151,7 @@ export function PreviewPage() {
                 icon={DownloadIcon}
                 label="Save"
                 doneLabel="Saved"
-                run={saveLatestCaptureToDesktop}
+                run={() => saveCaptureToDesktop(capture.id)}
                 onDone={closeSoon}
                 onError={showError}
               />

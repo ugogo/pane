@@ -58,10 +58,32 @@ pub fn find(app: &AppHandle, popup: Popup) -> Option<WebviewWindow> {
     app.get_webview_window(popup.label())
 }
 
-/// The window, still hidden if it was, at the right place. Not for the main
-/// thread, which has to be free to build it.
-pub fn open(app: &AppHandle, popup: Popup, placement: Placement) -> Result<WebviewWindow> {
+/// The window, still hidden if it was, at its place. Not for the main thread, which
+/// has to be free to build it.
+pub fn open(app: &AppHandle, popup: Popup) -> Result<WebviewWindow> {
+    let (_, screen) = main_screen(app)?;
+
+    let placement = match popup {
+        Popup::Accents => screen.accents((0.0, 0.0), 0),
+        Popup::AreaSelector => screen.area_selector(),
+        Popup::CapturePreview => screen.capture_preview(),
+        Popup::CaptureZoom => screen.capture_zoom(None),
+        Popup::ImageEditor => screen.image_editor(),
+    };
+
     open_with(app, popup, placement, &[])
+}
+
+/// The size is that of the capture, which gives the window its shape.
+pub fn open_zoom(app: &AppHandle, size: (u32, u32)) -> Result<WebviewWindow> {
+    let (_, screen) = main_screen(app)?;
+
+    open_with(
+        app,
+        Popup::CaptureZoom,
+        screen.capture_zoom(Some(size)),
+        &[],
+    )
 }
 
 /// The caret is in physical pixels. The accents go into the address of the page,
@@ -201,7 +223,7 @@ pub fn refresh(app: &AppHandle, popup: Popup) -> Result<()> {
 }
 
 /// The scale of the main screen, and its size in logical pixels.
-pub fn main_screen(app: &AppHandle) -> Result<(f64, Screen)> {
+fn main_screen(app: &AppHandle) -> Result<(f64, Screen)> {
     let monitor = app
         .primary_monitor()
         .map_err(Error::failed)?

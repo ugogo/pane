@@ -57,7 +57,7 @@ pub fn register(app: AppHandle) {
 /// Loads the popup in the background, so that it is ready for the first letter.
 pub fn prepare(app: &AppHandle) {
     if is_enabled() && popups::find(app, Popup::Accents).is_none() {
-        if let Err(e) = open_popup(app, &[], (0, 0)) {
+        if let Err(e) = popups::open(app, Popup::Accents) {
             eprintln!("[accents] could not prepare the popup: {e}");
         }
     }

@@ -22,10 +22,10 @@ fn owner(command: &str) -> &'static str {
 
         "area_selector_origin" | "commit_region_capture" | "hide_area_selector" => "area-selector",
 
-        "copy_latest_capture_to_clipboard"
+        "copy_capture_to_clipboard"
         | "hide_capture_preview"
         | "preview_ready"
-        | "save_latest_capture_to_desktop"
+        | "save_capture_to_desktop"
         | "show_image_editor"
         | "take_latest_capture"
         | "toggle_capture_zoom" => "capture-preview",

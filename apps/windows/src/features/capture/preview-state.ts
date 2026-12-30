@@ -13,8 +13,8 @@ type Phase =
   | 'growing'
   | 'closing';
 
-/** `id` is new each time a capture shows. */
-export type PreviewCapture = CaptureImage & { id: number };
+/** `turn` is new each time a capture shows, also when it is the same one. */
+export type PreviewCapture = CaptureImage & { turn: number };
 
 export interface PreviewState {
   phase: Phase;

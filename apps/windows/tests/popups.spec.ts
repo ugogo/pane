@@ -4,7 +4,7 @@ import { expect, test } from './pane';
 /** A capture that differs from the one in the preview. */
 async function otherCapture(page: Page) {
   const src = await page.getByRole('img').getAttribute('src');
-  return { url: `${src}#2`, width: 640, height: 480 };
+  return { id: 8, url: `${src}#2`, width: 640, height: 480 };
 }
 
 test('the preview copies, saves, edits, enlarges and closes', async ({
@@ -24,8 +24,8 @@ test('the preview copies, saves, edits, enlarges and closes', async ({
 
   for (const command of [
     'toggle_capture_zoom',
-    'copy_latest_capture_to_clipboard',
-    'save_latest_capture_to_desktop',
+    'copy_capture_to_clipboard',
+    'save_capture_to_desktop',
     'show_image_editor',
     'hide_capture_preview',
   ]) {
@@ -78,6 +78,8 @@ test('a new capture replaces the one in the preview', async ({
   await expect(page.getByText('640 x 480')).toBeAttached();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeAttached();
 
+  expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
+
   // The copy of the previous one would have closed the preview by now.
   await page.clock.fastForward(3000);
   await expect(card).toHaveAttribute('data-phase', 'shown');
@@ -95,11 +97,25 @@ test('the preview closes after a copy', async ({ pane, page }) => {
 });
 
 test('the preview shows why an action failed', async ({ pane, page }) => {
-  pane.fail('save_latest_capture_to_desktop', 'The disk is full.');
+  pane.fail('save_capture_to_desktop', 'The disk is full.');
   await pane.open('preview');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('The disk is full.')).toBeVisible();
+});
+
+test('the preview shows why a capture failed', async ({ pane, page }) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+  await page.getByRole('button', { name: 'Close preview' }).click();
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+
+  pane.fail('take_latest_capture', 'The screen could not be read.');
+  await pane.emit('refresh-capture');
+
+  await expect(page.getByText('The screen could not be read.')).toBeVisible();
+  await expect(card).toHaveAttribute('data-phase', 'shown');
 });
 
 test('Escape closes the enlarged preview', async ({ pane, page }) => {

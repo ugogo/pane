@@ -2,6 +2,7 @@
 //! power events all go through these.
 
 pub mod accents;
+pub mod capture_flow;
 pub mod captures;
 pub mod hotkeys;
 pub mod lights;
