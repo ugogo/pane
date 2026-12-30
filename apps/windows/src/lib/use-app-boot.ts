@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-import { prepareCaptureWindows } from '@/lib/commands';
+import { preparePopups } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { revealMainWindow } from '@/lib/reveal-main-window';
 
@@ -9,7 +9,7 @@ const BOOT_TIMEOUT_MS = 15_000;
 /**
  * Gates the first paint of the main window: waits for the initial render (two
  * RAFs) plus a short minimum so the shell doesn't flash, loads the app version,
- * then reveals the Tauri window and pre-warms the capture windows. State is set
+ * then reveals the Tauri window and loads the popups in the background. State is set
  * from deferred `.then` callbacks so it doesn't trip `set-state-in-effect`.
  */
 export function useAppBoot() {
@@ -42,17 +42,17 @@ export function useAppBoot() {
 
           if (error) return;
 
-          const warmCaptureWindows = () => {
+          const warmPopups = () => {
             if (cancelled) return;
-            void prepareCaptureWindows().catch((err) => {
-              console.error('Failed to prepare capture windows', err);
+            void preparePopups().catch((err) => {
+              console.error('Failed to prepare the popups', err);
             });
           };
 
           if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(warmCaptureWindows, { timeout: 2000 });
+            window.requestIdleCallback(warmPopups, { timeout: 2000 });
           } else {
-            window.setTimeout(warmCaptureWindows, 500);
+            window.setTimeout(warmPopups, 500);
           }
         });
       });

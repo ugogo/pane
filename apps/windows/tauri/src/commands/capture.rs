@@ -1,4 +1,3 @@
-use crate::commands::capture_sound;
 use crate::hardware::CAPTURE;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use image::{imageops::FilterType, ImageBuffer, ImageFormat, Rgba};
@@ -18,6 +17,15 @@ static FULL_PREWARM_RUNNING: AtomicBool = AtomicBool::new(false);
 /// Holds the most recent capture so the preview window can fetch it after open.
 #[derive(Default)]
 pub struct LatestCapture(pub Mutex<Option<StoredCapture>>);
+
+impl LatestCapture {
+    pub fn size(&self) -> Option<(u32, u32)> {
+        let capture = self.0.lock().unwrap();
+        capture
+            .as_ref()
+            .map(|capture| (capture.width, capture.height))
+    }
+}
 
 #[derive(Default)]
 pub struct CaptureEditSessions(Mutex<CaptureEditSessionState>);
@@ -395,25 +403,13 @@ fn rgba_png_data_url(width: u32, height: u32, rgba: &[u8]) -> Result<String> {
     Ok(format!("data:image/png;base64,{}", B64.encode(&buf)))
 }
 
-pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<CaptureResult> {
+pub fn perform_fullscreen_capture(app: &AppHandle) -> Result<()> {
     let mut img = capture_primary_with_retry()?;
     force_opaque(&mut img);
     let stored = make_stored_capture(&img)?;
-    let result = stored.result.clone();
     *app.state::<LatestCapture>().0.lock().unwrap() = Some(stored);
     prewarm_latest_capture_full(app.clone());
-    Ok(result)
-}
-
-#[tauri::command]
-pub async fn capture_fullscreen(app: AppHandle) -> Result<CaptureResult> {
-    CAPTURE
-        .run(move || {
-            let result = perform_fullscreen_capture(&app)?;
-            capture_sound::play_capture_sound(&app);
-            Ok(result)
-        })
-        .await
+    Ok(())
 }
 
 /// Capture part of the main screen, in its physical pixels.
@@ -447,7 +443,6 @@ pub fn perform_region_capture(
     let stored = make_stored_capture(&cropped)?;
     *latest.0.lock().unwrap() = Some(stored);
     prewarm_latest_capture_full(app.clone());
-    capture_sound::play_capture_sound(app);
     Ok(())
 }
 

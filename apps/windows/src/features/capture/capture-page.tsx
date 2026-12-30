@@ -14,7 +14,6 @@ import {
   getCaptureHotkeys,
   setCaptureHotkey,
   showAreaSelector,
-  showCapturePreview,
   toggleCapturePreview,
   type CaptureAction,
   type CaptureHotkeys,
@@ -32,7 +31,6 @@ const captures = [
     action: 'Capture full screen',
     async start() {
       await captureFullscreen();
-      await showCapturePreview();
       return 'Captured the full screen.';
     },
   },

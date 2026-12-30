@@ -8,7 +8,7 @@
 //! unaffected.
 
 #[cfg(windows)]
-pub use imp::{commit_char, is_enabled, mark_ready, register, set_enabled};
+pub use imp::{commit_char, is_enabled, mark_ready, prepare, register, set_enabled};
 
 #[cfg(not(windows))]
 pub fn register(_app: tauri::AppHandle) {}
@@ -25,6 +25,9 @@ pub fn is_enabled() -> bool {
 pub fn mark_ready() {}
 
 #[cfg(not(windows))]
+pub fn prepare(_app: &tauri::AppHandle) {}
+
+#[cfg(not(windows))]
 pub fn set_enabled(_app: &tauri::AppHandle, _enabled: bool) {}
 
 #[cfg(windows)]
@@ -35,13 +38,10 @@ mod imp {
 
     use once_cell::sync::Lazy;
     use once_cell::sync::OnceCell;
-    use tauri::{
-        webview::Color, AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl,
-        WebviewWindowBuilder,
-    };
+    use pane_core::Result;
+    use tauri::AppHandle;
 
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -55,21 +55,12 @@ mod imp {
         SetWindowLongPtrW, SetWindowsHookExW, GUITHREADINFO, GWL_EXSTYLE, KBDLLHOOKSTRUCT, MSG,
         WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WS_EX_NOACTIVATE,
     };
-    use windows_core::BOOL;
 
+    use crate::popups::{self, Popup};
     use crate::settings::settings;
 
-    const POPUP_LABEL: &str = "accent-popup";
-    // The window is sized to the variant count: each cell is BTN_W wide and the
-    // pill content fills the whole window (see the AccentPopup view).
-    const BTN_W: f64 = 44.0;
-    const POPUP_PAD: f64 = 12.0;
-    const POPUP_H: f64 = 52.0;
     const HOLD_MS: u64 = 500;
 
-    fn popup_width(count: usize) -> f64 {
-        (count.max(1) as f64) * BTN_W + POPUP_PAD
-    }
     // Synthetic events injected by this module carry this magic so the hook
     // recognises and ignores them, preventing re-entrant interception.
     const REINJECT_MAGIC: usize = 0x504E_4143; // "PNAC"
@@ -145,11 +136,15 @@ mod imp {
             }
         });
         std::thread::spawn(timer_loop);
-        // Pre-create the popup window so it's loaded before the first long-press.
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            warmup_popup(&app);
-        });
+    }
+
+    /// Loads the popup in the background, so that it is ready for the first letter.
+    pub fn prepare(app: &AppHandle) {
+        if is_enabled() && popups::find(app, Popup::Accents).is_none() {
+            if let Err(e) = open_popup(app, &[], (0.0, 0.0)) {
+                eprintln!("[accent-popup] failed to prepare: {e}");
+            }
+        }
     }
 
     pub fn is_enabled() -> bool {
@@ -172,7 +167,7 @@ mod imp {
         } else {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                warmup_popup(&app);
+                prepare(&app);
             });
         }
     }
@@ -211,7 +206,7 @@ mod imp {
         // focused, so the Tauri event bus throttles delivery (which is why the
         // variants themselves travel in the URL); `eval` runs immediately.
         if let Some(app) = APP.get() {
-            if let Some(w) = app.get_webview_window(POPUP_LABEL) {
+            if let Some(w) = popups::find(app, Popup::Accents) {
                 let _ = w.eval(format!("window.__accentSel&&window.__accentSel({next})"));
             }
         }
@@ -386,50 +381,20 @@ mod imp {
 
     // ── Popup window ──────────────────────────────────────────────────────────
 
-    fn popup_url(app: &AppHandle) -> Option<WebviewUrl> {
-        popup_target_url(app, &[]).map(WebviewUrl::External)
-    }
+    /// The popup above the caret, which is in logical pixels.
+    fn open_popup(
+        app: &AppHandle,
+        accents: &[String],
+        caret: (f64, f64),
+    ) -> Result<tauri::WebviewWindow> {
+        let (_, screen) = popups::main_screen(app)?;
+        let placement = screen.accents(caret, accents.len());
+        let window = popups::open(app, Popup::Accents, placement, accents)?;
 
-    fn popup_target_url(app: &AppHandle, accents: &[String]) -> Option<tauri::Url> {
-        let chars_param = accents.join(",");
-        let query: Vec<(&str, &str)> = if chars_param.is_empty() {
-            vec![]
-        } else {
-            vec![("chars", chars_param.as_str())]
-        };
-        crate::child_webview_url::route_url_with_query(
-            app,
-            crate::child_webview_url::routes::ACCENT_POPUP,
-            &query,
-        )
-        .ok()
-    }
+        // The user goes on typing in their own app, which gets the accent too.
+        set_no_activate(&window);
 
-    fn warmup_popup(app: &AppHandle) {
-        if app.get_webview_window(POPUP_LABEL).is_some() {
-            return;
-        }
-        let Some(url) = popup_url(app) else { return };
-        match WebviewWindowBuilder::new(app, POPUP_LABEL, url)
-            .title("Accent Popup")
-            .inner_size(popup_width(7), POPUP_H)
-            .position(0.0, -1000.0)
-            .decorations(false)
-            .transparent(true)
-            .background_color(Color(0, 0, 0, 0))
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .focused(false)
-            .visible(false)
-            .build()
-        {
-            Ok(w) => {
-                set_no_activate(&w);
-                disable_window_transitions(&w);
-            }
-            Err(e) => eprintln!("[accent-popup] warmup failed: {e}"),
-        }
+        Ok(window)
     }
 
     fn show_popup(app: &AppHandle, accents: Vec<String>, caret_x: i32, caret_y: i32) {
@@ -441,74 +406,26 @@ mod imp {
             }
         }
 
-        let monitor = app
-            .get_webview_window("main")
-            .and_then(|w| w.primary_monitor().ok().flatten());
-        let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
-        let monitor_w = monitor
-            .as_ref()
-            .map(|m| m.size().width as f64 / scale)
-            .unwrap_or(f64::INFINITY);
+        let opened = popups::main_screen(app).and_then(|(scale, _)| {
+            let caret = (f64::from(caret_x) / scale, f64::from(caret_y) / scale);
+            let prepared = popups::find(app, Popup::Accents).is_some();
+            let window = open_popup(app, &accents, caret)?;
 
-        // Size the window to the number of variants so the pill fills it edge
-        // to edge with no transparent dead space.
-        let popup_w = popup_width(accents.len());
-
-        // Centre the popup above the caret (logical pixels), kept on-screen.
-        let logical_caret_x = caret_x as f64 / scale;
-        let logical_caret_y = caret_y as f64 / scale;
-        let pos_x = (logical_caret_x - popup_w / 2.0)
-            .max(0.0)
-            .min((monitor_w - popup_w).max(0.0));
-        let pos_y = (logical_caret_y - POPUP_H - 12.0).max(0.0);
-
-        let Some(target) = popup_target_url(app, &accents) else {
-            return;
-        };
-
-        let window = match app.get_webview_window(POPUP_LABEL) {
-            Some(w) => {
-                if !POPUP_READY.load(Ordering::Acquire) {
-                    let _ = w.navigate(target.clone());
-                }
-                w
+            // The page is still loading, and cannot be told about the accents yet.
+            if prepared && !POPUP_READY.load(Ordering::Acquire) {
+                let _ = window.navigate(popups::url(app, Popup::Accents, &accents)?);
             }
-            None => {
-                match WebviewWindowBuilder::new(
-                    app,
-                    POPUP_LABEL,
-                    WebviewUrl::External(target.clone()),
-                )
-                .title("Accent Popup")
-                .inner_size(popup_w, POPUP_H)
-                .position(pos_x, pos_y)
-                .decorations(false)
-                .transparent(true)
-                .background_color(Color(0, 0, 0, 0))
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .visible(false)
-                .build()
-                {
-                    Ok(w) => w,
-                    Err(e) => {
-                        eprintln!("[accent-popup] create window failed: {e}");
-                        return;
-                    }
-                }
+
+            Ok(window)
+        });
+
+        let window = match opened {
+            Ok(window) => window,
+            Err(e) => {
+                eprintln!("[accent-popup] failed to open: {e}");
+                return;
             }
         };
-
-        let _ = window.set_size(LogicalSize::new(popup_w, POPUP_H));
-        let _ = window.set_position(LogicalPosition::new(pos_x, pos_y));
-
-        // The popup must never steal foreground focus: the user stays "typing"
-        // in their original app, so the chosen character injects straight into
-        // it and the global hook keeps receiving the number-key selection.
-        set_no_activate(&window);
-        disable_window_transitions(&window);
 
         // Publish the variants so the keyboard hook can resolve a number key to
         // a character without round-tripping through the webview. Start the
@@ -540,23 +457,9 @@ mod imp {
         }
     }
 
-    fn disable_window_transitions(window: &tauri::WebviewWindow) {
-        let Ok(h) = window.hwnd() else { return };
-        let hwnd = HWND(h.0 as *mut _);
-        let disabled = BOOL(1);
-        unsafe {
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_TRANSITIONS_FORCEDISABLED,
-                &disabled as *const _ as *const _,
-                std::mem::size_of::<BOOL>() as u32,
-            );
-        }
-    }
-
     fn hide_popup() {
         if let Some(app) = APP.get() {
-            if let Some(w) = app.get_webview_window(POPUP_LABEL) {
+            if let Some(w) = popups::find(app, Popup::Accents) {
                 let _ = w.hide();
             }
         }

@@ -165,7 +165,7 @@ unchanged except where intended.
 ### Phase 5: Capture pipeline
 
 1. ~~One capture path with one retry policy.~~ Done early, in phase 3.
-2. Shared window placement code.
+2. ~~Shared window placement code.~~ Done: `popups.rs` and `pane-core/placement.rs`.
 3. Send images as binary rather than base64, and measure before and after.
 
 _Done when:_ both capture entry points run the same code, and time-to-preview is
