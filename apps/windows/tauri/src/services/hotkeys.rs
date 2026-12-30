@@ -1,4 +1,5 @@
 use pane_core::hotkeys::{check, CaptureAction, Settings};
+use pane_core::problem;
 use pane_core::{Error, ErrorCode, Result};
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -58,7 +59,7 @@ impl Bindings {
 
             match registered {
                 Ok(shortcut) => self.active.push((action, shortcut)),
-                Err(e) => eprintln!("Failed to restore capture hotkey '{accelerator}': {e}"),
+                Err(e) => problem!("Failed to restore capture hotkey '{accelerator}': {e}"),
             }
         }
     }
@@ -161,7 +162,7 @@ fn parse(accelerator: &str) -> Result<Shortcut> {
 
 fn unregister(registry: &impl Registry, shortcut: Shortcut) {
     if let Err(e) = registry.unregister(shortcut) {
-        eprintln!("Failed to release capture hotkey '{shortcut}': {e}");
+        problem!("Failed to release capture hotkey '{shortcut}': {e}");
     }
 }
 

@@ -26,6 +26,7 @@ pub fn register(_app: tauri::AppHandle) {}
 #[cfg(windows)]
 mod imp {
     use core::ffi::c_void;
+    use pane_core::problem;
     use std::mem::size_of;
 
     use once_cell::sync::OnceCell;
@@ -67,7 +68,7 @@ mod imp {
         }
         std::thread::spawn(|| {
             if let Err(e) = run_listener() {
-                eprintln!("[brightness-keys] listener failed: {e}");
+                problem!("[brightness-keys] listener failed: {e}");
             }
         });
     }
@@ -142,7 +143,7 @@ mod imp {
             Ok(changed) => {
                 let _ = app.emit("brightness-changed", changed);
             }
-            Err(e) => eprintln!("[brightness-keys] step failed: {e}"),
+            Err(e) => problem!("[brightness-keys] step failed: {e}"),
         }
     }
 

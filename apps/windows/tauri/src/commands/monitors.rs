@@ -1,5 +1,5 @@
 use pane_core::display::{MonitorControl, MonitorInfo, MonitorPreset, MonitorPresetResult};
-use pane_core::presets::{self, Deleted};
+use pane_core::presets::Undo;
 use pane_core::Result;
 use tauri::AppHandle;
 
@@ -8,7 +8,7 @@ use crate::services::monitors::{apply_preset, monitors};
 use crate::settings::settings;
 use crate::tray;
 
-static DELETED: Deleted<MonitorPreset> = Deleted::new();
+static UNDO: Undo<MonitorPreset> = Undo::new();
 
 #[tauri::command]
 pub async fn list_monitors() -> Result<Vec<MonitorInfo>> {
@@ -34,9 +34,7 @@ pub async fn save_monitor_preset(app: AppHandle, name: String) -> Result<Vec<Mon
         .run(move || {
             let preset = monitors().preset(&name)?;
 
-            settings()
-                .monitor_presets
-                .update(|saved| presets::upsert(saved, preset))
+            UNDO.save(&settings().monitor_presets, preset)
         })
         .await?;
 
@@ -47,18 +45,18 @@ pub async fn save_monitor_preset(app: AppHandle, name: String) -> Result<Vec<Mon
 #[tauri::command]
 pub async fn delete_monitor_preset(app: AppHandle, name: String) -> Result<Vec<MonitorPreset>> {
     let presets = MONITORS
-        .run(move || DELETED.delete(&settings().monitor_presets, &name))
+        .run(move || UNDO.delete(&settings().monitor_presets, &name))
         .await?;
 
     tray::refresh(&app);
     Ok(presets)
 }
 
-/// Takes the last deletion of this preset back.
+/// Takes back the last deletion or replacement of this preset.
 #[tauri::command]
 pub async fn restore_monitor_preset(app: AppHandle, name: String) -> Result<Vec<MonitorPreset>> {
     let presets = MONITORS
-        .run(move || DELETED.restore(&settings().monitor_presets, &name))
+        .run(move || UNDO.restore(&settings().monitor_presets, &name))
         .await?;
 
     tray::refresh(&app);

@@ -131,6 +131,7 @@ export interface LightPreset {
 /** What a preset did to one light: it has a new state, or an error. */
 export interface LightPresetResult {
   id: LightId;
+  name: string;
   state: LightState | null;
   error: string | null;
   /** What did not work, when the light only partly followed. */
@@ -214,6 +215,14 @@ export interface MonitorPresetResult {
   refused: string[];
 }
 
+export interface Problem {
+  text: string;
+  /** The last time, in milliseconds since 1970. */
+  at: number;
+  /** How often it happened. */
+  count: number;
+}
+
 export interface ProcessMetrics {
   /** OS process ID — cross-reference with Task Manager. */
   pid: number;
@@ -248,6 +257,11 @@ export interface VolumeChange extends Volume {
 
 export function getProcessMetrics() {
   return invoke<ProcessMetrics>('get_process_metrics');
+}
+
+/** What went wrong in the background since Pane started, the latest first. */
+export function getRecentProblems() {
+  return invoke<Problem[]>('get_recent_problems');
 }
 
 export function getRunAtStartup() {
@@ -380,7 +394,7 @@ export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
 }
 
-/** Takes the last deletion of this preset back. */
+/** Takes back the last deletion or replacement of this preset. */
 export function restoreLightPreset(name: string) {
   return invoke<LightPreset[]>('restore_light_preset', { name });
 }
@@ -515,7 +529,7 @@ export function deleteMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('delete_monitor_preset', { name });
 }
 
-/** Takes the last deletion of this preset back. */
+/** Takes back the last deletion or replacement of this preset. */
 export function restoreMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('restore_monitor_preset', { name });
 }
@@ -531,6 +545,15 @@ export function listAudioDevices(direction: AudioDirection) {
 /** Whether the device plays or records is part of its id. */
 export function setDefaultAudioDevice(deviceId: string) {
   return invoke<void>('set_default_audio_device', { deviceId });
+}
+
+/** The ids of the devices that come first in the lists. */
+export function getFavoriteDevices() {
+  return invoke<string[]>('get_favorite_devices');
+}
+
+export function setFavoriteDevices(ids: string[]) {
+  return invoke<string[]>('set_favorite_devices', { ids });
 }
 
 export function getVolume(direction: AudioDirection) {

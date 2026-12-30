@@ -9,19 +9,26 @@ import type { Presets } from './use-presets';
 /** The toolbar of a page with presets. */
 export function PresetBar({
   presets,
-  busy,
+  refreshing,
   hasDevices,
   onRefresh,
 }: {
   presets: Presets;
-  busy: boolean;
+  /** The rest still works: what the user does comes after the refresh. */
+  refreshing: boolean;
   /** Without a device there is nothing to save or to apply a preset to. */
   hasDevices: boolean;
   onRefresh: () => void;
 }) {
+  const { busy } = presets;
+
   return (
     <XStack align="center" gap={2} wrap="wrap">
-      <Button disabled={busy} variant="outline" onClick={onRefresh}>
+      <Button
+        disabled={busy || refreshing}
+        variant="outline"
+        onClick={onRefresh}
+      >
         Refresh
       </Button>
 

@@ -77,6 +77,13 @@ const byDirection =
 export const replies = {
   'plugin:app|version': '2.0.0',
 
+  get_recent_problems: [
+    {
+      text: '[restore] could not go on with screen sync: not connected',
+      at: Date.UTC(2026, 0, 5, 12),
+      count: 3,
+    },
+  ] satisfies Reply<'getRecentProblems'>,
   get_process_metrics: {
     pid: 4242,
     startupMs: 812,
@@ -132,6 +139,9 @@ export const replies = {
     ],
     input: [{ id: 'c', name: 'Microphone (USB)', isDefault: true }],
   }),
+  get_favorite_devices: [] satisfies Reply<'getFavoriteDevices'>,
+  set_favorite_devices: ({ ids }: { ids: string[] }) =>
+    ids satisfies Reply<'setFavoriteDevices'>,
   get_volume: byDirection<Reply<'getVolume'>>({
     output: { volume: 0.6, muted: false },
     input: { volume: 0.8, muted: true },

@@ -12,6 +12,8 @@ import { PageStatus } from '@/components/page-status';
 import { getProcessMetrics } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
 import { formatAppError } from '@/lib/format-app-error';
+import { RecentProblems } from './recent-problems';
+import { useRecentProblems } from './use-recent-problems';
 
 function fmtMb(mb: number) {
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
@@ -33,13 +35,19 @@ export function DiagnosticsPage() {
     queryFn: getProcessMetrics,
     refetchInterval: autoRefresh ? 2000 : false,
   });
+  const problems = useRecentProblems(autoRefresh ? 2000 : false);
   const metrics = metricsQuery.data ?? null;
   const error = metricsQuery.error
     ? formatAppError(metricsQuery.error)
     : undefined;
 
-  if (metricsQuery.isPending && !metrics && !error) {
+  if (metricsQuery.isPending || problems.isPending) {
     return <PageSpinner />;
+  }
+
+  function refresh() {
+    void metricsQuery.refetch();
+    void problems.refetch();
   }
 
   return (
@@ -51,7 +59,7 @@ export function DiagnosticsPage() {
       <PageStatus status="fail">{error}</PageStatus>
 
       <XStack align="center" gap={3} wrap="wrap">
-        <Button variant="outline" onClick={() => void metricsQuery.refetch()}>
+        <Button variant="outline" onClick={refresh}>
           Refresh
         </Button>
         <Switch
@@ -79,6 +87,8 @@ export function DiagnosticsPage() {
           </Card.Content>
         </Card>
       ) : null}
+
+      <RecentProblems problems={problems.data} error={problems.error} />
     </YStack>
   );
 }

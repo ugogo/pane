@@ -13,6 +13,7 @@ pub mod hotkeys;
 pub mod lights;
 pub mod placement;
 pub mod presets;
+pub mod problems;
 pub mod screen_sync;
 pub mod settings;
 pub mod sleep;

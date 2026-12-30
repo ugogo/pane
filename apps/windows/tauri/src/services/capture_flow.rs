@@ -1,6 +1,7 @@
 //! From the moment a capture is asked for until its windows close again. Commands and
 //! shortcuts both start here.
 
+use pane_core::problem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -143,11 +144,11 @@ async fn show_new_capture(app: &AppHandle, id: u64) -> Result<()> {
 }
 
 fn show_failure(app: &AppHandle, error: Error) {
-    eprintln!("[capture] failed: {error}");
+    problem!("[capture] failed: {error}");
     *failure() = Some(error);
 
     if let Err(e) = show_preview(app) {
-        eprintln!("[capture] could not show why: {e}");
+        problem!("[capture] could not show why: {e}");
     }
 }
 

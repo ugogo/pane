@@ -8,17 +8,20 @@
 //! Frames come from a persistent DXGI Desktop Duplication session, about 30 times
 //! faster than a capture with xcap, which remains as a fallback.
 
+use pane_core::problem;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use pane_core::screen_sync::{zone_colors, AmbientSettings, Color, Frame};
 use pane_core::{Error, Result};
+use tauri::{AppHandle, Emitter};
 
 use crate::platform::desktop_duplication::DesktopDuplicator;
 use crate::platform::screen;
 use crate::services::strip::strip;
 use crate::settings::settings;
+use crate::tray;
 
 struct Worker {
     /// Shared, so that the sliders change a running loop.
@@ -37,8 +40,8 @@ pub fn is_running() -> bool {
 }
 
 /// The user turned it on: it comes back after a restart. Blocks, as [`start`] does.
-pub fn turn_on(settings: AmbientSettings) -> Result<()> {
-    start(settings)?;
+pub fn turn_on(app: &AppHandle, settings: AmbientSettings) -> Result<()> {
+    start(app, settings)?;
     remember(true);
     Ok(())
 }
@@ -51,12 +54,12 @@ pub fn turn_off() -> Result<()> {
 
 /// Goes on if the user had it on. Returns whether it started now. Blocks, as
 /// [`start`] does.
-pub fn resume() -> Result<bool> {
+pub fn resume(app: &AppHandle) -> Result<bool> {
     if is_running() || !settings().screen_sync_switch.get().on {
         return Ok(false);
     }
 
-    start(saved_settings()).map(|()| true)
+    start(app, saved_settings()).map(|()| true)
 }
 
 fn remember(on: bool) {
@@ -67,7 +70,7 @@ fn remember(on: bool) {
 
 /// Returns once the strip and the screen both work. Does nothing when it already
 /// runs. Blocks: run it on the `LIGHTS` queue.
-fn start(settings: AmbientSettings) -> Result<()> {
+fn start(app: &AppHandle, settings: AmbientSettings) -> Result<()> {
     if is_running() {
         return Ok(());
     }
@@ -81,7 +84,7 @@ fn start(settings: AmbientSettings) -> Result<()> {
 
     strip().start_sync()?;
 
-    match start_worker(settings) {
+    match start_worker(app.clone(), settings) {
         Ok(started) => {
             *worker = Some(started);
             Ok(())
@@ -93,7 +96,7 @@ fn start(settings: AmbientSettings) -> Result<()> {
     }
 }
 
-fn start_worker(settings: AmbientSettings) -> Result<Worker> {
+fn start_worker(app: AppHandle, settings: AmbientSettings) -> Result<Worker> {
     let settings = Arc::new(Mutex::new(settings));
     let (ready, is_ready) = mpsc::channel();
 
@@ -106,7 +109,7 @@ fn start_worker(settings: AmbientSettings) -> Result<Worker> {
             move || match Source::open() {
                 Ok(source) => {
                     let _ = ready.send(Ok(()));
-                    run(source, &settings);
+                    run(&app, source, &settings);
                 }
                 Err(e) => {
                     let _ = ready.send(Err(e));
@@ -118,6 +121,23 @@ fn start_worker(settings: AmbientSettings) -> Result<Worker> {
     is_ready.recv().map_err(Error::failed)??;
 
     Ok(Worker { settings, thread })
+}
+
+/// Tells the tray menu and the Lights page whether it runs.
+pub fn show_state(app: &AppHandle) {
+    tray::refresh(app);
+    let _ = app.emit_to("main", "lights-changed", ());
+}
+
+/// Pane closes: the strip gets its own color back, and sync comes back with Pane.
+pub fn close() {
+    if !is_running() {
+        return;
+    }
+
+    if let Err(e) = stop() {
+        problem!("[ambient] could not give the strip its color back: {e}");
+    }
 }
 
 /// Gives the strip its own color back.
@@ -150,7 +170,7 @@ pub fn save_settings(new: AmbientSettings) {
         .update_even_if_unsaved(|saved| *saved = new.sanitized());
 }
 
-fn run(mut source: Source, settings: &Mutex<AmbientSettings>) {
+fn run(app: &AppHandle, mut source: Source, settings: &Mutex<AmbientSettings>) {
     let mut last_frame = Instant::now();
 
     while strip().is_syncing() {
@@ -164,12 +184,13 @@ fn run(mut source: Source, settings: &Mutex<AmbientSettings>) {
                 last_frame = started;
 
                 if let Err(e) = strip().paint(colors, elapsed, &settings) {
-                    eprintln!("[ambient] the strip stopped answering: {e}");
+                    problem!("[ambient] the strip stopped answering: {e}");
+                    show_state(app);
                     return;
                 }
             }
             Err(e) => {
-                eprintln!("[ambient] capture lost: {e}");
+                problem!("[ambient] capture lost: {e}");
                 source.reopen();
             }
         }
@@ -189,7 +210,7 @@ impl Source {
         DesktopDuplicator::new()
             .map(Self::Duplication)
             .or_else(|e| {
-                eprintln!("[ambient] desktop duplication unavailable ({e}); falling back to xcap");
+                problem!("[ambient] desktop duplication unavailable ({e}); falling back to xcap");
                 screen::primary_monitor().map(Self::Xcap)
             })
     }
@@ -244,7 +265,7 @@ impl Source {
             Ok(source) => *self = source,
             Err(e) => {
                 // A reset takes a second or two. The next frame fails and tries again.
-                eprintln!("[ambient] could not reopen the capture: {e}");
+                problem!("[ambient] could not reopen the capture: {e}");
                 thread::sleep(Duration::from_millis(500));
             }
         }

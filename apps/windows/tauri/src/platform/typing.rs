@@ -1,6 +1,7 @@
 //! What the user types into, and typing in their place.
 
-use windows::Win32::Foundation::{HWND, POINT};
+use pane_core::placement::assumed_caret;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
@@ -8,7 +9,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetParent,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowRect,
     GetWindowThreadProcessId, GUITHREADINFO,
 };
 
@@ -128,7 +129,7 @@ fn vk_input(vk: u16, keyup: bool) -> INPUT {
     }
 }
 
-/// In physical pixels. Where the mouse is, when the app does not tell.
+/// In physical pixels. A guess when the app does not tell.
 pub fn caret_position() -> POINT {
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -145,6 +146,18 @@ pub fn caret_position() -> POINT {
                 };
                 let _ = ClientToScreen(gti.hwndCaret, &mut pt);
                 return pt;
+            }
+
+            let mut window = RECT::default();
+            if GetWindowRect(hwnd, &mut window).is_ok() {
+                let RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                } = window;
+                let (x, y) = assumed_caret(left, top, right, bottom);
+                return POINT { x, y };
             }
         }
         let mut cursor = POINT::default();

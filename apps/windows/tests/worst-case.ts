@@ -65,6 +65,11 @@ export const worstCase: Record<string, unknown> = {
   // Without a device there is no volume.
   get_volume: ({ direction }: { direction: string }) =>
     direction === 'input' ? null : { volume: 1, muted: false },
+  get_recent_problems: Array.from({ length: 50 }, (_, index) => ({
+    text: `[lights] restoring ${LONG_DEVICE.replaceAll(' ', '_')} ${index} failed`,
+    at: Date.UTC(2026, 0, 5, 12),
+    count: 4294967295,
+  })),
   get_process_metrics: {
     pid: 4294967,
     startupMs: 0,

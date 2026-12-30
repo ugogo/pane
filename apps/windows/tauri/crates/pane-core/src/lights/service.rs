@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -66,11 +67,17 @@ pub struct LightChange {
 pub struct Lights<'a> {
     drivers: Vec<Box<dyn LightDriver>>,
     states: &'a StoredValue<LightStates>,
+    /// Of every light that was connected since Pane started.
+    names: Mutex<BTreeMap<LightId, String>>,
 }
 
 impl<'a> Lights<'a> {
     pub fn new(drivers: Vec<Box<dyn LightDriver>>, states: &'a StoredValue<LightStates>) -> Self {
-        Self { drivers, states }
+        Self {
+            drivers,
+            states,
+            names: Mutex::default(),
+        }
     }
 
     pub fn scan(&self) -> LightScan {
@@ -79,7 +86,7 @@ impl<'a> Lights<'a> {
         let mut problems = Vec::new();
 
         for driver in &self.drivers {
-            match driver.connected() {
+            match self.connected(driver.as_ref()) {
                 Ok(found) => lights.extend(found.into_iter().map(|light| Light {
                     state: states.get(&light.id).cloned(),
                     ..light
@@ -89,6 +96,28 @@ impl<'a> Lights<'a> {
         }
 
         LightScan { lights, problems }
+    }
+
+    fn connected(&self, driver: &dyn LightDriver) -> Result<Vec<Light>> {
+        let lights = driver.connected()?;
+
+        self.names.lock().unwrap().extend(
+            lights
+                .iter()
+                .map(|light| (light.id.clone(), light.name.clone())),
+        );
+
+        Ok(lights)
+    }
+
+    /// What to call a light in a message, also when it is not connected.
+    pub fn name(&self, id: &LightId) -> String {
+        if let Some(name) = self.names.lock().unwrap().get(id) {
+            return name.clone();
+        }
+
+        self.driver(id)
+            .map_or_else(|_| id.to_string(), |driver| driver.name().into())
     }
 
     /// Give a light a color and remember it.
@@ -229,8 +258,7 @@ impl<'a> Lights<'a> {
         let id = &target.key;
 
         let connected = self
-            .driver(id)?
-            .connected()?
+            .connected(self.driver(id)?)?
             .iter()
             .any(|light| light.id == *id);
 
@@ -266,7 +294,7 @@ impl<'a> Lights<'a> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     use super::*;
     use crate::store::tests::temp_folder;

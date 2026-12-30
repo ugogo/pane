@@ -13,6 +13,8 @@ pub struct Settings {
     pub capture_hotkeys: StoredValue<hotkeys::Settings>,
     pub capture_options: StoredValue<capture::CaptureOptions>,
     pub editor: StoredValue<editor::EditorSettings>,
+    /// The ids of sound devices.
+    pub favorite_devices: StoredValue<Vec<String>>,
     pub last_run: StoredValue<startup::LastRun>,
     pub light_presets: StoredValue<Vec<lights::LightPreset>>,
     pub light_states: StoredValue<lights::LightStates>,
@@ -40,6 +42,7 @@ impl Settings {
             capture_hotkeys: StoredValue::open(folder.join("capture-hotkeys.json")),
             capture_options: StoredValue::open(folder.join("capture-options.json")),
             editor: StoredValue::open(folder.join("image-editor.json")),
+            favorite_devices: StoredValue::open(folder.join("favorite-devices.json")),
             last_run: StoredValue::open(folder.join("last-run.json")),
             light_presets: StoredValue::open(folder.join("light-presets.json")),
             light_states: StoredValue::open_moved(light_states, old_light_states),

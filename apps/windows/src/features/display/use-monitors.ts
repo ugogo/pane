@@ -19,7 +19,7 @@ const queryKey = queryKeys.displayMonitors;
 /** The connected monitors, and changes to them. */
 export function useMonitors(onWriteError: (error: unknown) => void) {
   const queryClient = useQueryClient();
-  const { schedule, flush } = useDebouncedWrite();
+  const { schedule, flush } = useDebouncedWrite({ live: true });
 
   const query = useQuery({
     queryKey,

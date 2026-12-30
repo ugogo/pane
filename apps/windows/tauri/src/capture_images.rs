@@ -3,6 +3,7 @@
 //! address. An `<img>` reads it without the detour of base64 text in a command.
 
 use pane_core::capture::{Capture, View};
+use pane_core::problem;
 use pane_core::{ErrorCode, Result};
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{UriSchemeContext, UriSchemeResponder, Wry};
@@ -72,7 +73,7 @@ fn response(image: Result<Vec<u8>>) -> Response<Vec<u8>> {
             .expect("the headers are valid"),
         Err(error) if error.code == ErrorCode::NotFound => empty(StatusCode::NOT_FOUND),
         Err(error) => {
-            eprintln!("[capture] could not make an image: {error}");
+            problem!("[capture] could not make an image: {error}");
             empty(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }

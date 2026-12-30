@@ -1,6 +1,7 @@
 //! Accents for a held letter, in every app. A keyboard hook reports each key to
 //! [`LongPress`], which decides; this carries out what it says.
 
+use pane_core::problem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, Thread};
@@ -48,7 +49,7 @@ pub fn register(app: AppHandle) {
 
     thread::spawn(|| {
         if let Err(e) = run_hook() {
-            eprintln!("[accents] keyboard hook failed: {e}");
+            problem!("[accents] keyboard hook failed: {e}");
         }
     });
     thread::spawn(run_timer);
@@ -58,7 +59,7 @@ pub fn register(app: AppHandle) {
 pub fn prepare(app: &AppHandle) {
     if is_enabled() && popups::find(app, Popup::Accents).is_none() {
         if let Err(e) = popups::open(app, Popup::Accents) {
-            eprintln!("[accents] could not prepare the popup: {e}");
+            problem!("[accents] could not prepare the popup: {e}");
         }
     }
 }
@@ -139,7 +140,7 @@ fn run_timer() {
             // Building a window needs the main thread to be free.
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = show_popup(app, accents, (caret.x, caret.y)) {
-                    eprintln!("[accents] could not show the popup: {e}");
+                    problem!("[accents] could not show the popup: {e}");
                     long_press().close();
                     hide_popup();
                 }

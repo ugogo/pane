@@ -83,7 +83,7 @@ impl<T: Clone + DeserializeOwned + Serialize> StoredValue<T> {
         change(&mut value);
 
         if let Err(e) = save(&self.path, &*value) {
-            eprintln!("[store] {e}");
+            crate::problem!("[store] {e}");
         }
     }
 }
@@ -100,7 +100,7 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
             value
         }
         Err(e) => {
-            eprintln!("[store] cannot read {}: {e}", path.display());
+            crate::problem!("[store] cannot read {}: {e}", path.display());
             unreadable.insert(path.to_path_buf());
             None
         }
@@ -172,7 +172,7 @@ fn set_aside(path: &Path) -> io::Result<()> {
     }
 
     rename(path, &backup)?;
-    eprintln!("[store] kept unreadable file as {}", backup.display());
+    crate::problem!("[store] kept unreadable file as {}", backup.display());
     Ok(())
 }
 

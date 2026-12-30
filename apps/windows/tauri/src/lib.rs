@@ -10,6 +10,7 @@ mod settings;
 mod tray;
 
 use commands::metrics::StartTime;
+use pane_core::problem;
 use popups::Popup;
 use services::capture_flow;
 use std::time::Instant;
@@ -61,11 +62,11 @@ pub fn run() {
             }
             tray::create(app)?;
             if let Err(e) = commands::startup::update_entry() {
-                eprintln!("Failed to update the startup entry: {e}");
+                problem!("Failed to update the startup entry: {e}");
             }
             services::hotkeys::restore(app.handle());
             if let Err(e) = power_notify::register(app.handle().clone()) {
-                eprintln!("Failed to register power notification: {e}");
+                problem!("Failed to register power notification: {e}");
             }
             brightness_keys::register(app.handle().clone());
             services::accents::register(app.handle().clone());
@@ -80,6 +81,12 @@ pub fn run() {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 services::restore::restore(handle).await;
             });
+            // A monitor often misses its first reads, so that the Display page and
+            // the brightness keys would have to wait for it.
+            tauri::async_runtime::spawn(hardware::MONITORS.run(|| {
+                services::monitors::monitors().scan();
+                Ok(())
+            }));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -103,6 +110,7 @@ pub fn run() {
         })
         .invoke_handler(commands::restrict_to_owner(tauri::generate_handler![
             commands::metrics::get_process_metrics,
+            commands::metrics::get_recent_problems,
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
             commands::startup::main_window_ready,
@@ -162,6 +170,8 @@ pub fn run() {
             commands::monitors::apply_monitor_preset,
             commands::audio::list_audio_devices,
             commands::audio::set_default_audio_device,
+            commands::audio::get_favorite_devices,
+            commands::audio::set_favorite_devices,
             commands::audio::get_volume,
             commands::audio::set_volume,
             commands::audio::set_mute,
@@ -170,6 +180,11 @@ pub fn run() {
             commands::accent::get_accent_popup_enabled,
             commands::accent::set_accent_popup_enabled,
         ]))
-        .run(tauri::generate_context!())
-        .expect("error while running Pane");
+        .build(tauri::generate_context!())
+        .expect("error while starting Pane")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                services::screen_sync::close();
+            }
+        });
 }

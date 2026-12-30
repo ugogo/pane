@@ -1,9 +1,12 @@
 //! The tray icon. Its menu holds what people change every day, so that they need no
 //! window for it.
 
-use pane_core::audio::{AudioDevice, AudioDirection};
+use std::sync::{MutexGuard, PoisonError};
+
+use pane_core::audio::{favorites_first, AudioDevice, AudioDirection};
 use pane_core::hotkeys::CaptureAction;
 use pane_core::presets::Named;
+use pane_core::problem;
 use pane_core::tray::{label, TrayAction};
 use pane_core::{Error, Result};
 use tauri::async_runtime::{spawn, Mutex};
@@ -13,7 +16,8 @@ use tauri::{App, AppHandle, Emitter, Listener, Manager, Wry};
 
 use crate::hardware::{AUDIO, LIGHTS, MONITORS};
 use crate::platform::audio;
-use crate::services::{capture_flow, lights, monitors};
+use crate::services::lights::lights;
+use crate::services::{capture_flow, lights as light_service, monitors, screen_sync, strip};
 use crate::settings::settings;
 use crate::APP_DISPLAY_NAME;
 
@@ -23,7 +27,7 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
     TrayIconBuilder::with_id(ID)
         .icon(app.default_window_icon().unwrap().clone())
         .tooltip(APP_DISPLAY_NAME)
-        .menu(&menu(app.handle(), &[])?)
+        .menu(&menu(app.handle(), &[], false)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             if let Some(action) = TrayAction::from_id(event.id.as_ref()) {
@@ -51,8 +55,18 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let was_hidden = !window.is_visible().unwrap_or(true);
         let _ = window.show();
         let _ = window.set_focus();
+
+        if was_hidden {
+            // What it shows can be hours old.
+            let _ = app.emit_to("main", "window-reopened", ());
+
+            for message in waiting_notices().drain(..) {
+                let _ = app.emit_to("main", "tray-notice", message);
+            }
+        }
     }
 }
 
@@ -67,23 +81,30 @@ pub fn refresh(app: &AppHandle) {
     spawn(async move {
         let _turn = TURN.lock().await;
 
-        let outputs = AUDIO
+        let mut outputs = AUDIO
             .run(|| audio::devices(AudioDirection::Output))
             .await
             .unwrap_or_default();
 
-        let replaced = menu(&app, &outputs).and_then(|menu| match app.tray_by_id(ID) {
+        favorites_first(&mut outputs, &settings().favorite_devices.get());
+
+        let has_strip = LIGHTS
+            .run(|| Ok(strip::is_connected()))
+            .await
+            .unwrap_or_default();
+
+        let replaced = menu(&app, &outputs, has_strip).and_then(|menu| match app.tray_by_id(ID) {
             Some(tray) => tray.set_menu(Some(menu)),
             None => Ok(()),
         });
 
         if let Err(e) = replaced {
-            eprintln!("[tray] could not refresh the menu: {e}");
+            problem!("[tray] could not refresh the menu: {e}");
         }
     });
 }
 
-fn menu(app: &AppHandle, outputs: &[AudioDevice]) -> tauri::Result<Menu<Wry>> {
+fn menu(app: &AppHandle, outputs: &[AudioDevice], has_strip: bool) -> tauri::Result<Menu<Wry>> {
     let line = || PredefinedMenuItem::separator(app);
     let menu = Menu::new(app)?;
 
@@ -113,6 +134,19 @@ fn menu(app: &AppHandle, outputs: &[AudioDevice]) -> tauri::Result<Menu<Wry>> {
         TrayAction::LightPreset,
     )?;
     menu.append(&item(app, "Turn lights off", TrayAction::LightsOff)?)?;
+
+    let is_syncing = screen_sync::is_running();
+
+    if has_strip || is_syncing {
+        menu.append(&CheckMenuItem::with_id(
+            app,
+            TrayAction::ScreenSync.id(),
+            "Screen sync",
+            true,
+            is_syncing,
+            None::<&str>,
+        )?)?;
+    }
 
     if !outputs.is_empty() {
         let devices = Submenu::new(app, "Sound output", true)?;
@@ -210,11 +244,13 @@ async fn perform(app: &AppHandle, action: TrayAction) -> Result<()> {
         }
 
         TrayAction::LightPreset(name) => {
-            let outcomes = LIGHTS.run(move || lights::apply_preset(&name)).await?;
+            let outcomes = LIGHTS
+                .run(move || light_service::apply_preset(&name))
+                .await?;
 
             for (id, outcome) in &outcomes {
                 if let Ok(Some(warning)) = outcome.as_ref().map(|change| &change.warning) {
-                    notify(app, &format!("{id}: {warning}"));
+                    notify(app, &format!("{}: {warning}", lights().name(id)));
                 }
             }
 
@@ -222,8 +258,24 @@ async fn perform(app: &AppHandle, action: TrayAction) -> Result<()> {
         }
 
         TrayAction::LightsOff => {
-            let outcomes = LIGHTS.run(lights::turn_all_off).await?;
+            let outcomes = LIGHTS.run(light_service::turn_all_off).await?;
+            refresh(app);
             report_lights(app, outcomes)
+        }
+
+        TrayAction::ScreenSync => {
+            let handle = app.clone();
+
+            let switched = LIGHTS
+                .run(move || match screen_sync::is_running() {
+                    true => screen_sync::turn_off(),
+                    false => screen_sync::turn_on(&handle, screen_sync::saved_settings()),
+                })
+                .await;
+
+            // Also after an error: the click already changed the check mark.
+            screen_sync::show_state(app);
+            switched
         }
 
         // Windows reports the change, which refreshes this menu and the Sound page.
@@ -238,7 +290,13 @@ fn report_lights<T>(app: &AppHandle, outcomes: pane_core::lights::Outcomes<T>) -
     let all = outcomes.len();
     let errors: Vec<String> = outcomes
         .into_iter()
-        .filter_map(|(id, outcome)| Some(format!("{id}: {}", outcome.err()?.message)))
+        .filter_map(|(id, outcome)| {
+            Some(format!(
+                "{}: {}",
+                lights().name(&id),
+                outcome.err()?.message
+            ))
+        })
         .collect();
 
     if errors.is_empty() {
@@ -255,8 +313,24 @@ fn report_lights<T>(app: &AppHandle, outcomes: pane_core::lights::Outcomes<T>) -
     Ok(())
 }
 
-/// Shows in the main window if it is open.
+/// For the next time the main window opens.
+fn waiting_notices() -> MutexGuard<'static, Vec<String>> {
+    static WAITING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Shows in the main window, now or once it opens.
 fn notify(app: &AppHandle, message: &str) {
-    eprintln!("[tray] {message}");
-    let _ = app.emit_to("main", "tray-notice", message);
+    problem!("[tray] {message}");
+
+    let is_open = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_visible().unwrap_or(true));
+
+    if is_open {
+        let _ = app.emit_to("main", "tray-notice", message);
+    } else {
+        waiting_notices().push(message.into());
+    }
 }

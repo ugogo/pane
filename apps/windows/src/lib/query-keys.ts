@@ -7,9 +7,11 @@ export const queryKeys = {
   captureHotkeys: ['capture', 'hotkeys'] as const,
   displayMonitors: ['display', 'monitors'] as const,
   displayPresets: ['display', 'presets'] as const,
+  favoriteDevices: ['sound-favorites'] as const,
   lights: ['lights'] as const,
   lightPresets: ['lights', 'presets'] as const,
   metrics: ['diagnostics', 'metrics'] as const,
+  problems: ['diagnostics', 'problems'] as const,
   runAtStartup: ['startup', 'run-at-startup'] as const,
   sound: ['sound'] as const,
 };

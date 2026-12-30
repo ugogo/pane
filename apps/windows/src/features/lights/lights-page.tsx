@@ -100,7 +100,7 @@ export function LightsPage() {
     <YStack gap={4}>
       <PresetBar
         presets={presets}
-        busy={presets.busy || query.isFetching}
+        refreshing={query.isFetching}
         hasDevices={lights.length > 0}
         onRefresh={() => void query.refetch()}
       />

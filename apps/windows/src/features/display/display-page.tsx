@@ -63,7 +63,7 @@ export function DisplayPage() {
       <PresetBar
         presets={presets}
         // While a monitor does not answer, Pane reads them all again and again.
-        busy={presets.busy || (query.isFetching && !waiting)}
+        refreshing={query.isFetching && !waiting}
         hasDevices={monitors.length > 0}
         onRefresh={() => void query.refetch()}
       />

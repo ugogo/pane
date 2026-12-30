@@ -9,7 +9,7 @@ import { formatAppError } from '@/lib/format-app-error';
 import type { StatusMessage } from '@/lib/status';
 import { useNotify } from '@/lib/use-notify';
 
-/** How long a deletion can be taken back, in milliseconds. */
+/** How long a change can be taken back, in milliseconds. */
 const UNDO_TIME = 8000;
 
 interface PresetActions<Preset> {
@@ -19,7 +19,7 @@ interface PresetActions<Preset> {
   save: (name: string) => Promise<Preset[]>;
   /** Returns the presets that are left. */
   remove: (name: string) => Promise<Preset[]>;
-  /** Bring a deleted one back. Returns every preset. */
+  /** Bring back one that was deleted or replaced. Returns every preset. */
   restore: (name: string) => Promise<Preset[]>;
   /** Returns what the page does not show by itself. */
   apply: (name: string) => Promise<StatusMessage>;
@@ -46,18 +46,9 @@ export function usePresets<Preset extends { name: string }>({
 
   const names = query.data?.map((preset) => preset.name) ?? [];
 
-  async function store(name: string): Promise<StatusMessage> {
-    queryClient.setQueryData(queryKey, await save(name));
-
-    // A new one shows in the toolbar.
-    return names.includes(name)
-      ? { status: 'pass', message: `Updated "${name}" to current settings.` }
-      : { status: 'idle', message: '' };
-  }
-
-  function offerUndo(name: string) {
+  function offerUndo(name: string, title: string) {
     const id = toasts.add({
-      title: `Deleted "${name}"`,
+      title,
       timeout: UNDO_TIME,
       actionProps: {
         children: 'Undo',
@@ -82,6 +73,19 @@ export function usePresets<Preset extends { name: string }>({
     }
   }
 
+  async function store(name: string): Promise<StatusMessage> {
+    queryClient.setQueryData(queryKey, await save(name));
+
+    const isKnown = names.some(
+      (known) => known.toLowerCase() === name.toLowerCase(),
+    );
+
+    // A new one shows in the toolbar.
+    if (isKnown) offerUndo(name, `Updated "${name}" to current settings.`);
+
+    return { status: 'idle', message: '' };
+  }
+
   return {
     names,
     busy: action.isPending,
@@ -95,7 +99,7 @@ export function usePresets<Preset extends { name: string }>({
     remove: (name: string) =>
       action.mutate(async () => {
         queryClient.setQueryData(queryKey, await remove(name));
-        offerUndo(name);
+        offerUndo(name, `Deleted "${name}"`);
 
         return { status: 'idle', message: '' };
       }),

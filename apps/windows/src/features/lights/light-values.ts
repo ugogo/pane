@@ -62,8 +62,8 @@ export function describePresetResults(
   const errors = results.filter(({ error }) => error !== null);
 
   if (errors.length === 0) {
-    const warnings = results.flatMap(({ id, warning }) =>
-      warning ? `${id}: ${warning}` : [],
+    const warnings = results.flatMap(({ name, warning }) =>
+      warning ? `${name}: ${warning}` : [],
     );
 
     return warnings.length > 0
@@ -71,7 +71,9 @@ export function describePresetResults(
       : { status: 'pass', message: '' };
   }
 
-  const failed = errors.map(({ id, error }) => `${id} (${error})`).join(', ');
+  const failed = errors
+    .map(({ name, error }) => `${name} (${error})`)
+    .join(', ');
 
   return {
     status: 'warn',

@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useState } from 'react';
+import { createContext, use, useEffect, useEffectEvent, useState } from 'react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { formatAppError } from '@/lib/format-app-error';
 
@@ -13,12 +13,30 @@ export type UpdateState =
   /** An update the user asked for was not installed. */
   | { status: 'failed'; message: string };
 
-/** Looks for an update when Pane starts, and again on request. */
+/** Pane can run in the tray for weeks. */
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Looks for an update when Pane starts, once a day, and on request. */
 export function useUpdateState() {
   const [state, setState] = useState<UpdateState>({ status: 'checking' });
 
   useEffect(() => {
     void findUpdate().then(setState);
+  }, []);
+
+  /** Leaves an update alone that the page already offers or installs. */
+  const checkAgain = useEffectEvent(() => {
+    if (canCheckAgain(state)) {
+      void findUpdate().then((found) =>
+        setState((latest) => (canCheckAgain(latest) ? found : latest)),
+      );
+    }
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => checkAgain(), DAY);
+
+    return () => clearInterval(timer);
   }, []);
 
   async function checkNow() {
@@ -42,6 +60,10 @@ export function useUpdates() {
   if (!updates) throw new Error('UpdatesContext is unavailable.');
 
   return updates;
+}
+
+function canCheckAgain({ status }: UpdateState) {
+  return status === 'current' || status === 'unchecked';
 }
 
 async function findUpdate(): Promise<UpdateState> {

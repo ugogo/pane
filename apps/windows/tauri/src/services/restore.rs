@@ -1,11 +1,12 @@
 //! Gives the lights back what they showed, after Pane starts or the PC wakes up.
 //! USB devices can take a while to come back, so what failed is tried again.
 
+use pane_core::problem;
 use std::time::Duration;
 
 use pane_core::lights::LightId;
 use pane_core::Result;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::hardware::LIGHTS;
 use crate::power_notify;
@@ -32,25 +33,26 @@ pub async fn restore(app: AppHandle) {
 
     loop {
         let only = failed.take();
+        let handle = app.clone();
 
         let attempt = LIGHTS
             .run(move || {
                 let is_current = awake.is_some() && power_notify::awake() == awake;
-                Ok(is_current.then(|| try_once(only.as_deref())))
+                Ok(is_current.then(|| try_once(&handle, only.as_deref())))
             })
             .await;
 
         let attempt = match attempt {
             Ok(Some(attempt)) => attempt,
             Ok(None) => return,
-            Err(e) => return eprintln!("[restore] {e}"),
+            Err(e) => return problem!("[restore] {e}"),
         };
 
         match &attempt.sync {
             // The Lights page may be open already.
-            Ok(true) => drop(app.emit_to("main", "lights-changed", ())),
+            Ok(true) => screen_sync::show_state(&app),
             Ok(false) => {}
-            Err(e) => eprintln!("[restore] could not go on with screen sync: {e}"),
+            Err(e) => problem!("[restore] could not go on with screen sync: {e}"),
         }
 
         if attempt.failed.is_empty() && attempt.sync.is_ok() {
@@ -65,8 +67,8 @@ pub async fn restore(app: AppHandle) {
 
 /// Only these lights, or all of them. Screen sync comes first, so that the strip
 /// does not flash its own color.
-fn try_once(only: Option<&[LightId]>) -> Attempt {
-    let sync = screen_sync::resume();
+fn try_once(app: &AppHandle, only: Option<&[LightId]>) -> Attempt {
+    let sync = screen_sync::resume(app);
 
     let outcomes = match only {
         Some(ids) => lights().restore(ids),

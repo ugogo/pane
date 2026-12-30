@@ -43,6 +43,12 @@ export function useOutsideChanges() {
     );
   });
 
+  /** Someone can have used the buttons of a monitor since it was closed. */
+  useTauriEvent('window-reopened', () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.displayMonitors });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.lights });
+  });
+
   useTauriEvent(
     'audio-devices-changed',
     () => void queryClient.invalidateQueries({ queryKey: queryKeys.sound }),

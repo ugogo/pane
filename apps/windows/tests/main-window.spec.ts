@@ -138,6 +138,13 @@ test('a display preset can be saved, updated, applied and deleted', async ({
     page.getByText('Updated "Night" to current settings.'),
   ).toBeVisible();
 
+  pane.reply('restore_monitor_preset', saved);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect
+    .poll(() => pane.calls('restore_monitor_preset'))
+    .toEqual([{ name: 'Night' }]);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden();
+
   await page.getByRole('button', { name: 'Night', exact: true }).click();
   await expect
     .poll(() => pane.calls('apply_monitor_preset'))
@@ -159,7 +166,10 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   ]);
   expect(pane.calls('apply_monitor_preset')).toEqual([{ name: 'Night' }]);
   expect(pane.calls('delete_monitor_preset')).toEqual([{ name: 'Night' }]);
-  expect(pane.calls('restore_monitor_preset')).toEqual([{ name: 'Night' }]);
+  expect(pane.calls('restore_monitor_preset')).toEqual([
+    { name: 'Night' },
+    { name: 'Night' },
+  ]);
 });
 
 test('a display preset is saved after the last slider change', async ({
@@ -287,6 +297,44 @@ test('an update can be installed', async ({ pane, page }) => {
   await expect(notice).toContainText('Pane 2.1.0 is installed');
   await notice.getByRole('button', { name: 'Restart' }).click();
   await expect.poll(() => pane.calls('plugin:process|restart')).toHaveLength(1);
+});
+
+test('Pane looks for an update once a day', async ({ pane, page }) => {
+  await page.clock.install();
+  await pane.open('capture');
+  const checks = () => pane.calls('plugin:updater|check');
+  await expect.poll(checks).toHaveLength(1);
+
+  pane.reply('plugin:updater|check', { rid: 1, version: '2.1.0' });
+  await page.clock.fastForward('24:00:00');
+  await expect(page.locator('[data-slot="alert"]')).toContainText(
+    'Pane 2.1.0 is available',
+  );
+
+  // It is on offer already.
+  await page.clock.fastForward('24:00:00');
+  await expect.poll(checks).toHaveLength(2);
+});
+
+test('favorite devices come first, also those from older versions', async ({
+  pane,
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pane.audio.favorites.output', '["a"]');
+  });
+  await pane.open('sound');
+
+  const favorites = page.getByRole('button', { name: /^Favorite/ });
+  await expect(favorites.first()).toHaveAccessibleName(/Speakers/);
+  expect(pane.calls('set_favorite_devices')).toEqual([{ ids: ['a'] }]);
+
+  await page.getByRole('button', { name: 'Favorite Headphones' }).click();
+  await expect(favorites.first()).toHaveAccessibleName(/Headphones/);
+  expect(pane.calls('set_favorite_devices')).toEqual([
+    { ids: ['a'] },
+    { ids: ['a', 'b'] },
+  ]);
 });
 
 test('a failed update check only shows on the System page', async ({
