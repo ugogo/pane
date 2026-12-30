@@ -20,23 +20,21 @@ mechanism is proven, the effect in Pane is not.
 ## 1. How it is built today
 
 ```
-Windows app (React)  ──invoke()──▶  90 Tauri commands (Rust)  ──▶  DDC, HID, WinRT, audio, GDI/DXGI
+Windows app (React)  ──invoke()──▶  85 Tauri commands (Rust)  ──▶  DDC, HID, WinRT, audio, GDI/DXGI
   1 main window                       commands/*.rs hold the IPC layer,
   5 popup windows                     the logic, the state and the storage
-                                                ▲
-iPhone companion (Expo) ──HTTP + signature──────┘  axum server inside the same process
 ```
 
-- **Rust: about 8,400 lines in 25 files.** Each `commands/*.rs` file mixes the
+- **Rust: about 7,000 lines in 25 files.** Each `commands/*.rs` file mixes the
   IPC handler, the domain logic, a global `static` for state and its own JSON
   file. There is no layer to test without Windows, a window and hardware.
 - **Frontend: one file per route.** `image-editor.tsx` alone is about 2,900
   lines; `lights.tsx` and `display.tsx` follow.
-- **The contracts are written by hand, twice.** `lib/commands.ts` and
-  `packages/protocol` mirror Rust types that nothing compares.
+- **The contracts are written by hand.** `lib/commands.ts` mirrors Rust types,
+  and nothing compares the two.
 
 What is worth keeping: the per-popup windows, orchestration of window flows from
-Rust, the signed companion protocol, TanStack Query, and the strict lint rules.
+Rust, TanStack Query, and the strict lint rules.
 
 ## 2. Findings
 
@@ -44,20 +42,18 @@ Rust, the signed companion protocol, TanStack Query, and the strict lint rules.
 
 | #   | Finding                                                                                                                                                                                                             | Confidence |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| B1  | **An unreadable settings file erases your data.** Files are overwritten in place. If one is cut short, it loads as empty, and the next save makes that permanent: paired phones, presets, hotkeys.                  | Read       |
+| B1  | **An unreadable settings file erases your data.** Files are overwritten in place. If one is cut short, it loads as empty, and the next save makes that permanent: presets, hotkeys, light state.                    | Read       |
 | B2  | **Setting a hotkey that is already taken loses the old one.** `set_capture_hotkey` unregisters the previous shortcut before trying the new one.                                                                     | Read       |
-| B3  | **Hardware calls can freeze the window.** 70 of the 90 commands are synchronous, so they run on the main thread. They include monitor reads that sleep between retries and captures that back off for up to 900 ms. | Read       |
+| B3  | **Hardware calls can freeze the window.** 65 of the 85 commands are synchronous, so they run on the main thread. They include monitor reads that sleep between retries and captures that back off for up to 900 ms. | Read       |
 | B4  | **A slider change made just before leaving a page is lost.** `useDebouncedWrite` cancels pending writes on unmount instead of sending them.                                                                         | Read       |
-| B5  | **The companion's `/v1/events` stream should panic on its first event.** It calls `block_on` inside an async task; the pinned Tokio panics on that call shape. No client uses the endpoint today.                   | Suspected  |
 | B6  | **32 commands accept calls from any Pane window**, including full-screen capture and `accent_select`. The others check the caller with `require_window`.                                                            | Read       |
-| B7  | **Companion settings can lose an update.** They are read, changed and written back without a lock.                                                                                                                  | Read       |
 
 ### Things that look on, but are off
 
 | #   | Finding                                                                                                                                                                                                                                      | Confidence |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | O1  | **React Compiler does not run on Windows.** `vite.config.ts` passes its preset as a plain Vite plugin, which does nothing; it needs `@rolldown/plugin-babel`. The lint rules still forbid manual memoization, so nothing is memoized at all. | Confirmed  |
-| O2  | **CI ran no tests.** The 16 Rust tests were never run, nor compiled. Fixed alongside this plan; the frontend still has none.                                                                                                                 | Confirmed  |
+| O2  | **CI ran no tests.** The Rust tests were never run, nor compiled. Fixed alongside this plan; the frontend still has none.                                                                                                                    | Confirmed  |
 | O3  | **The commit message hook never runs.** It lives in `.githooks`; Husky points Git at `.husky/_`.                                                                                                                                             | Read       |
 
 ### Structure that makes changes expensive
@@ -70,7 +66,7 @@ Rust, the signed companion protocol, TanStack Query, and the strict lint rules.
 | S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset. Window placement is repeated four times. Images cross IPC as base64 text. |
 | S5  | The image editor's types, reducer, geometry, drawing, gestures and views share one file.                                                                                                         |
 | S6  | The preset bar and its handlers are duplicated between lights and display; the module list is duplicated between the shell and the router.                                                       |
-| S7  | Leftovers: 9 unused wrappers in `commands.ts`, unused `--app-*` tokens, old `?view=` redirects, `@pane/ui` exports nobody imports, and a skill stored twice.                                     |
+| S7  | Leftovers: 9 unused wrappers in `commands.ts`, unused `--app-*` tokens, old `?view=` redirects, and a skill stored twice.                                                                        |
 
 ## 3. Target
 
@@ -79,7 +75,6 @@ apps/windows/tauri/
   crates/pane-core/     No Tauri, no Windows. Builds and tests on Linux.
     store               One JSON store: atomic write, backup, version, lock
     lights, display     Models, presets, and the device traits
-    companion           Auth, pairing, protocol
     error               One typed error, serialized with a code
   src/
     platform/           DDC, HID, WinRT, audio, capture: implement the traits
@@ -88,7 +83,7 @@ apps/windows/tauri/
   bindings              TypeScript types generated from Rust
 
 apps/windows/src/
-  features/{capture,image-editor,display,sound,lights,accent,companion,system}/
+  features/{capture,image-editor,display,sound,lights,accent,system}/
     api, hooks, components, pure logic with tests
   routes/               Only wire a feature to a URL
 ```
@@ -110,7 +105,7 @@ one pull request.
 
 1. ~~CI: `cargo test`, and clippy with `--all-targets`.~~ Done.
 2. Frontend tests: Vitest for logic, plus Playwright against the built app with a
-   mocked Tauri IPC, comparing screenshots of 15 views. A prototype of
+   mocked Tauri IPC, comparing screenshots of 14 views. A prototype of
    that harness found this migration's visual regressions, so the older advice
    that the UI cannot be checked in a browser no longer holds.
 3. Turn React Compiler on, then check that the built chunks contain its output.
@@ -121,10 +116,10 @@ red.
 
 ### Phase 1: Fix the bugs, in place
 
-One small pull request each, with a test where the code allows it: B1 with B7
-(atomic write, keep the unreadable file as a backup, lock), B2, B4, B5, B6.
+One small pull request each, with a test where the code allows it: B1 (atomic
+write, keep the unreadable file as a backup, lock), B2, B4, B6.
 
-_Done when:_ B1, B2 and B4 to B7 are closed. B3 needs the structure of phase 2.
+_Done when:_ B1, B2, B4 and B6 are closed. B3 needs the structure of phase 2.
 
 ### Phase 2: Rust core
 
@@ -134,7 +129,6 @@ _Done when:_ B1, B2 and B4 to B7 are closed. B3 needs the structure of phase 2.
 4. A `LightDevice` trait and typed ids to replace the string dispatch.
 5. Services with workers for monitors, lights and audio; the commands become
    async (closes B3).
-6. Move the companion server onto the same services.
 
 _Done when:_ `pane-core` tests run on Linux, and no hardware call runs on the main
 thread.
@@ -143,9 +137,7 @@ thread.
 
 1. Generate the TypeScript types and command wrappers from Rust; CI fails when
    they are out of date, as it already does for the Tauri schemas.
-2. Generate the companion types the same way. The signing bytes do not change;
-   shared test vectors prove it on both sides.
-3. Delete the handwritten mirrors and the unused wrappers.
+2. Delete the handwritten mirrors and the unused wrappers.
 
 _Done when:_ renaming a Rust field breaks the TypeScript build.
 
@@ -170,10 +162,9 @@ unchanged except where intended.
 _Done when:_ both capture entry points run the same code, and time-to-preview is
 no worse than today.
 
-### Phase 6: Companion and housekeeping
+### Phase 6: Housekeeping
 
-1. Decide the future of `@pane/ui` and `/v1/events` (below).
-2. Remove the leftovers in S7 and bring `AGENTS.md` up to date.
+Remove the leftovers in S7 and bring `AGENTS.md` up to date.
 
 ## 5. Risks
 
@@ -181,18 +172,22 @@ no worse than today.
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Hardware behaviour cannot be tested in CI     | Keep the `unsafe` and COM code as it is, behind traits. Run a short manual checklist on a real PC for each release. |
 | The storage migration loses settings          | Read the old location, write the new one, never delete the old file. Test with real files.                          |
-| Pairing breaks silently                       | Freeze the signing bytes with test vectors before phase 2 touches the companion.                                    |
 | Turning the compiler on changes effect timing | It is its own pull request, after the screenshot tests exist.                                                       |
 | The refactor stalls halfway                   | Phases 0 and 1 are worth shipping even if nothing else follows.                                                     |
 
-## 6. Decisions to make
+## 6. Decisions
 
-| #   | Question                                          | Recommendation                                                                                        |
-| --- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| D1  | What is the refactor for?                         | Making new modules cheap and safe to add. Behaviour stays frozen, apart from the listed bugs.         |
-| D2  | A separate `pane-core` crate, or modules?         | A crate: the compiler then enforces the boundary, and its tests run on Linux.                         |
-| D3  | Which generator for the TypeScript types?         | `tauri-specta` if it has a stable Tauri 2 release when phase 3 starts, else `ts-rs` for types only.   |
-| D4  | Is the iPhone companion still a product?          | If yes, bring it onto the same core. If it is paused, freeze it and drop its share of phases 2 and 3. |
-| D5  | Keep `/v1/events`?                                | Remove it until a client needs it.                                                                    |
-| D6  | Move `@pane/ui` to Pickle's React Native package? | Not in this plan. Look at it once D4 is settled.                                                      |
-| D7  | Capture on several monitors?                      | A feature, not a refactor. Do it after phase 5, which makes it easier.                                |
+### Settled
+
+| #   | Question                                 | Decision                                                                                                                                                   |
+| --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | What is the refactor for?                | Making new modules cheap and safe to add. Every phase stays in, although no new module is planned yet. Behaviour stays frozen, apart from the listed bugs. |
+| D4  | Is the iPhone companion still a product? | No. The app, its server in Pane and the shared packages are removed.                                                                                       |
+
+### Open
+
+| #   | Question                                  | Recommendation                                                                                      |
+| --- | ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| D2  | A separate `pane-core` crate, or modules? | A crate: the compiler then enforces the boundary, and its tests run on Linux.                       |
+| D3  | Which generator for the TypeScript types? | `tauri-specta` if it has a stable Tauri 2 release when phase 3 starts, else `ts-rs` for types only. |
+| D5  | Capture on several monitors?              | A feature, not a refactor. Do it after phase 5, which makes it easier.                              |

@@ -1,12 +1,15 @@
 ---
 title: Pane iPhone Companion Plan
 type: plan
-status: shipped
+status: superseded
 created: 2026-06-01
 updated: 2026-06-01
 ---
 
 # Pane iPhone Companion Plan
+
+> **Superseded on 2026-12-30.** The iPhone companion and its shared packages were
+> removed. This document is kept for history.
 
 ## Summary
 
