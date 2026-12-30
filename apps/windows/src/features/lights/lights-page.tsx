@@ -10,6 +10,7 @@ import {
   applyLightPreset,
   deleteLightPreset,
   getLightPresets,
+  restoreLightPreset,
   saveLightPreset,
   type LightPresetResult,
   type LightState,
@@ -40,6 +41,7 @@ export function LightsPage() {
     list: getLightPresets,
     save: saveLightPreset,
     remove: deleteLightPreset,
+    restore: restoreLightPreset,
     async apply(name) {
       const results = await applyLightPreset(name);
       showPreset(results);

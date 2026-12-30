@@ -303,6 +303,11 @@ export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
 }
 
+/** Takes the last deletion of this preset back. */
+export function restoreLightPreset(name: string) {
+  return invoke<LightPreset[]>('restore_light_preset', { name });
+}
+
 export function applyLightPreset(name: string) {
   return invoke<LightPresetResult[]>('apply_light_preset', { name });
 }
@@ -431,6 +436,11 @@ export function saveMonitorPreset(name: string) {
 
 export function deleteMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('delete_monitor_preset', { name });
+}
+
+/** Takes the last deletion of this preset back. */
+export function restoreMonitorPreset(name: string) {
+  return invoke<MonitorPreset[]>('restore_monitor_preset', { name });
 }
 
 export function applyMonitorPreset(name: string) {

@@ -1,10 +1,13 @@
 use pane_core::lights::{LightChange, LightId, LightPreset, LightScan, LightState};
-use pane_core::{presets, Result};
+use pane_core::presets::{self, Deleted};
+use pane_core::Result;
 use serde::Serialize;
 
 use crate::hardware::LIGHTS;
 use crate::services::lights::lights;
 use crate::settings::settings;
+
+static DELETED: Deleted<LightPreset> = Deleted::new();
 
 /// What a preset did to one light: it has a new state, or an error.
 #[derive(Serialize)]
@@ -64,11 +67,15 @@ pub async fn save_light_preset(name: String) -> Result<Vec<LightPreset>> {
 #[tauri::command]
 pub async fn delete_light_preset(name: String) -> Result<Vec<LightPreset>> {
     LIGHTS
-        .run(move || {
-            settings()
-                .light_presets
-                .update(|saved| presets::remove(saved, &name))
-        })
+        .run(move || DELETED.delete(&settings().light_presets, &name))
+        .await
+}
+
+/// Takes the last deletion of this preset back.
+#[tauri::command]
+pub async fn restore_light_preset(name: String) -> Result<Vec<LightPreset>> {
+    LIGHTS
+        .run(move || DELETED.restore(&settings().light_presets, &name))
         .await
 }
 

@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { Spinner } from '@pickle-ui/react/spinner';
+import { Toast } from '@pickle-ui/react/toast';
 import { AppBootFailure } from '@/components/app-boot-failure';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
 import { PaneQueryProvider } from '@/lib/query-provider';
@@ -34,9 +35,11 @@ export function MainLayout() {
     >
       <PaneQueryProvider>
         <UpdatesContext value={updates}>
-          <MainShell appVersion={appVersion}>
-            <Outlet />
-          </MainShell>
+          <Toast.Provider>
+            <MainShell appVersion={appVersion}>
+              <Outlet />
+            </MainShell>
+          </Toast.Provider>
         </UpdatesContext>
       </PaneQueryProvider>
     </AppErrorBoundary>

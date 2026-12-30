@@ -1,9 +1,12 @@
 use pane_core::display::{MonitorControl, MonitorInfo, MonitorPreset, MonitorPresetResult};
-use pane_core::{presets, Result};
+use pane_core::presets::{self, Deleted};
+use pane_core::Result;
 
 use crate::hardware::MONITORS;
 use crate::services::monitors::monitors;
 use crate::settings::settings;
+
+static DELETED: Deleted<MonitorPreset> = Deleted::new();
 
 #[tauri::command]
 pub async fn list_monitors() -> Result<Vec<MonitorInfo>> {
@@ -39,11 +42,15 @@ pub async fn save_monitor_preset(name: String) -> Result<Vec<MonitorPreset>> {
 #[tauri::command]
 pub async fn delete_monitor_preset(name: String) -> Result<Vec<MonitorPreset>> {
     MONITORS
-        .run(move || {
-            settings()
-                .monitor_presets
-                .update(|saved| presets::remove(saved, &name))
-        })
+        .run(move || DELETED.delete(&settings().monitor_presets, &name))
+        .await
+}
+
+/// Takes the last deletion of this preset back.
+#[tauri::command]
+pub async fn restore_monitor_preset(name: String) -> Result<Vec<MonitorPreset>> {
+    MONITORS
+        .run(move || DELETED.restore(&settings().monitor_presets, &name))
         .await
 }
 

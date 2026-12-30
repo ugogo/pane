@@ -9,6 +9,7 @@ import {
   applyMonitorPreset,
   deleteMonitorPreset,
   getMonitorPresets,
+  restoreMonitorPreset,
   saveMonitorPreset,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
@@ -35,6 +36,7 @@ export function DisplayPage() {
       return saveMonitorPreset(name);
     },
     remove: deleteMonitorPreset,
+    restore: restoreMonitorPreset,
     async apply(name) {
       await flush();
       const { monitors, refused } = await applyMonitorPreset(name);

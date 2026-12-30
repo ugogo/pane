@@ -127,7 +127,9 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('Saved "Film".')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Update Night preset' }).click();
+  const options = page.getByRole('button', { name: 'Night preset options' });
+  await options.click();
+  await page.getByRole('menuitem', { name: 'Replace' }).click();
   await expect(
     page.getByText('Updated "Night" to current settings.'),
   ).toBeVisible();
@@ -135,8 +137,15 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   await page.getByRole('button', { name: 'Night', exact: true }).click();
   await expect(page.getByText('Applied "Night".')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Delete Night preset' }).click();
-  await expect(page.getByText('Deleted "Night".')).toBeVisible();
+  pane.reply('delete_monitor_preset', [saved[0], saved[2]]);
+  await options.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(options).toBeHidden();
+
+  pane.reply('restore_monitor_preset', saved);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(options).toBeVisible();
+  await expect(page.getByText('Deleted "Night"')).toBeHidden();
 
   expect(pane.calls('save_monitor_preset')).toEqual([
     { name: 'Film' },
@@ -144,6 +153,7 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   ]);
   expect(pane.calls('apply_monitor_preset')).toEqual([{ name: 'Night' }]);
   expect(pane.calls('delete_monitor_preset')).toEqual([{ name: 'Night' }]);
+  expect(pane.calls('restore_monitor_preset')).toEqual([{ name: 'Night' }]);
 });
 
 test('a display preset is saved after the last slider change', async ({
@@ -153,7 +163,8 @@ test('a display preset is saved after the last slider change', async ({
   pane.hold('set_monitor');
   await pane.open('display');
   await pane.slider('Brightness').press('ArrowRight');
-  await page.getByRole('button', { name: 'Update Night preset' }).click();
+  await page.getByRole('button', { name: 'Night preset options' }).click();
+  await page.getByRole('menuitem', { name: 'Replace' }).click();
 
   await expect.poll(() => pane.calls('set_monitor')).toHaveLength(1);
   expect(pane.calls('save_monitor_preset')).toEqual([]);
