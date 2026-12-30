@@ -15,7 +15,7 @@ import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import type { StatusMessage } from '@/lib/status';
 import { MonitorCard, PendingMonitorCard } from './monitor-card';
-import { describeMonitors, presetFrom } from './monitor-values';
+import { describeMonitors, describePresetResult } from './monitor-values';
 import { useMonitors } from './use-monitors';
 
 export function DisplayPage() {
@@ -23,19 +23,23 @@ export function DisplayPage() {
   /** The result of the last action, shown instead of the state of the page. */
   const [result, setResult] = useState<StatusMessage | null>(null);
 
-  const { monitors, change, ...query } = useMonitors((error) =>
+  const { monitors, change, flush, ...query } = useMonitors((error) =>
     setResult({ status: 'fail', message: formatAppError(error) }),
   );
 
   const presets = usePresets({
     queryKey: queryKeys.displayPresets,
     list: getMonitorPresets,
-    save: (name) => saveMonitorPreset(presetFrom(monitors, name)),
+    async save(name) {
+      await flush();
+      return saveMonitorPreset(name);
+    },
     remove: deleteMonitorPreset,
     async apply(name) {
-      const changed = await applyMonitorPreset(name);
-      queryClient.setQueryData(queryKeys.displayMonitors, changed);
-      return { status: 'pass', message: `Applied "${name}".` };
+      await flush();
+      const { monitors, refused } = await applyMonitorPreset(name);
+      queryClient.setQueryData(queryKeys.displayMonitors, monitors);
+      return describePresetResult(name, refused);
     },
     onStatus: setResult,
   });

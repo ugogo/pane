@@ -2,7 +2,6 @@ import type {
   MonitorControl,
   MonitorFeature,
   MonitorInfo,
-  MonitorPreset,
 } from '@/lib/commands';
 import type { StatusMessage } from '@/lib/status';
 
@@ -30,22 +29,16 @@ export function withValues(
   });
 }
 
-/** A preset holds percentages, taken from the first monitor Pane can control. */
-export function presetFrom(
-  monitors: MonitorInfo[],
+export function describePresetResult(
   name: string,
-): MonitorPreset {
-  const monitor =
-    monitors.find(({ brightness }) => brightness.supported) ?? monitors[0];
-
-  return {
-    name,
-    brightnessPct: percent(monitor.brightness),
-    contrastPct: percent(monitor.contrast),
-    redGainPct: percent(monitor.redGain),
-    greenGainPct: percent(monitor.greenGain),
-    blueGainPct: percent(monitor.blueGain),
-  };
+  refused: string[],
+): StatusMessage {
+  return refused.length === 0
+    ? { status: 'pass', message: `Applied "${name}".` }
+    : {
+        status: 'warn',
+        message: `Applied "${name}", but not all of it reached ${refused.join(', ')}.`,
+      };
 }
 
 export function describeMonitors(monitors: MonitorInfo[]): StatusMessage {

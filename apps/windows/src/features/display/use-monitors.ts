@@ -20,7 +20,7 @@ const queryKey = queryKeys.displayMonitors;
 /** The connected monitors, and changes to them. */
 export function useMonitors(onWriteError: (error: unknown) => void) {
   const queryClient = useQueryClient();
-  const schedule = useDebouncedWrite();
+  const { schedule, flush } = useDebouncedWrite();
 
   const query = useQuery({
     queryKey,
@@ -58,12 +58,10 @@ export function useMonitors(onWriteError: (error: unknown) => void) {
     patch((monitors) => withValues(monitors, id, values));
 
     const controls = Object.keys(values).join();
-    schedule(`${id}:${controls}`, () => {
-      void write(id, values).catch(onWriteError);
-    });
+    schedule(`${id}:${controls}`, () => write(id, values).catch(onWriteError));
   }
 
-  return { ...query, monitors: query.data ?? [], change };
+  return { ...query, monitors: query.data ?? [], change, flush };
 }
 
 async function write(

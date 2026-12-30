@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use super::{LightId, LightPreset, LightPresetTarget, LightState, LightStates};
+use crate::presets::clean_name;
 use crate::store::StoredValue;
 use crate::{Error, ErrorCode, Result};
 
@@ -51,7 +52,15 @@ pub struct LightScan {
 }
 
 /// What happened to each light when several were changed.
-pub type Outcomes = Vec<(LightId, Result<()>)>;
+pub type Outcomes<T = ()> = Vec<(LightId, Result<T>)>;
+
+/// What a light looks like after a change.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LightChange {
+    pub state: LightState,
+    /// What did not work, when the light only partly followed.
+    pub warning: Option<String>,
+}
 
 /// Every light Pane can control, and the state it last gave each one.
 pub struct Lights<'a> {
@@ -82,14 +91,13 @@ impl<'a> Lights<'a> {
         LightScan { lights, problems }
     }
 
-    /// Give a light a color and remember it. Returns what did not work when the
-    /// light only partly followed.
+    /// Give a light a color and remember it.
     pub fn set(
         &self,
         id: &LightId,
         (r, g, b): (u8, u8, u8),
         brightness: f64,
-    ) -> Result<Option<String>> {
+    ) -> Result<LightChange> {
         let driver = self.driver(id)?;
         let brightness = brightness.clamp(0.0, 1.0);
 
@@ -105,19 +113,26 @@ impl<'a> Lights<'a> {
             on: true,
         };
 
-        let warning = driver.show(id, &state)?;
-        self.remember(id, state);
-        Ok(warning)
+        self.change(driver, id, state)
     }
 
     /// Turn a light off, but remember its color for the next time.
-    pub fn turn_off(&self, id: &LightId) -> Result<Option<String>> {
+    pub fn turn_off(&self, id: &LightId) -> Result<LightChange> {
         let mut state = self.states.get().remove(id).unwrap_or_default();
         state.turn_off();
 
-        let warning = self.driver(id)?.show(id, &state)?;
-        self.remember(id, state);
-        Ok(warning)
+        self.change(self.driver(id)?, id, state)
+    }
+
+    fn change(
+        &self,
+        driver: &dyn LightDriver,
+        id: &LightId,
+        state: LightState,
+    ) -> Result<LightChange> {
+        let warning = driver.show(id, &state)?;
+        self.remember(id, state.clone());
+        Ok(LightChange { state, warning })
     }
 
     /// Give a light the state it last had, if there is one.
@@ -163,7 +178,30 @@ impl<'a> Lights<'a> {
         outcomes
     }
 
-    pub fn apply(&self, preset: &LightPreset) -> Outcomes {
+    /// A preset with the state of every connected light. One that Pane never set,
+    /// or cannot control, stays out: Pane does not know what it looks like.
+    pub fn preset(&self, name: &str) -> Result<LightPreset> {
+        let name = clean_name(name)?;
+
+        let targets: Vec<_> = self
+            .scan()
+            .lights
+            .into_iter()
+            .filter(|light| light.disabled_reason.is_none())
+            .filter_map(|light| Some(LightPresetTarget::new(light.id, light.state?)))
+            .collect();
+
+        if targets.is_empty() {
+            return Err(Error::new(
+                ErrorCode::InvalidInput,
+                "Apply a color to a light first, so that there is something to save.",
+            ));
+        }
+
+        Ok(LightPreset { name, targets })
+    }
+
+    pub fn apply(&self, preset: &LightPreset) -> Outcomes<LightState> {
         preset
             .targets
             .iter()
@@ -171,7 +209,7 @@ impl<'a> Lights<'a> {
             .collect()
     }
 
-    fn apply_target(&self, target: &LightPresetTarget) -> Result<()> {
+    fn apply_target(&self, target: &LightPresetTarget) -> Result<LightState> {
         let id = &target.key;
 
         let connected = self
@@ -184,13 +222,13 @@ impl<'a> Lights<'a> {
             return Err(Error::new(ErrorCode::NotConnected, "not connected"));
         }
 
-        if target.on {
-            self.set(id, (target.r, target.g, target.b), target.brightness)?;
+        let change = if target.on {
+            self.set(id, (target.r, target.g, target.b), target.brightness)?
         } else {
-            self.turn_off(id)?;
-        }
+            self.turn_off(id)?
+        };
 
-        Ok(())
+        Ok(change.state)
     }
 
     fn show(&self, id: &LightId, state: &LightState) -> Result<()> {
@@ -372,7 +410,8 @@ mod tests {
 
         for light in ["msi", "strip"] {
             lights.set(&id(light), (1, 2, 3), 0.5).unwrap();
-            lights.set(&id(light), (4, 5, 6), 0.0).unwrap();
+            let change = lights.set(&id(light), (4, 5, 6), 0.0).unwrap();
+            assert_eq!(change.state, states.get()[&id(light)]);
         }
 
         assert_eq!(states.get()[&id("msi")], off(1, 2, 3));
@@ -421,6 +460,33 @@ mod tests {
         lights(vec![driver], &states).restore(&id("msi")).unwrap();
 
         assert!(shown.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_saved_preset_holds_the_lights_that_pane_set() {
+        let states = no_states();
+        let mut strip = fake("strip", &["strip"]);
+        strip.glows_at_zero = true;
+        let lights = lights(vec![fake("usb", &["usb:a", "usb:new"]), strip], &states);
+
+        assert!(lights.preset("Film").is_err(), "nothing was set yet");
+
+        lights.set(&id("usb:a"), (1, 2, 3), 0.5).unwrap();
+        lights.set(&id("usb:gone"), (1, 2, 3), 0.5).unwrap();
+        lights.set(&id("strip"), (4, 5, 6), 0.0).unwrap();
+        assert!(lights.preset(" ").is_err());
+
+        let preset = lights.preset(" Film ").unwrap();
+        let ids: Vec<_> = preset.targets.iter().map(|t| t.key.clone()).collect();
+        assert_eq!(
+            (preset.name.as_str(), ids),
+            ("Film", vec![id("usb:a"), id("strip")])
+        );
+
+        // The strip glows at brightness 0, and still does after the preset.
+        lights.turn_off(&id("strip")).unwrap();
+        let outcomes = lights.apply(&preset);
+        assert_eq!(outcomes[1], (id("strip"), Ok(on(4, 5, 6, 0.0))));
     }
 
     #[test]

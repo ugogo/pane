@@ -1,9 +1,4 @@
-import type {
-  Light,
-  LightPresetTarget,
-  LightState,
-  applyLightPreset,
-} from '@/lib/commands';
+import type { LightPresetResult, LightState } from '@/lib/commands';
 import type { StatusMessage } from '@/lib/status';
 
 export type Rgb = Pick<LightState, 'r' | 'g' | 'b'>;
@@ -17,12 +12,10 @@ const DEFAULT_STATE: LightState = {
   on: true,
 };
 
-const isLit = ({ on, brightness }: LightState) => on && brightness > 0;
-
 /** What the card shows for the saved state of a light. */
 export function cardValues(state: LightState | null) {
   const saved = state ?? DEFAULT_STATE;
-  const { brightness } = isLit(saved) ? saved : DEFAULT_STATE;
+  const { brightness } = saved.on ? saved : DEFAULT_STATE;
 
   return {
     color: rgbToHex(saved),
@@ -35,11 +28,7 @@ export function lookOf(state: LightState | null) {
   const { color, brightness } = cardValues(state);
 
   // Pane keeps the color of a light that it turns off.
-  return isLit(state ?? DEFAULT_STATE) ? `${color} ${brightness}` : 'off';
-}
-
-export function presetTarget({ id, state }: Light): LightPresetTarget {
-  return { key: id, ...(state ?? DEFAULT_STATE) };
+  return (state ?? DEFAULT_STATE).on ? `${color} ${brightness}` : 'off';
 }
 
 export function hexToRgb(hex: string): Rgb | null {
@@ -60,13 +49,13 @@ export function rgbToHex({ r, g, b }: Rgb) {
 
 export function describePresetResults(
   name: string,
-  results: Awaited<ReturnType<typeof applyLightPreset>>,
+  results: LightPresetResult[],
 ): StatusMessage {
   if (results.length === 0) {
     return { status: 'warn', message: `Preset "${name}" has no saved lights.` };
   }
 
-  const errors = results.filter(([, error]) => error !== null);
+  const errors = results.filter(({ error }) => error !== null);
 
   if (errors.length === 0) {
     return {
@@ -75,7 +64,7 @@ export function describePresetResults(
     };
   }
 
-  const failed = errors.map(([key, error]) => `${key} (${error})`).join(', ');
+  const failed = errors.map(({ id, error }) => `${id} (${error})`).join(', ');
 
   return {
     status: 'warn',

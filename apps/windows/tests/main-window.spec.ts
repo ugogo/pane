@@ -122,15 +122,6 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   pane.reply('save_monitor_preset', saved);
   await pane.open('display');
 
-  const preset = (name: string) => ({
-    name,
-    brightnessPct: 70,
-    contrastPct: 60,
-    redGainPct: 100,
-    greenGainPct: 90,
-    blueGainPct: 80,
-  });
-
   await page.getByRole('button', { name: '+ Save preset' }).click();
   await page.getByLabel('Preset name').fill('Film');
   await page.keyboard.press('Enter');
@@ -148,11 +139,40 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   await expect(page.getByText('Deleted "Night".')).toBeVisible();
 
   expect(pane.calls('save_monitor_preset')).toEqual([
-    { preset: preset('Film') },
-    { preset: preset('Night') },
+    { name: 'Film' },
+    { name: 'Night' },
   ]);
   expect(pane.calls('apply_monitor_preset')).toEqual([{ name: 'Night' }]);
   expect(pane.calls('delete_monitor_preset')).toEqual([{ name: 'Night' }]);
+});
+
+test('a display preset is saved after the last slider change', async ({
+  pane,
+  page,
+}) => {
+  pane.hold('set_monitor');
+  await pane.open('display');
+  await pane.slider('Brightness').press('ArrowRight');
+  await page.getByRole('button', { name: 'Update Night preset' }).click();
+
+  await expect.poll(() => pane.calls('set_monitor')).toHaveLength(1);
+  expect(pane.calls('save_monitor_preset')).toEqual([]);
+
+  pane.release('set_monitor');
+  await expect.poll(() => pane.calls('save_monitor_preset')).toHaveLength(1);
+});
+
+test('a display preset names the monitor that refused it', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('apply_monitor_preset', { monitors, refused: ['LG 27GP850'] });
+  await pane.open('display');
+  await page.getByRole('button', { name: 'Night', exact: true }).click();
+
+  await expect(
+    page.getByText('Applied "Night", but not all of it reached LG 27GP850.'),
+  ).toBeVisible();
 });
 
 test('a capture shortcut can be recorded and cleared', async ({

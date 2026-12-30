@@ -2,8 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::presets::{clean_name, Named};
-use crate::Result;
+use crate::presets::Named;
 
 mod service;
 
@@ -41,6 +40,17 @@ pub struct MonitorFeature {
 }
 
 impl MonitorFeature {
+    /// `None` when there is nothing to read.
+    pub fn pct(&self) -> Option<u8> {
+        if !self.supported || self.max == 0 {
+            return None;
+        }
+
+        let max = u32::from(self.max);
+        let pct = (u32::from(self.value) * 100 + max / 2) / max;
+        Some(pct.min(100) as u8)
+    }
+
     /// The monitor's own value for a percentage of this control's range.
     pub fn from_pct(&self, pct: u8) -> u16 {
         let pct = u32::from(pct.min(100));
@@ -85,23 +95,33 @@ impl MonitorInfo {
 }
 
 /// A reusable target, stored as percentages so it applies across monitors with
-/// different ranges.
+/// different ranges. It leaves a control alone when it has no value for it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitorPreset {
     pub name: String,
-    pub brightness_pct: u8,
-    pub contrast_pct: u8,
+    pub brightness_pct: Option<u8>,
+    pub contrast_pct: Option<u8>,
     #[serde(default = "full")]
-    pub red_gain_pct: u8,
+    pub red_gain_pct: Option<u8>,
     #[serde(default = "full")]
-    pub green_gain_pct: u8,
+    pub green_gain_pct: Option<u8>,
     #[serde(default = "full")]
-    pub blue_gain_pct: u8,
+    pub blue_gain_pct: Option<u8>,
 }
 
-fn full() -> u8 {
-    100
+/// For the files from before Pane could change the white balance.
+fn full() -> Option<u8> {
+    Some(100)
+}
+
+/// What applying a preset led to.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorPresetResult {
+    pub monitors: Vec<MonitorInfo>,
+    /// The names of the monitors that did not accept every value.
+    pub refused: Vec<String>,
 }
 
 impl Named for MonitorPreset {
@@ -111,7 +131,7 @@ impl Named for MonitorPreset {
 }
 
 impl MonitorPreset {
-    fn pct(&self, control: MonitorControl) -> u8 {
+    fn pct(&self, control: MonitorControl) -> Option<u8> {
         match control {
             MonitorControl::Brightness => self.brightness_pct,
             MonitorControl::Contrast => self.contrast_pct,
@@ -120,18 +140,6 @@ impl MonitorPreset {
             MonitorControl::BlueGain => self.blue_gain_pct,
         }
     }
-
-    /// Trim the name and cap every percentage at 100. Fails on an empty name.
-    pub fn validated(self) -> Result<Self> {
-        Ok(Self {
-            name: clean_name(&self.name)?,
-            brightness_pct: self.brightness_pct.min(100),
-            contrast_pct: self.contrast_pct.min(100),
-            red_gain_pct: self.red_gain_pct.min(100),
-            green_gain_pct: self.green_gain_pct.min(100),
-            blue_gain_pct: self.blue_gain_pct.min(100),
-        })
-    }
 }
 
 /// The presets a new user starts with.
@@ -139,21 +147,21 @@ pub fn default_presets() -> Vec<MonitorPreset> {
     vec![
         MonitorPreset {
             name: "Day".into(),
-            brightness_pct: 100,
-            contrast_pct: 80,
-            red_gain_pct: 100,
-            green_gain_pct: 100,
-            blue_gain_pct: 100,
+            brightness_pct: Some(100),
+            contrast_pct: Some(80),
+            red_gain_pct: Some(100),
+            green_gain_pct: Some(100),
+            blue_gain_pct: Some(100),
         },
         // Dim, low-contrast and warm (red full, green eased, blue pulled down) —
         // an amber white point that replaces the old Windows Night Light toggle.
         MonitorPreset {
             name: "Night".into(),
-            brightness_pct: 30,
-            contrast_pct: 50,
-            red_gain_pct: 100,
-            green_gain_pct: 72,
-            blue_gain_pct: 32,
+            brightness_pct: Some(30),
+            contrast_pct: Some(50),
+            red_gain_pct: Some(100),
+            green_gain_pct: Some(72),
+            blue_gain_pct: Some(32),
         },
     ]
 }
@@ -195,22 +203,25 @@ mod tests {
     }
 
     #[test]
-    fn validating_trims_the_name_and_caps_percentages() {
-        let day = &default_presets()[0];
-
-        let typed = MonitorPreset {
-            name: " Day ".into(),
-            brightness_pct: 250,
-            ..day.clone()
+    fn keeps_a_control_without_a_value() {
+        let preset = MonitorPreset {
+            contrast_pct: None,
+            blue_gain_pct: None,
+            ..default_presets()[1].clone()
         };
 
-        assert_eq!(typed.validated().as_ref(), Ok(day));
+        let json = serde_json::to_string(&preset).unwrap();
 
-        let unnamed = MonitorPreset {
-            name: " ".into(),
-            ..day.clone()
-        };
+        assert_eq!(
+            serde_json::from_str::<MonitorPreset>(&json).unwrap(),
+            preset
+        );
+    }
 
-        assert!(unnamed.validated().is_err());
+    #[test]
+    fn a_value_reads_as_a_percentage() {
+        assert_eq!(feature(70, 200).pct(), Some(35));
+        assert_eq!(feature(0, 0).pct(), None);
+        assert_eq!(MonitorFeature::default().pct(), None);
     }
 }

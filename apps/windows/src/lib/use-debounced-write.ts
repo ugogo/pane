@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * Default delay for hardware/IPC writes that shouldn't fire on every pixel of a
@@ -7,43 +7,59 @@ import { useEffect, useRef } from 'react';
  */
 export const WRITE_DEBOUNCE_MS = 120;
 
-interface PendingWrite {
-  timer: ReturnType<typeof setTimeout>;
-  run: () => void;
+/** Handles its own errors. */
+type Write = () => void | Promise<void>;
+
+/**
+ * Debounces **per key**, so dragging one control never cancels another
+ * control's pending write (the bug a single shared timer caused).
+ */
+class DebouncedWrites {
+  #pending = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; write: Write }
+  >();
+  #running = new Set<Promise<void>>();
+
+  constructor(readonly delayMs: number) {}
+
+  schedule = (key: string, write: Write) => {
+    clearTimeout(this.#pending.get(key)?.timer);
+    const timer = setTimeout(() => this.#start(key), this.delayMs);
+    this.#pending.set(key, { timer, write });
+  };
+
+  /**
+   * Starts what is pending, and waits for every write that has not finished.
+   * Call it before Rust has to act on what the user sees.
+   */
+  flush = async () => {
+    for (const key of [...this.#pending.keys()]) this.#start(key);
+
+    await Promise.all(this.#running);
+  };
+
+  #start(key: string) {
+    const pending = this.#pending.get(key);
+    if (!pending) return;
+
+    clearTimeout(pending.timer);
+    this.#pending.delete(key);
+
+    const running = Promise.resolve(pending.write());
+    this.#running.add(running);
+    void running.then(() => this.#running.delete(running));
+  }
 }
 
 /**
- * Returns `schedule(key, run)` that debounces `run` **per key**, so dragging one
- * control never cancels another control's pending write (the bug a single shared
- * timer caused). Pending writes run at once on unmount, so a change made just
- * before leaving the page still reaches the device.
+ * Pending writes run at once on unmount, so a change made just before leaving
+ * the page still reaches the device.
  */
 export function useDebouncedWrite(delayMs = WRITE_DEBOUNCE_MS) {
-  const pending = useRef(new Map<string, PendingWrite>());
+  const [writes] = useState(() => new DebouncedWrites(delayMs));
 
-  useEffect(() => {
-    const writes = pending.current;
+  useEffect(() => () => void writes.flush(), [writes]);
 
-    return () => {
-      const unsent = [...writes.values()];
-      writes.clear();
-
-      for (const { timer, run } of unsent) {
-        clearTimeout(timer);
-        run();
-      }
-    };
-  }, []);
-
-  return (key: string, run: () => void) => {
-    const writes = pending.current;
-    clearTimeout(writes.get(key)?.timer);
-
-    const timer = setTimeout(() => {
-      writes.delete(key);
-      run();
-    }, delayMs);
-
-    writes.set(key, { timer, run });
-  };
+  return writes;
 }

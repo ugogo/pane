@@ -83,6 +83,13 @@ export interface Light {
   state: LightState | null;
 }
 
+/** What a light looks like after a change. */
+export interface LightChange {
+  state: LightState;
+  /** What did not work, when the light only partly followed. */
+  warning: string | null;
+}
+
 /**
  * Identifies one light: the key of its driver, then its device if the driver
  * has several, as in `msi` or `dynamic:{device}`. Saved in settings files.
@@ -92,6 +99,13 @@ export type LightId = string;
 export interface LightPreset {
   name: string;
   targets: LightPresetTarget[];
+}
+
+/** What a preset did to one light: it has a new state, or an error. */
+export interface LightPresetResult {
+  id: LightId;
+  state: LightState | null;
+  error: string | null;
 }
 
 /** What a preset does to one light. */
@@ -153,15 +167,22 @@ export interface MonitorInfo {
 
 /**
  * A reusable target, stored as percentages so it applies across monitors with
- * different ranges.
+ * different ranges. It leaves a control alone when it has no value for it.
  */
 export interface MonitorPreset {
   name: string;
-  brightnessPct: number;
-  contrastPct: number;
-  redGainPct: number;
-  greenGainPct: number;
-  blueGainPct: number;
+  brightnessPct: number | null;
+  contrastPct: number | null;
+  redGainPct: number | null;
+  greenGainPct: number | null;
+  blueGainPct: number | null;
+}
+
+/** What applying a preset led to. */
+export interface MonitorPresetResult {
+  monitors: MonitorInfo[];
+  /** The names of the monitors that did not accept every value. */
+  refused: string[];
 }
 
 export interface ProcessMetrics {
@@ -247,7 +268,6 @@ export function listLights() {
   return invoke<LightScan>('list_lights');
 }
 
-/** Returns what did not work when the light only partly followed. */
 export function setLight(
   id: LightId,
   r: number,
@@ -255,28 +275,28 @@ export function setLight(
   b: number,
   brightness: number,
 ) {
-  return invoke<string | null>('set_light', { id, r, g, b, brightness });
+  return invoke<LightChange>('set_light', { id, r, g, b, brightness });
 }
 
 export function turnOffLight(id: LightId) {
-  return invoke<void>('turn_off_light', { id });
+  return invoke<LightChange>('turn_off_light', { id });
 }
 
 export function getLightPresets() {
   return invoke<LightPreset[]>('get_light_presets');
 }
 
-export function saveLightPreset(preset: LightPreset) {
-  return invoke<LightPreset[]>('save_light_preset', { preset });
+/** Saves the current state of the lights under a name. */
+export function saveLightPreset(name: string) {
+  return invoke<LightPreset[]>('save_light_preset', { name });
 }
 
 export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
 }
 
-/** Returns one entry per light, with the error if it failed. */
 export function applyLightPreset(name: string) {
-  return invoke<[LightId, string | null][]>('apply_light_preset', { name });
+  return invoke<LightPresetResult[]>('apply_light_preset', { name });
 }
 
 /** Make the DX Light strip follow the colors of the main screen. */
@@ -396,8 +416,9 @@ export function getMonitorPresets() {
   return invoke<MonitorPreset[]>('get_monitor_presets');
 }
 
-export function saveMonitorPreset(preset: MonitorPreset) {
-  return invoke<MonitorPreset[]>('save_monitor_preset', { preset });
+/** Saves the current values under a name. */
+export function saveMonitorPreset(name: string) {
+  return invoke<MonitorPreset[]>('save_monitor_preset', { name });
 }
 
 export function deleteMonitorPreset(name: string) {
@@ -405,7 +426,7 @@ export function deleteMonitorPreset(name: string) {
 }
 
 export function applyMonitorPreset(name: string) {
-  return invoke<MonitorInfo[]>('apply_monitor_preset', { name });
+  return invoke<MonitorPresetResult>('apply_monitor_preset', { name });
 }
 
 export function listAudioDevices(direction: AudioDirection) {

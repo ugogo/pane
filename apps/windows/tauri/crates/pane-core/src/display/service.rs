@@ -5,7 +5,8 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use super::{MonitorControl, MonitorFeature, MonitorInfo, MonitorPreset};
+use super::{MonitorControl, MonitorFeature, MonitorInfo, MonitorPreset, MonitorPresetResult};
+use crate::presets::clean_name;
 use crate::{Error, ErrorCode, Result};
 
 /// One plugged-in monitor. Its settings travel over a slow and flaky side
@@ -84,10 +85,32 @@ impl Monitors {
         self.change_all(|control, feature| {
             (control == MonitorControl::Brightness).then(|| feature.stepped(delta))
         })
+        .monitors
     }
 
-    pub fn apply(&self, preset: &MonitorPreset) -> Vec<MonitorInfo> {
-        self.change_all(|control, feature| Some(feature.from_pct(preset.pct(control))))
+    /// A preset with the values of the first monitor that answers. A control it
+    /// does not have stays out: 0 would turn it down on another monitor.
+    pub fn preset(&self, name: &str) -> Result<MonitorPreset> {
+        let name = clean_name(name)?;
+        let known = self.known_or_read();
+
+        let monitor = known.iter().find(|monitor| monitor.ready).ok_or_else(|| {
+            let message = "No monitor answers, so there is nothing to save.";
+            Error::new(ErrorCode::NotConnected, message)
+        })?;
+
+        Ok(MonitorPreset {
+            name,
+            brightness_pct: monitor.brightness.pct(),
+            contrast_pct: monitor.contrast.pct(),
+            red_gain_pct: monitor.red_gain.pct(),
+            green_gain_pct: monitor.green_gain.pct(),
+            blue_gain_pct: monitor.blue_gain.pct(),
+        })
+    }
+
+    pub fn apply(&self, preset: &MonitorPreset) -> MonitorPresetResult {
+        self.change_all(|control, feature| preset.pct(control).map(|pct| feature.from_pct(pct)))
     }
 
     /// Set each control to what `target` returns for it. A monitor that
@@ -95,16 +118,14 @@ impl Monitors {
     fn change_all(
         &self,
         target: impl Fn(MonitorControl, &MonitorFeature) -> Option<u16>,
-    ) -> Vec<MonitorInfo> {
-        let mut known = self.known();
-
-        if known.is_empty() {
-            self.read_all(&mut known);
-        }
-
+    ) -> MonitorPresetResult {
+        let mut known = self.known_or_read();
+        let mut refused = Vec::new();
         let mut screens = self.driver.connected();
 
         for (monitor, screen) in known.iter_mut().zip(&mut screens) {
+            let mut accepted = true;
+
             for control in MonitorControl::ALL {
                 let feature = monitor.feature(control);
 
@@ -115,12 +136,31 @@ impl Monitors {
                 if let Some(value) = target(control, feature) {
                     if screen.write(control, value).is_ok() {
                         feature.value = value;
+                    } else {
+                        accepted = false;
                     }
                 }
             }
+
+            if !accepted {
+                refused.push(monitor.name.clone());
+            }
         }
 
-        known.clone()
+        MonitorPresetResult {
+            monitors: known.clone(),
+            refused,
+        }
+    }
+
+    fn known_or_read(&self) -> MutexGuard<'_, Vec<MonitorInfo>> {
+        let mut known = self.known();
+
+        if known.is_empty() {
+            self.read_all(&mut known);
+        }
+
+        known
     }
 
     fn known(&self) -> MutexGuard<'_, Vec<MonitorInfo>> {
@@ -342,9 +382,41 @@ mod tests {
         let (monitors, desk) = desk(vec![stuck, monitor(&controls)]);
         let after = monitors.apply(&default_presets()[1]);
 
-        assert_eq!(after[0].brightness.value, 70);
-        assert_eq!(after[1].brightness.value, 60);
+        assert_eq!(after.refused, ["Monitor 0"]);
+        assert_eq!(after.monitors[0].brightness.value, 70);
+        assert_eq!(after.monitors[1].brightness.value, 60);
         assert_eq!(value(&desk, 1, MonitorControl::Brightness), 60);
         assert_eq!(value(&desk, 1, MonitorControl::BlueGain), 32);
+    }
+    #[test]
+    fn a_saved_preset_leaves_missing_controls_alone() {
+        let (monitors, desk) = desk(vec![
+            monitor(&[]),
+            monitor(&[(MonitorControl::Brightness, 100, 200)]),
+            monitor(&[
+                (MonitorControl::Brightness, 10, 100),
+                (MonitorControl::Contrast, 60, 100),
+            ]),
+        ]);
+
+        let preset = monitors.preset(" Film ").unwrap();
+        assert_eq!(preset.name, "Film");
+        assert_eq!(preset.brightness_pct, Some(50));
+        assert_eq!(preset.contrast_pct, None);
+
+        assert!(monitors.apply(&preset).refused.is_empty());
+        assert_eq!(value(&desk, 2, MonitorControl::Brightness), 50);
+        assert_eq!(value(&desk, 2, MonitorControl::Contrast), 60);
+    }
+
+    #[test]
+    fn a_preset_needs_a_name_and_a_monitor_that_answers() {
+        let code = |monitors: &Monitors, name| monitors.preset(name).unwrap_err().code;
+
+        let (silent, _) = desk(vec![monitor(&[])]);
+        assert_eq!(code(&silent, "Film"), ErrorCode::NotConnected);
+
+        let (ready, _) = desk(vec![monitor(&[(MonitorControl::Brightness, 1, 100)])]);
+        assert_eq!(code(&ready, " "), ErrorCode::InvalidInput);
     }
 }

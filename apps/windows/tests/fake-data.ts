@@ -100,6 +100,10 @@ export const replies = {
 
   list_monitors: monitors,
   get_monitor_presets: monitorPresets,
+  apply_monitor_preset: {
+    monitors,
+    refused: [],
+  } satisfies Reply<'applyMonitorPreset'>,
 
   list_audio_devices: byDirection<Reply<'listAudioDevices'>>({
     output: [
@@ -112,6 +116,16 @@ export const replies = {
     output: { volume: 0.6, muted: false },
     input: { volume: 0.8, muted: true },
   }),
+
+  set_light: ({ r, g, b, brightness }: Commands.LightState) =>
+    ({
+      state: { r, g, b, brightness, on: true },
+      warning: null,
+    }) satisfies Reply<'setLight'>,
+  turn_off_light: {
+    state: { r: 255, g: 120, b: 40, brightness: 0, on: false },
+    warning: null,
+  } satisfies Reply<'turnOffLight'>,
 
   list_lights: {
     lights: [

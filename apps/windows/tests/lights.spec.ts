@@ -3,6 +3,13 @@ import type { LightState } from '../src/lib/commands';
 import { replies } from './fake-data';
 import { expect, test } from './pane';
 
+const orange = { r: 255, g: 120, b: 40, brightness: 0.7, on: true };
+const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
+
+/** What a preset did to a light. */
+const reached = (id: string, state: LightState) => ({ id, state, error: null });
+const busyStrip = { id: 'dxlight', state: null, error: 'device is busy' };
+
 function lightCard(page: Page, name: string) {
   const swatch = page.getByRole('button', { name: `Color for ${name}` });
   const card = page.locator('[data-slot="card"]').filter({ has: swatch });
@@ -42,10 +49,7 @@ test('a light can be set and turned off', async ({ pane, page }) => {
 });
 
 test('a preset reports the lights that failed', async ({ pane, page }) => {
-  pane.reply('apply_light_preset', [
-    ['msi', null],
-    ['dxlight', 'device is busy'],
-  ]);
+  pane.reply('apply_light_preset', [reached('msi', blue), busyStrip]);
   await pane.open('lights');
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
@@ -78,10 +82,8 @@ test('a kind of light that cannot be listed does not hide the others', async ({
   ).toBeVisible();
 });
 
-test('saving a preset takes the current state of every light', async ({
-  pane,
-  page,
-}) => {
+test('saving a preset needs a name', async ({ pane, page }) => {
+  pane.reply('save_light_preset', [{ name: 'Film', targets: [] }]);
   await pane.open('lights');
   await page.getByRole('button', { name: '+ Save preset' }).click();
 
@@ -94,36 +96,22 @@ test('saving a preset takes the current state of every light', async ({
   await expect(dialog).toBeHidden();
 
   await expect(page.getByText('Saved "Film".')).toBeVisible();
-  expect(pane.calls('save_light_preset')).toEqual([
-    {
-      preset: {
-        name: 'Film',
-        targets: [
-          {
-            key: 'dynamic:k',
-            r: 255,
-            g: 255,
-            b: 255,
-            brightness: 0.75,
-            on: true,
-          },
-          { key: 'msi', r: 255, g: 120, b: 40, brightness: 0.7, on: true },
-          {
-            key: 'dxlight',
-            r: 255,
-            g: 255,
-            b: 255,
-            brightness: 0.75,
-            on: true,
-          },
-        ],
-      },
-    },
-  ]);
+  expect(pane.calls('save_light_preset')).toEqual([{ name: 'Film' }]);
 });
 
-const orange = { r: 255, g: 120, b: 40, brightness: 0.7, on: true };
-const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
+test('a strip that still glows at brightness 0 is not shown as off', async ({
+  pane,
+  page,
+}) => {
+  const lights = replies.list_lights.lights.map((light) => ({
+    ...light,
+    state: { ...blue, brightness: 0 },
+  }));
+  pane.reply('list_lights', { lights, problems: [] });
+  await pane.open('lights');
+
+  await expect(lightCard(page, 'DX Light strip').brightness).toHaveValue('0');
+});
 
 test('a card shows what a preset gave its light', async ({ pane, page }) => {
   await pane.open('lights');
@@ -134,11 +122,7 @@ test('a card shows what a preset gave its light', async ({ pane, page }) => {
   await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeVisible();
   await strip.brightness.press('ArrowLeft');
 
-  pane.reply('apply_light_preset', [
-    ['msi', null],
-    ['dxlight', 'device is busy'],
-  ]);
-  pane.reply('list_lights', lightsWith(blue));
+  pane.reply('apply_light_preset', [reached('msi', blue), busyStrip]);
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
   await expect(msi.brightness).toHaveValue('30');
@@ -157,7 +141,7 @@ test('a preset replaces a choice that was not applied', async ({
   await msi.brightness.press('ArrowLeft');
   await expect(msi.brightness).toHaveValue('69');
 
-  pane.reply('apply_light_preset', [['msi', null]]);
+  pane.reply('apply_light_preset', [reached('msi', orange)]);
   await page.getByRole('button', { name: 'Evening', exact: true }).click();
 
   await expect(msi.brightness).toHaveValue('70');
