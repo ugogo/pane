@@ -60,7 +60,7 @@ Rust, TanStack Query, and the strict lint rules.
 
 | #   | Finding                                                                                                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders.                                                                       |
+| S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders. Fixed: one `Settings` struct opens them all from the Roaming folder.  |
 | S2  | Lights are dispatched on strings (`msi`, `dxlight`, `dynamic:…`) in five places. A new device means editing all of them.                                                                         |
 | S3  | Every Rust error is a `String`, so the UI can only print it.                                                                                                                                     |
 | S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset. Window placement is repeated four times. Images cross IPC as base64 text. |
@@ -125,7 +125,9 @@ _Done when:_ B1, B2, B3, B4 and B6 are closed.
 
 1. ~~Create `pane-core` and move the models and their tests into it.~~ Done. The
    hotkey tests stay in the app: they use Tauri's shortcut parser.
-2. One store for every settings file, migrating existing files without loss.
+2. ~~One store for every settings file, migrating existing files without loss.~~
+   Done: `Settings` in `pane-core`, one folder. File formats are unchanged, so
+   they need no version number yet.
 3. A typed error with a stable code.
 4. A `LightDevice` trait and typed ids to replace the string dispatch.
 5. Services for monitors, lights and audio, on top of the existing queues.

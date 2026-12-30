@@ -32,14 +32,13 @@ pub fn set_enabled(_app: &tauri::AppHandle, _enabled: bool) {}
 
 #[cfg(windows)]
 mod imp {
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
     use std::sync::Mutex;
     use std::time::Instant;
 
     use once_cell::sync::Lazy;
     use once_cell::sync::OnceCell;
-    use serde::{Deserialize, Serialize};
+    use serde::Serialize;
     use tauri::{
         webview::Color, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl,
         WebviewWindowBuilder,
@@ -62,7 +61,7 @@ mod imp {
     };
     use windows_core::BOOL;
 
-    use pane_core::store;
+    use crate::settings::settings;
 
     const POPUP_LABEL: &str = "accent-popup";
     // The window is sized to the variant count: each cell is BTN_W wide and the
@@ -143,7 +142,7 @@ mod imp {
         if APP.set(app.clone()).is_err() {
             return;
         }
-        ENABLED.store(load_enabled(&app), Ordering::Relaxed);
+        ENABLED.store(settings().accents.get().enabled, Ordering::Relaxed);
         std::thread::spawn(|| {
             if let Err(e) = install_hook() {
                 eprintln!("[accent-popup] keyboard hook failed: {e}");
@@ -169,7 +168,9 @@ mod imp {
     /// popup that happens to be open so the change takes effect immediately.
     pub fn set_enabled(app: &AppHandle, enabled: bool) {
         ENABLED.store(enabled, Ordering::Relaxed);
-        save_enabled(app, enabled);
+        settings()
+            .accents
+            .update_even_if_unsaved(|saved| saved.enabled = enabled);
         if !enabled {
             dismiss();
         } else {
@@ -177,41 +178,6 @@ mod imp {
             tauri::async_runtime::spawn(async move {
                 warmup_popup(&app);
             });
-        }
-    }
-
-    // ── Settings persistence ──────────────────────────────────────────────────
-
-    #[derive(Serialize, Deserialize)]
-    struct Settings {
-        enabled: bool,
-    }
-
-    impl Default for Settings {
-        fn default() -> Self {
-            Self { enabled: true }
-        }
-    }
-
-    fn settings_path(app: &AppHandle) -> Option<PathBuf> {
-        let dir = app.path().app_config_dir().ok()?;
-        let _ = std::fs::create_dir_all(&dir);
-        Some(dir.join("accent-popup.json"))
-    }
-
-    fn load_enabled(app: &AppHandle) -> bool {
-        settings_path(app)
-            .and_then(|path| store::load::<Settings>(&path))
-            .unwrap_or_default()
-            .enabled
-    }
-
-    fn save_enabled(app: &AppHandle, enabled: bool) {
-        let Some(path) = settings_path(app) else {
-            return;
-        };
-        if let Err(e) = store::save(&path, &Settings { enabled }) {
-            eprintln!("[accent-popup] {e}");
         }
     }
 

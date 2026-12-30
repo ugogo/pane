@@ -9,90 +9,31 @@
 //!   that power-cycled during sleep (notably the DX Light strip over USB)
 //!   come back to the user's last selection instead of the firmware default.
 //!
-//! Storage: `%LocalAppData%\{identifier}\lights.json` — identifier-scoped like
-//! the capture hotkeys, but in `app_local_data_dir` (Local) rather
-//! than their `app_config_dir` (Roaming), preserving the original `%LocalAppData%`
-//! location. So dev (`pane.dev`) and prod (`pane.prod`) keep separate state. The dir
-//! is bound once from Tauri `setup` via [`init_storage`]; before that (or in
-//! unit tests) it falls back to the legacy `%LocalAppData%\Pane\lights.json`.
+//! Storage: `lights.json`, see [`pane_core::settings`].
 
-use std::collections::HashSet;
-use std::path::PathBuf;
-use std::sync::Mutex;
-
-use once_cell::sync::{Lazy, OnceCell};
 use pane_core::lights::{LightState, LightStates};
-use pane_core::store;
-use tauri::{AppHandle, Manager};
+use std::collections::HashSet;
 
 use crate::hardware::LIGHTS;
-
-// ── On-disk persistence ──────────────────────────────────────────────────────
-
-static STATE: Lazy<Mutex<LightStates>> =
-    Lazy::new(|| Mutex::new(load_from_disk().unwrap_or_default()));
-
-/// Identifier-scoped storage dir, bound once at startup. `None` until
-/// [`init_storage`] runs (tests / pre-setup), where `state_path` falls back to
-/// the legacy unscoped location.
-static STATE_DIR: OnceCell<PathBuf> = OnceCell::new();
-
-/// Bind light-state storage to the identifier-scoped local data dir
-/// (`%LocalAppData%\{identifier}`). Called once from Tauri `setup` before any
-/// light command can run, so `pane.dev` and `pane.prod` stay isolated.
-pub fn init_storage(app: &AppHandle) {
-    match app.path().app_local_data_dir() {
-        Ok(dir) => {
-            let _ = STATE_DIR.set(dir);
-        }
-        Err(e) => eprintln!("[light_state] could not resolve local data dir: {e}"),
-    }
-}
-
-fn state_path() -> Option<PathBuf> {
-    if let Some(dir) = STATE_DIR.get() {
-        return Some(dir.join("lights.json"));
-    }
-    // Pre-init or unit tests: legacy unscoped location.
-    let local = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(local).join("Pane").join("lights.json"))
-}
-
-fn load_from_disk() -> Option<LightStates> {
-    store::load(&state_path()?)
-}
-
-fn save_to_disk(states: &LightStates) {
-    let Some(path) = state_path() else {
-        return;
-    };
-    if let Err(e) = store::save(&path, states) {
-        eprintln!("[light_state] {e}");
-    }
-}
-
-// ── Mutators ────────────────────────────────────────────────────────────────
+use crate::settings::settings;
 
 /// Record the result of an apply for the given light id.
 pub fn record(key: impl Into<String>, state: LightState) {
-    let key = key.into();
-    let mut map = STATE.lock().unwrap();
-    map.insert(key, state);
-    save_to_disk(&map);
+    settings().light_states.update_even_if_unsaved(|states| {
+        states.insert(key.into(), state);
+    });
 }
 
-/// Mark a light off without forgetting its last color (so the UI can still
-/// pre-select that color and a future Apply restores it).
+/// Mark a light off without forgetting its last color.
 pub fn record_off(key: impl Into<String>) {
-    let key = key.into();
-    let mut map = STATE.lock().unwrap();
-    map.entry(key).or_default().turn_off();
-    save_to_disk(&map);
+    settings()
+        .light_states
+        .update_even_if_unsaved(|states| states.entry(key.into()).or_default().turn_off());
 }
 
 /// Snapshot the current state map.
 pub fn snapshot() -> LightStates {
-    STATE.lock().unwrap().clone()
+    settings().light_states.get()
 }
 
 // ── Restore ──────────────────────────────────────────────────────────────────

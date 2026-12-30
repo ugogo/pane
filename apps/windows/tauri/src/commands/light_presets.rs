@@ -5,31 +5,12 @@
 //! `app_config_dir`, so dev/prod app identifiers keep independent preset lists.
 
 use std::collections::HashSet;
-use std::fs;
-use std::path::PathBuf;
 
 use pane_core::lights::{Preset, Target};
-use pane_core::{presets, store};
-use tauri::{AppHandle, Manager};
+use pane_core::presets;
 
 use crate::hardware::LIGHTS;
-
-fn path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("light-presets.json"))
-}
-
-fn load(app: &AppHandle) -> Result<Vec<Preset>, String> {
-    Ok(store::load(&path(app)?).unwrap_or_default())
-}
-
-fn update(app: &AppHandle, change: impl FnOnce(&mut Vec<Preset>)) -> Result<Vec<Preset>, String> {
-    let mut saved = load(app)?;
-    change(&mut saved);
-    store::save(&path(app)?, &saved)?;
-    Ok(saved)
-}
+use crate::settings::settings;
 
 #[derive(Clone, Debug, PartialEq)]
 enum TargetMatch {
@@ -103,32 +84,37 @@ async fn apply_target(target: Target) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn get_light_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
-    LIGHTS.run(move || load(&app)).await
+pub async fn get_light_presets() -> Result<Vec<Preset>, String> {
+    Ok(settings().light_presets.get())
 }
 
 #[tauri::command]
-pub async fn save_light_preset(app: AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
+pub async fn save_light_preset(preset: Preset) -> Result<Vec<Preset>, String> {
     let preset = preset.validated()?;
 
     LIGHTS
-        .run(move || update(&app, |saved| presets::upsert(saved, preset)))
+        .run(|| {
+            settings()
+                .light_presets
+                .update(|saved| presets::upsert(saved, preset))
+        })
         .await
 }
 
 #[tauri::command]
-pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<Preset>, String> {
+pub async fn delete_light_preset(name: String) -> Result<Vec<Preset>, String> {
     LIGHTS
-        .run(move || update(&app, |saved| presets::remove(saved, &name)))
+        .run(move || {
+            settings()
+                .light_presets
+                .update(|saved| presets::remove(saved, &name))
+        })
         .await
 }
 
 #[tauri::command]
-pub async fn apply_light_preset(
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<(String, Option<String>)>, String> {
-    let preset = presets::find(&load(&app)?, &name)?.clone();
+pub async fn apply_light_preset(name: String) -> Result<Vec<(String, Option<String>)>, String> {
+    let preset = presets::find(&settings().light_presets.get(), &name)?.clone();
 
     let mut results = Vec::with_capacity(preset.targets.len());
     for target in preset.targets {

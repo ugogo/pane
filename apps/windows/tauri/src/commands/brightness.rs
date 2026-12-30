@@ -18,16 +18,13 @@
 //! values) so one preset applies sensibly across monitors with different
 //! ranges. They persist to `monitor-presets.json` in the app config dir.
 
-use std::fs;
-use std::path::PathBuf;
-
 #[cfg(windows)]
 use pane_core::display::Feature;
-use pane_core::display::{default_presets, MonitorInfo, Preset};
-use pane_core::{presets, store};
-use tauri::{AppHandle, Manager};
+use pane_core::display::{MonitorInfo, Preset};
+use pane_core::presets;
 
 use crate::hardware::MONITORS;
+use crate::settings::settings;
 
 #[cfg(windows)]
 use ddc::Ddc;
@@ -305,31 +302,6 @@ fn apply(preset: &Preset) -> Vec<MonitorInfo> {
     })
 }
 
-// ── Preset persistence (all platforms) ──────────────────────────────────────
-
-fn presets_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("monitor-presets.json"))
-}
-
-fn load_presets(app: &AppHandle) -> Vec<Preset> {
-    presets_path(app)
-        .ok()
-        .and_then(|path| store::load(&path))
-        .unwrap_or_else(default_presets)
-}
-
-fn update_presets(
-    app: &AppHandle,
-    change: impl FnOnce(&mut Vec<Preset>),
-) -> Result<Vec<Preset>, String> {
-    let mut saved = load_presets(app);
-    change(&mut saved);
-    store::save(&presets_path(app)?, &saved)?;
-    Ok(saved)
-}
-
 // ── Commands ────────────────────────────────────────────────────────────────
 
 macro_rules! monitor_command {
@@ -361,25 +333,33 @@ monitor_command!(set_monitor_red_gain(id: String, value: u16) -> () => set_featu
 monitor_command!(set_monitor_green_gain(id: String, value: u16) -> () => set_feature(&id, Which::GreenGain, value));
 monitor_command!(set_monitor_blue_gain(id: String, value: u16) -> () => set_feature(&id, Which::BlueGain, value));
 monitor_command!(adjust_all_brightness(delta: i32) -> Vec<MonitorInfo> => Ok(adjust_all(delta)));
-monitor_command!(apply_monitor_preset(app: AppHandle, name: String) -> Vec<MonitorInfo> => Ok(apply(presets::find(&load_presets(&app), &name)?)));
+monitor_command!(apply_monitor_preset(name: String) -> Vec<MonitorInfo> => Ok(apply(presets::find(&settings().monitor_presets.get(), &name)?)));
 
 #[tauri::command]
-pub async fn get_monitor_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
-    MONITORS.run(move || Ok(load_presets(&app))).await
+pub async fn get_monitor_presets() -> Result<Vec<Preset>, String> {
+    Ok(settings().monitor_presets.get())
 }
 
 #[tauri::command]
-pub async fn save_monitor_preset(app: AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
+pub async fn save_monitor_preset(preset: Preset) -> Result<Vec<Preset>, String> {
     let preset = preset.validated()?;
 
     MONITORS
-        .run(move || update_presets(&app, |saved| presets::upsert(saved, preset)))
+        .run(|| {
+            settings()
+                .monitor_presets
+                .update(|saved| presets::upsert(saved, preset))
+        })
         .await
 }
 
 #[tauri::command]
-pub async fn delete_monitor_preset(app: AppHandle, name: String) -> Result<Vec<Preset>, String> {
+pub async fn delete_monitor_preset(name: String) -> Result<Vec<Preset>, String> {
     MONITORS
-        .run(move || update_presets(&app, |saved| presets::remove(saved, &name)))
+        .run(move || {
+            settings()
+                .monitor_presets
+                .update(|saved| presets::remove(saved, &name))
+        })
         .await
 }

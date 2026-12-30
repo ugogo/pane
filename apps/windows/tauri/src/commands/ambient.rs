@@ -15,20 +15,18 @@
 //! the UI without tearing the loop down. The MSI / Dynamic Lighting targets
 //! remain out of scope here — see the follow-up plan.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use once_cell::sync::{Lazy, OnceCell};
 use pane_core::screen_sync::{finalize_color, zone_colors, Frame, Settings};
-use pane_core::store;
 use tauri::{AppHandle, Manager};
 
 use crate::commands::desktop_duplication::DesktopDuplicator;
 use crate::commands::{capture, dx_light, light_state};
 use crate::hardware::LIGHTS;
+use crate::settings::settings;
 
 /// Where ambient frames come from. Desktop Duplication is the fast persistent
 /// path; xcap is the fallback if duplication can't initialize (unusual GPU
@@ -45,49 +43,8 @@ enum CaptureSource {
 /// blend at the default 24 fps.
 const SMOOTHING_TAU: f64 = 0.1;
 
-// ── Persisted settings ─────────────────────────────────────────────────────────
-
-/// In-memory copy of the persisted settings, seeded from disk on first access.
-static SETTINGS: Lazy<Mutex<Settings>> =
-    Lazy::new(|| Mutex::new(load_settings().unwrap_or_default()));
-
-/// Identifier-scoped storage dir, bound once at startup (mirrors `light_state`).
-static SETTINGS_DIR: OnceCell<PathBuf> = OnceCell::new();
-
-/// Bind settings storage to the identifier-scoped local data dir. Called once
-/// from Tauri `setup` before any ambient command can run.
-pub fn init_storage(app: &AppHandle) {
-    match app.path().app_local_data_dir() {
-        Ok(dir) => {
-            let _ = SETTINGS_DIR.set(dir);
-        }
-        Err(e) => eprintln!("[ambient] could not resolve local data dir: {e}"),
-    }
-}
-
-fn settings_path() -> Option<PathBuf> {
-    if let Some(dir) = SETTINGS_DIR.get() {
-        return Some(dir.join("ambient-sync.json"));
-    }
-    let local = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(local).join("Pane").join("ambient-sync.json"))
-}
-
-fn load_settings() -> Option<Settings> {
-    store::load(&settings_path()?).map(Settings::sanitized)
-}
-
-fn persist_settings(settings: &Settings) {
-    let Some(path) = settings_path() else {
-        return;
-    };
-    if let Err(e) = store::save(&path, settings) {
-        eprintln!("[ambient] {e}");
-    }
-}
-
 fn current_settings() -> Settings {
-    *SETTINGS.lock().unwrap()
+    settings().screen_sync.get().sanitized()
 }
 
 /// Managed Tauri state: the currently running sync loop, if any.
@@ -464,12 +421,13 @@ pub fn get_ambient_settings() -> Settings {
 /// running — the live `set_ambient_*` commands handle retuning an active loop.
 #[tauri::command]
 pub async fn save_ambient_settings(settings: Settings) -> Result<(), String> {
-    let settings = settings.sanitized();
+    let new = settings.sanitized();
 
     LIGHTS
         .run(move || {
-            *SETTINGS.lock().unwrap() = settings;
-            persist_settings(&settings);
+            crate::settings::settings()
+                .screen_sync
+                .update_even_if_unsaved(|saved| *saved = new);
             Ok(())
         })
         .await

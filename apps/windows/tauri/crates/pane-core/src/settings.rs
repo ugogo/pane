@@ -1,0 +1,112 @@
+//! Every setting Pane saves, one file each, all in one folder.
+
+use std::path::Path;
+
+use crate::store::StoredValue;
+use crate::{accents, display, hotkeys, lights, screen_sync};
+
+pub struct Settings {
+    pub accents: StoredValue<accents::Settings>,
+    pub capture_hotkeys: StoredValue<hotkeys::Settings>,
+    pub light_presets: StoredValue<Vec<lights::Preset>>,
+    pub light_states: StoredValue<lights::LightStates>,
+    pub monitor_presets: StoredValue<Vec<display::Preset>>,
+    pub screen_sync: StoredValue<screen_sync::Settings>,
+}
+
+impl Settings {
+    /// Read every file in `folder`. Pane used to keep two of them in
+    /// `old_folder`. They are still read from there until they are saved again,
+    /// and never deleted.
+    pub fn open(folder: &Path, old_folder: Option<&Path>) -> Self {
+        let moved = |name| {
+            let old = old_folder.map(|folder| folder.join(name));
+            (folder.join(name), old)
+        };
+
+        let (light_states, old_light_states) = moved("lights.json");
+        let (screen_sync, old_screen_sync) = moved("ambient-sync.json");
+
+        Self {
+            accents: StoredValue::open(folder.join("accent-popup.json")),
+            capture_hotkeys: StoredValue::open(folder.join("capture-hotkeys.json")),
+            light_presets: StoredValue::open(folder.join("light-presets.json")),
+            light_states: StoredValue::open_moved(light_states, old_light_states),
+            monitor_presets: StoredValue::open_or(
+                folder.join("monitor-presets.json"),
+                display::default_presets,
+            ),
+            screen_sync: StoredValue::open_moved(screen_sync, old_screen_sync),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::tests::temp_folder;
+    use std::fs;
+
+    #[test]
+    fn a_new_user_gets_the_defaults() {
+        let folder = temp_folder();
+        let settings = Settings::open(&folder, Some(&folder.join("old")));
+
+        assert!(settings.accents.get().enabled);
+        assert_eq!(settings.monitor_presets.get(), display::default_presets());
+        assert_eq!(settings.light_presets.get(), []);
+        assert!(settings.light_states.get().is_empty());
+        assert_eq!(settings.screen_sync.get(), screen_sync::Settings::default());
+        assert!(!folder.exists(), "reading must not write anything");
+    }
+
+    /// Files as Pane 2.0.0-beta.1 writes them.
+    #[test]
+    fn reads_the_files_of_the_previous_version() {
+        let folder = temp_folder();
+        let old = folder.join("old");
+        fs::create_dir_all(&old).unwrap();
+        let write = |folder: &Path, name, text| fs::write(folder.join(name), text).unwrap();
+
+        write(&folder, "accent-popup.json", r#"{"enabled": false}"#);
+        write(
+            &folder,
+            "capture-hotkeys.json",
+            r#"{"fullscreen": "Ctrl+1", "area": null}"#,
+        );
+        write(
+            &folder,
+            "light-presets.json",
+            r#"[{"name": "Film", "targets": [{"key": "msi", "r": 1, "g": 2, "b": 3, "brightness": 0.5, "on": true}]}]"#,
+        );
+        write(&folder, "monitor-presets.json", "[]");
+        let lights = r#"{"dxlight": {"r": 1, "g": 2, "b": 3, "brightness": 0.0, "on": false}}"#;
+        write(&old, "lights.json", lights);
+        write(
+            &old,
+            "ambient-sync.json",
+            r#"{"brightness": 0.4, "saturation": 1.5, "warmth": 1.0, "zones": 3, "fps": 30}"#,
+        );
+
+        let settings = Settings::open(&folder, Some(&old));
+
+        assert!(!settings.accents.get().enabled);
+        assert_eq!(
+            settings.capture_hotkeys.get().fullscreen.as_deref(),
+            Some("Ctrl+1")
+        );
+        assert_eq!(settings.light_presets.get()[0].targets[0].brightness, 0.5);
+        assert_eq!(settings.monitor_presets.get(), []);
+        assert!(!settings.light_states.get()["dxlight"].on);
+        assert_eq!(settings.screen_sync.get().zones, 3);
+
+        settings
+            .light_states
+            .update(|states| states.clear())
+            .unwrap();
+
+        let settings = Settings::open(&folder, Some(&old));
+        assert!(settings.light_states.get().is_empty());
+        assert_eq!(fs::read_to_string(old.join("lights.json")).unwrap(), lights);
+    }
+}

@@ -3,7 +3,7 @@
 //! [`save`] writes a temporary file and renames it over the old one, so a crash
 //! or power loss leaves either the old settings or the new ones, never half a
 //! file. A file that [`load`] could not read is renamed, not overwritten, by the
-//! next [`save`].
+//! next [`save`]. [`StoredValue`] keeps the contents of one file in memory.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -22,6 +22,69 @@ const RENAME_RETRY_DELAY: Duration = Duration::from_millis(20);
 /// Files that exist but failed to load. [`save`] holds this lock throughout, so
 /// two saves cannot share a temporary file.
 static UNREADABLE: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// The contents of one settings file, read once and kept in memory.
+pub struct StoredValue<T> {
+    path: PathBuf,
+    value: Mutex<T>,
+}
+
+impl<T: Clone + DeserializeOwned + Serialize> StoredValue<T> {
+    /// Read the file, or start with `default` when there is none or it is
+    /// unreadable.
+    pub fn open_or(path: PathBuf, default: impl FnOnce() -> T) -> Self {
+        let value = Mutex::new(load(&path).unwrap_or_else(default));
+        Self { path, value }
+    }
+
+    pub fn open(path: PathBuf) -> Self
+    where
+        T: Default,
+    {
+        Self::open_or(path, T::default)
+    }
+
+    /// Like [`open`](Self::open), but start from the file at `old_path` as long
+    /// as there is none at `path`.
+    pub fn open_moved(path: PathBuf, old_path: Option<PathBuf>) -> Self
+    where
+        T: Default,
+    {
+        if path.exists() {
+            return Self::open(path);
+        }
+
+        Self::open_or(path, || {
+            old_path.and_then(|old| load(&old)).unwrap_or_default()
+        })
+    }
+
+    pub fn get(&self) -> T {
+        self.value.lock().unwrap().clone()
+    }
+
+    /// Change the value and save it. When saving fails, the old value stays.
+    pub fn update(&self, change: impl FnOnce(&mut T)) -> Result<T, String> {
+        let mut value = self.value.lock().unwrap();
+        let mut changed = value.clone();
+        change(&mut changed);
+
+        save(&self.path, &changed)?;
+        *value = changed.clone();
+        Ok(changed)
+    }
+
+    /// Change the value, then try to save it. When saving fails, the change
+    /// still holds until Pane closes.
+    pub fn update_even_if_unsaved(&self, change: impl FnOnce(&mut T)) {
+        let mut value = self.value.lock().unwrap();
+        change(&mut value);
+
+        if let Err(e) = save(&self.path, &*value) {
+            eprintln!("[store] {e}");
+        }
+    }
+}
 
 /// Read the settings at `path`. `None` means there are none, or that the file is
 /// unreadable; the caller falls back to its defaults either way.
@@ -129,12 +192,12 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    /// A settings path in a fresh folder that does not exist yet.
-    fn temp_path() -> PathBuf {
+    /// A folder of this test's own, that does not exist yet.
+    pub(crate) fn temp_folder() -> PathBuf {
         static NEXT: AtomicU32 = AtomicU32::new(0);
 
         let folder = std::env::temp_dir().join(format!(
@@ -144,7 +207,11 @@ mod tests {
         ));
 
         let _ = fs::remove_dir_all(&folder);
-        folder.join("settings.json")
+        folder
+    }
+
+    fn temp_path() -> PathBuf {
+        temp_folder().join("settings.json")
     }
 
     fn existing(text: &str) -> PathBuf {
@@ -224,5 +291,35 @@ mod tests {
 
         assert!(save(&path, &[2]).is_err());
         assert_eq!(load(&path), Some(vec![1]));
+    }
+
+    #[test]
+    fn a_failed_update_keeps_the_old_value() {
+        let path = existing("[1]");
+        fs::create_dir(with_suffix(&path, ".tmp")).unwrap();
+        let stored = StoredValue::<Vec<u8>>::open(path.clone());
+
+        assert!(stored.update(|value| value.push(2)).is_err());
+        assert_eq!(stored.get(), [1]);
+
+        stored.update_even_if_unsaved(|value| value.push(2));
+        assert_eq!(stored.get(), [1, 2]);
+        assert_eq!(load(&path), Some(vec![1]));
+    }
+
+    #[test]
+    fn a_moved_file_is_read_until_the_new_one_exists() {
+        let old = existing("[1]");
+        let path = temp_path();
+        let open = || StoredValue::<Vec<u8>>::open_moved(path.clone(), Some(old.clone()));
+
+        assert_eq!(open().get(), [1]);
+        assert_eq!(open().update(|value| value.push(2)), Ok(vec![1, 2]));
+        assert_eq!(open().get(), [1, 2]);
+
+        // An unreadable new file must not bring the old settings back.
+        fs::write(&path, "[1, 2").unwrap();
+        assert!(open().get().is_empty());
+        assert_eq!(load(&old), Some(vec![1]));
     }
 }

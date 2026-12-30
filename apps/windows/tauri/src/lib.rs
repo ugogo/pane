@@ -4,6 +4,7 @@ mod child_webview_url;
 mod commands;
 mod hardware;
 mod power_notify;
+mod settings;
 mod tray;
 
 use commands::ambient::AmbientSync;
@@ -50,10 +51,8 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            // Bind identifier-scoped storage before anything can read/write light
-            // state (the restore spawn below, brightness keys, etc.).
-            commands::light_state::init_storage(app.handle());
-            commands::ambient::init_storage(app.handle());
+            settings::open(app.handle())?;
+
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(APP_DISPLAY_NAME);
                 let _ = window.set_decorations(false);
