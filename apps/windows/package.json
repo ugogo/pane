@@ -11,8 +11,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/geist": "^5.2.9",
-    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/geist": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
     "@pane/protocol": "workspace:*",
     "@pane/query": "workspace:*",
     "@pickle-ui/react": "1.0.0-beta.27",
@@ -22,7 +22,6 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.96.0",
-    "pica": "^9.0.1",
     "qrcode": "^1.5.4",
     "react": "19.1.0",
     "react-dom": "19.1.0"
@@ -32,7 +31,6 @@
     "@tanstack/router-plugin": "^1.170.3",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.12",
-    "@types/pica": "^9.0.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.1.10",
     "@types/react-dom": "~19.1.7",

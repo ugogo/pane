@@ -42,7 +42,6 @@ function CaptureZoomPage() {
   const onFetch = useEffectEvent(() => void fetchFull());
 
   useEffect(() => {
-    // eslint-disable-next-line react-doctor/no-initialize-state -- capture zoom fetches on window open
     onFetch();
 
     const unlisten = listen('refresh-capture', () => {

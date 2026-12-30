@@ -183,7 +183,6 @@ function PreviewPage() {
   });
 
   useEffect(() => {
-    // eslint-disable-next-line react-doctor/no-initialize-state -- capture preview fetches on window open
     onFirstFetch();
 
     const unlisten = listen('refresh-capture', () => {

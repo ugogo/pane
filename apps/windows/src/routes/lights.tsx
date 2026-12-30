@@ -353,6 +353,7 @@ function AmbientSyncCard() {
     const data = settingsQuery.data;
     if (!data || seeded.current) return;
     seeded.current = true;
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state -- seeds the editable sliders once; they are not derived afterwards
     setSettings({
       brightness: Math.round(data.brightness * 100),
       saturation: Math.round(data.saturation * 100),

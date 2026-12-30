@@ -1480,6 +1480,7 @@ function ImageEditorPage() {
   );
 }
 
+// eslint-disable-next-line react-doctor/no-high-complexity-react-function -- existing debt: split in phase 4 of docs/2026-12-30-architecture-refactor-plan.md
 function EditorPanel({
   base,
   crop,
@@ -1973,7 +1974,8 @@ function useViewportFit(
     const compute = () => {
       setFit(fitViewportToStage(stage, viewport));
     };
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- fit is derived from ResizeObserver measurements and the active image viewport
+
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription -- fit is measured from the DOM; there is no store to read a snapshot from
     compute();
     const ro = new ResizeObserver(compute);
     ro.observe(stage);
@@ -2233,10 +2235,10 @@ function useZoomPan(
         apply(zoom, { x: pan.x - e.deltaX, y: pan.y - e.deltaY });
       }
     }
-    // eslint-disable-next-line react-doctor/client-passive-event-listeners -- the handler calls preventDefault to own zoom/pan
+    // Not passive: the handler calls preventDefault to own zoom and pan.
     stage.addEventListener('wheel', onWheel, { passive: false });
     return () => stage.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps, react-doctor/exhaustive-deps -- handler reads viewRef + stable setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads viewRef + stable setters
   }, [stageRef, wrapperRef]);
 
   return { zoom: view.zoom, pan: view.pan, reset, panBy };
@@ -2608,6 +2610,7 @@ function EditorStage({
   );
 }
 
+// eslint-disable-next-line react-doctor/no-high-complexity-react-function -- existing debt: split in phase 4 of docs/2026-12-30-architecture-refactor-plan.md
 function EditorStageView({
   src,
   tool,

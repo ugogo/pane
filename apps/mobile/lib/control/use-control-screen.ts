@@ -35,6 +35,7 @@ function mergeLightLevels(
   return nextLevels;
 }
 
+// eslint-disable-next-line react-doctor/no-high-complexity-react-function -- existing debt: split in phase 6 of docs/2026-12-30-architecture-refactor-plan.md
 export function useControlScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();

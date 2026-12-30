@@ -48,9 +48,9 @@ Formatting and linting are enforced; don't hand-format.
   Windows app bundling uses Vite (`apps/windows/vite.config.ts`); the companion still uses Metro (`apps/mobile/metro.config.js`).
 - **Warnings are errors**: lint runs with `--max-warnings 0`, so a warning
   fails the build/commit. Suppress a genuine false positive with a narrow
-  `// eslint-disable-next-line <rule>` plus a one-line reason (current ones:
-  the hardware-sequential DDC writes in `BrightnessCard`, and the mount fetch
-  in `CapturePreview`).
+  `// eslint-disable-next-line <rule>` plus a one-line reason. Suppressions
+  marked "existing debt" point at the plan phase that removes them; don't add
+  new ones.
 
 ```powershell
 pnpm run lint           # eslint . --max-warnings 0

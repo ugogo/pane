@@ -230,7 +230,7 @@ function DisplayPage() {
     schedule(`${id}:temp`, () => {
       void (async () => {
         try {
-          // eslint-disable-next-line react-doctor/async-parallel
+          // DDC/CI handles one write at a time, so these stay sequential.
           await setMonitorRedGain(id, r);
           await setMonitorGreenGain(id, g);
           await setMonitorBlueGain(id, b);
