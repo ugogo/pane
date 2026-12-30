@@ -167,18 +167,18 @@ function DisplayPage() {
 
   const busy = actionBusy || monitorsQuery.isFetching;
 
-  async function reloadMonitors(refresh: boolean) {
+  async function refresh() {
     setActionBusy(true);
     setScanOverride({ status: 'idle', message: '' });
     try {
-      const list = await (refresh ? refreshMonitors() : listMonitors());
+      const list = await refreshMonitors();
       queryClient.setQueryData(queryKeys.displayMonitors, list);
       setScanOverride(null);
     } catch (e) {
       setScanOverride({ status: 'fail', message: String(e) });
-    } finally {
-      setActionBusy(false);
     }
+
+    setActionBusy(false);
   }
 
   useTauriEvent<MonitorInfo[]>('brightness-changed', (event) => {
@@ -252,9 +252,9 @@ function DisplayPage() {
       setScanOverride({ status: 'pass', message: `Applied "${name}".` });
     } catch (e) {
       setScanOverride({ status: 'fail', message: String(e) });
-    } finally {
-      setActionBusy(false);
     }
+
+    setActionBusy(false);
   }
 
   async function snapshot(name: string) {
@@ -281,9 +281,9 @@ function DisplayPage() {
       });
     } catch (e) {
       setScanOverride({ status: 'fail', message: String(e) });
-    } finally {
-      setActionBusy(false);
     }
+
+    setActionBusy(false);
   }
 
   async function onSavePreset() {
@@ -294,9 +294,9 @@ function DisplayPage() {
       await snapshot(name);
     } catch (e) {
       setScanOverride({ status: 'fail', message: String(e) });
-    } finally {
-      setActionBusy(false);
     }
+
+    setActionBusy(false);
   }
 
   async function onDeletePreset(name: string) {
@@ -306,9 +306,9 @@ function DisplayPage() {
       queryClient.setQueryData(queryKeys.displayPresets, next);
     } catch (e) {
       setScanOverride({ status: 'fail', message: String(e) });
-    } finally {
-      setActionBusy(false);
     }
+
+    setActionBusy(false);
   }
 
   if (monitorsQuery.isPending && !monitorsQuery.data) {
@@ -321,7 +321,7 @@ function DisplayPage() {
         presets={presets}
         busy={busy}
         hasMonitors={monitors.length > 0}
-        onRefresh={() => void reloadMonitors(true)}
+        onRefresh={() => void refresh()}
         onApply={(name) => void onApplyPreset(name)}
         onUpdate={(name) => void onUpdatePreset(name)}
         onDelete={(name) => void onDeletePreset(name)}

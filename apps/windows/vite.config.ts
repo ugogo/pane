@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
+import babel from '@rolldown/plugin-babel';
 import { TanStackRouterVite } from '@tanstack/router-plugin/vite';
 import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
@@ -25,8 +26,10 @@ export default defineConfig(({ mode }) => ({
       target: 'react',
     }),
     tailwindcss(),
-    reactCompilerPreset(),
     react(),
+    babel({
+      presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })],
+    }),
   ],
   resolve: {
     alias: [

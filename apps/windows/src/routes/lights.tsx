@@ -84,7 +84,13 @@ function LightIcon({ light }: { light: Light }) {
   }
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+interface Rgb {
+  r: number;
+  g: number;
+  b: number;
+}
+
+function hexToRgb(hex: string): Rgb | null {
   const stripped = hex.startsWith('#') ? hex.slice(1) : hex;
   if (stripped.length !== 6) return null;
   const r = Number.parseInt(stripped.slice(0, 2), 16);
@@ -127,6 +133,33 @@ function presetTargetFromState(
   };
 }
 
+async function applyLight(light: Light, { r, g, b }: Rgb, brightness: number) {
+  const level = `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`;
+
+  switch (light.kind) {
+    case 'dynamic':
+      return (await applyDynamicLighting(light.id, r, g, b, brightness)).detail;
+    case 'msi':
+      await applyMsiLighting(r, g, b, brightness);
+      return `MSI: ${level}`;
+    case 'dxlight':
+      await applyDxLight(r, g, b, brightness);
+      return `DX Light: ${level}`;
+  }
+}
+
+async function turnOffLight(light: Light) {
+  switch (light.kind) {
+    case 'dynamic':
+      await applyDynamicLighting(light.id, 0, 0, 0, 0);
+      return;
+    case 'msi':
+      return applyMsiLighting(0, 0, 0, 0);
+    case 'dxlight':
+      return dxLightOff();
+  }
+}
+
 function LightRow({
   light,
   initialState,
@@ -163,31 +196,8 @@ function LightRow({
     }
     setBusy(true);
     try {
-      let message = '';
       const b = brightness / 100;
-      switch (light.kind) {
-        case 'dynamic': {
-          const res = await applyDynamicLighting(
-            light.id,
-            rgb.r,
-            rgb.g,
-            rgb.b,
-            b,
-          );
-          message = res.detail;
-          break;
-        }
-        case 'msi': {
-          await applyMsiLighting(rgb.r, rgb.g, rgb.b, b);
-          message = `MSI: rgb(${rgb.r},${rgb.g},${rgb.b}) at ${brightness}%.`;
-          break;
-        }
-        case 'dxlight': {
-          await applyDxLight(rgb.r, rgb.g, rgb.b, b);
-          message = `DX Light: rgb(${rgb.r},${rgb.g},${rgb.b}) at ${brightness}%.`;
-          break;
-        }
-      }
+      const message = await applyLight(light, rgb, b);
       onApplied({
         r: rgb.r,
         g: rgb.g,
@@ -198,40 +208,24 @@ function LightRow({
       result.set('pass', message);
     } catch (e) {
       result.set('fail', String(e));
-    } finally {
-      setBusy(false);
     }
+
+    setBusy(false);
   }
 
   async function turnOff() {
     if (disabled) return;
+    const rgb = hexToRgb(color) ?? { r: 0, g: 0, b: 0 };
     setBusy(true);
     try {
-      switch (light.kind) {
-        case 'dynamic':
-          await applyDynamicLighting(light.id, 0, 0, 0, 0);
-          break;
-        case 'msi':
-          await applyMsiLighting(0, 0, 0, 0);
-          break;
-        case 'dxlight':
-          await dxLightOff();
-          break;
-      }
-      const rgb = hexToRgb(color) ?? { r: 0, g: 0, b: 0 };
-      onApplied({
-        r: rgb.r,
-        g: rgb.g,
-        b: rgb.b,
-        brightness: 0,
-        on: false,
-      });
+      await turnOffLight(light);
+      onApplied({ ...rgb, brightness: 0, on: false });
       result.set('pass', 'Off.');
     } catch (e) {
       result.set('fail', String(e));
-    } finally {
-      setBusy(false);
     }
+
+    setBusy(false);
   }
 
   return (
@@ -387,6 +381,7 @@ function AmbientSyncCard() {
   }
 
   async function toggle() {
+    const zoneCount = `${zones} zone${zones === 1 ? '' : 's'}`;
     setBusy(true);
     try {
       if (running) {
@@ -402,15 +397,15 @@ function AmbientSyncCard() {
         );
         result.set(
           'pass',
-          `Syncing the strip to your screen — ${zones} zone${zones === 1 ? '' : 's'} at ${fps} fps.`,
+          `Syncing the strip to your screen — ${zoneCount} at ${fps} fps.`,
         );
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.ambientSync });
     } catch (e) {
       result.set('fail', String(e));
-    } finally {
-      setBusy(false);
     }
+
+    setBusy(false);
   }
 
   // Update one slider, retune a live loop in place (the backend setters no-op
@@ -545,6 +540,31 @@ function AmbientSyncCard() {
   );
 }
 
+function describeResults(
+  name: string,
+  results: Awaited<ReturnType<typeof applyLightPreset>>,
+): { status: Status; message: string } {
+  if (results.length === 0) {
+    return { status: 'warn', message: `Preset "${name}" has no saved lights.` };
+  }
+
+  const errors = results.filter(([, error]) => error !== null);
+
+  if (errors.length === 0) {
+    return {
+      status: 'pass',
+      message: `Applied "${name}" to ${results.length} light${results.length === 1 ? '' : 's'}.`,
+    };
+  }
+
+  const failed = errors.map(([key, error]) => `${key} (${error})`).join(', ');
+
+  return {
+    status: 'warn',
+    message: `Applied ${results.length - errors.length}/${results.length}; failed: ${failed}`,
+  };
+}
+
 export const Route = createFileRoute('/lights')({
   component: LightsPage,
 });
@@ -619,25 +639,7 @@ function LightsPage() {
     setActionMessage({ status: 'idle', message: '' });
     try {
       const results = await applyLightPreset(name);
-      const errors = results.filter(([, err]) => err !== null);
-      if (results.length === 0) {
-        setActionMessage({
-          status: 'warn',
-          message: `Preset "${name}" has no saved lights.`,
-        });
-      } else if (errors.length === 0) {
-        setActionMessage({
-          status: 'pass',
-          message: `Applied "${name}" to ${results.length} light${results.length === 1 ? '' : 's'}.`,
-        });
-      } else {
-        setActionMessage({
-          status: 'warn',
-          message: `Applied ${results.length - errors.length}/${results.length}; failed: ${errors
-            .map(([key, error]) => `${key} (${error})`)
-            .join(', ')}`,
-        });
-      }
+      setActionMessage(describeResults(name, results));
       void lightsQuery.refetch();
     } catch (e) {
       setActionMessage({ status: 'fail', message: String(e) });
