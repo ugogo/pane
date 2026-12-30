@@ -238,3 +238,17 @@ test('a tool that Pane does not know becomes the first one', async ({
     page.getByRole('button', { name: 'Crop', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('a hint shows for the keyboard, and Escape still closes the editor', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('image-editor');
+  await page.getByRole('button', { name: 'Crop', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByText('Hand (pan) (Space)')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect.poll(() => pane.calls('hide_image_editor')).toHaveLength(1);
+  await expect(page.getByText('Hand (pan) (Space)')).toBeHidden();
+});

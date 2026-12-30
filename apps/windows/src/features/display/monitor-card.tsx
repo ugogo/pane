@@ -1,4 +1,5 @@
-import { ContrastIcon, SunIcon, SunsetIcon } from 'lucide-react';
+import { ContrastIcon, InfoIcon, SunIcon, SunsetIcon } from 'lucide-react';
+import { Alert } from '@pickle-ui/react/alert';
 import { Card } from '@pickle-ui/react/card';
 import { Text } from '@pickle-ui/react/text';
 import { XStack } from '@pickle-ui/react/x-stack';
@@ -81,12 +82,15 @@ export function MonitorCard({
         ) : null}
 
         {hasNothing ? (
-          <div className="mt-2 rounded-lg border border-border bg-muted p-3">
-            <Text tone="muted">
-              DDC/CI unavailable. Enable DDC/CI in this monitor&apos;s on-screen
-              menu.
-            </Text>
-          </div>
+          <Alert className="mt-2">
+            <Alert.Icon>
+              <InfoIcon />
+            </Alert.Icon>
+            <Alert.Title>DDC/CI unavailable</Alert.Title>
+            <Alert.Description>
+              Enable it in this monitor&apos;s on-screen menu.
+            </Alert.Description>
+          </Alert>
         ) : null}
       </Card.Content>
     </Card>

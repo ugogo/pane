@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@pickle-ui/react/button';
 import { InputGroup } from '@pickle-ui/react/input-group';
 import { Text } from '@pickle-ui/react/text';
+import { Hint } from '@/components/hint';
 import { LabeledSlider } from '@/components/labeled-slider';
 import {
   selectedAnnotation,
@@ -197,15 +198,16 @@ function Swatch({
   onClick: () => void;
 }) {
   return (
-    <Button
-      aria-label={`Use ${label}`}
-      aria-pressed={isOn}
-      className="size-7 rounded-full inset-ring inset-ring-foreground/15 aria-pressed:shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]"
-      size="icon-sm"
-      style={{ background }}
-      title={label}
-      variant="secondary"
-      onClick={onClick}
-    />
+    <Hint text={label}>
+      <Button
+        aria-label={`Use ${label}`}
+        aria-pressed={isOn}
+        className="size-7 rounded-full inset-ring inset-ring-foreground/15 aria-pressed:shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]"
+        size="icon-sm"
+        style={{ background }}
+        variant="secondary"
+        onClick={onClick}
+      />
+    </Hint>
   );
 }
