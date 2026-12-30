@@ -17,15 +17,25 @@ const DEFAULT_STATE: LightState = {
   on: true,
 };
 
-/** What the card of a light starts with. */
-export function initialValues({ state }: Light) {
-  const { brightness, on, ...color } = state ?? DEFAULT_STATE;
-  const lit = on && brightness > 0;
+const isLit = ({ on, brightness }: LightState) => on && brightness > 0;
+
+/** What the card shows for the saved state of a light. */
+export function cardValues(state: LightState | null) {
+  const saved = state ?? DEFAULT_STATE;
+  const { brightness } = isLit(saved) ? saved : DEFAULT_STATE;
 
   return {
-    color: rgbToHex(color),
-    brightness: Math.round((lit ? brightness : DEFAULT_STATE.brightness) * 100),
+    color: rgbToHex(saved),
+    brightness: Math.round(brightness * 100),
   };
+}
+
+/** Differs between two states when a card has to show something else. */
+export function lookOf(state: LightState | null) {
+  const { color, brightness } = cardValues(state);
+
+  // Pane keeps the color of a light that it turns off.
+  return isLit(state ?? DEFAULT_STATE) ? `${color} ${brightness}` : 'off';
 }
 
 export function presetTarget({ id, state }: Light): LightPresetTarget {
