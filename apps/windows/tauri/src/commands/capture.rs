@@ -1,13 +1,16 @@
 use pane_core::capture::{Capture, CropArea, View};
 use pane_core::{Error, ErrorCode, Result};
 use serde::Serialize;
+use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::AppHandle;
+use tauri::{AppHandle, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::capture_images::url;
 use crate::hardware::CAPTURE;
 use crate::services::capture_flow;
 use crate::services::captures::{self, captures};
+use crate::settings::settings;
 
 /// The size is that of the capture: the image can be smaller.
 #[derive(Serialize)]
@@ -69,24 +72,30 @@ pub fn take_latest_capture_edit() -> Result<CaptureEdit> {
     })
 }
 
-/// Only crops, so the user can still change the crop later. Closes the editor.
+/// Only crops, so the user can still change the crop later. Returns the number of
+/// the new capture.
 #[tauri::command]
-pub async fn commit_latest_capture_edit(
-    app: AppHandle,
-    session_id: u64,
-    crop: CropArea,
-) -> Result<()> {
-    capture_flow::save_crop(&app, session_id, crop)
+pub async fn commit_latest_capture_edit(session_id: u64, crop: CropArea) -> Result<u64> {
+    captures::crop(session_id, crop)
 }
 
-/// Replaces the latest capture with this PNG, from the editor. Closes the editor.
+/// Replaces the latest capture with this PNG, from the editor. Returns the number
+/// of the new capture.
 #[tauri::command]
-pub async fn replace_latest_capture_with_edit(app: AppHandle, request: Request<'_>) -> Result<()> {
+pub async fn replace_latest_capture_with_edit(request: Request<'_>) -> Result<u64> {
     let InvokeBody::Raw(png) = request.body() else {
         return Err(Error::new(ErrorCode::InvalidInput, "This is not an image."));
     };
 
-    capture_flow::save_edit(&app, png.clone()).await
+    let png = png.clone();
+    CAPTURE.run(move || captures::replace(&png)).await
+}
+
+/// Closes the editor and shows the saved edit in the preview. With a number, that
+/// capture is copied first. The editor stays open when this fails.
+#[tauri::command]
+pub async fn finish_edit(app: AppHandle, copy: Option<u64>) -> Result<()> {
+    capture_flow::finish_edit(&app, copy).await
 }
 
 /// By number, so that a newer capture never takes the place of the one in view.
@@ -96,8 +105,55 @@ pub async fn copy_capture_to_clipboard(id: u64) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn save_capture_to_desktop(app: AppHandle, id: u64) -> Result<String> {
-    CAPTURE
-        .run(move || captures::save_to_desktop(&app, id))
+pub async fn save_capture(app: AppHandle, id: u64) -> Result<()> {
+    CAPTURE.run(move || captures::save(&app, id)).await
+}
+
+/// Shows the file that was saved last in Explorer.
+#[tauri::command]
+pub async fn show_saved_capture() -> Result<()> {
+    CAPTURE.run(captures::show_saved).await
+}
+
+/// Where captures are saved.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureFolder {
+    pub path: String,
+    pub is_desktop: bool,
+}
+
+#[tauri::command]
+pub async fn get_capture_folder(app: AppHandle) -> Result<CaptureFolder> {
+    Ok(CaptureFolder {
+        path: captures::folder(&app)?.to_string_lossy().into_owned(),
+        is_desktop: settings().capture_files.get().folder.is_none(),
+    })
+}
+
+/// Lets the user choose a folder. Nothing changes when they cancel.
+#[tauri::command]
+pub async fn choose_capture_folder(app: AppHandle, window: WebviewWindow) -> Result<CaptureFolder> {
+    let picker = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Save captures in")
+        .set_directory(captures::folder(&app)?);
+
+    let folder = spawn_blocking(move || picker.blocking_pick_folder())
         .await
+        .map_err(Error::failed)?;
+
+    if let Some(folder) = folder {
+        captures::change_folder(Some(folder.into_path().map_err(Error::failed)?))?;
+    }
+
+    get_capture_folder(app).await
+}
+
+#[tauri::command]
+pub async fn save_captures_to_desktop(app: AppHandle) -> Result<CaptureFolder> {
+    captures::change_folder(None)?;
+    get_capture_folder(app).await
 }

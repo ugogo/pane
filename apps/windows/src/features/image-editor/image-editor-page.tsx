@@ -1,14 +1,25 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import { Alert } from '@pickle-ui/react/alert';
 import { ChildWindowTitlebar } from '@/components/shell/child-window-titlebar';
-import { hideImageEditor, takeLatestCaptureEdit } from '@/lib/commands';
+import {
+  finishEdit as closeAfterEdit,
+  hideImageEditor,
+  takeLatestCaptureEdit,
+} from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
 import { useTauriEvent } from '@/lib/use-tauri-event';
+import { DiscardDialog } from './discard-dialog';
 import { EditorPanel } from './editor-panel';
 import { EditorStage } from './editor-stage';
-import { editorReducer, initialState, type Capture } from './editor-state';
+import {
+  editorReducer,
+  hasUnsavedChanges,
+  initialState,
+  type Capture,
+  type EditorState,
+} from './editor-state';
 import type { Rect } from './geometry';
 import { saveEdit } from './save-edit';
 import { useShortcuts } from './use-shortcuts';
@@ -24,10 +35,24 @@ async function takeCapture(): Promise<{ capture: Capture; crop: Rect }> {
   };
 }
 
+/** What makes the editor drop the current edit. */
+type Leaving = 'close' | 'next-capture';
+
+async function finishEdit(
+  capture: Capture,
+  state: EditorState,
+  copies: boolean,
+) {
+  const id = await saveEdit(capture, state);
+  await closeAfterEdit(copies ? id : null);
+}
+
 export function ImageEditorPage() {
   const [state, dispatch] = useReducer(editorReducer, initialState);
   const { capture, error } = state;
   const isLoading = useRef(false);
+  /** Waits for the user to decide about unsaved changes. */
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
 
   function showError(e: unknown) {
     dispatch({ type: 'fail', error: formatAppError(e) });
@@ -49,22 +74,52 @@ export function ImageEditorPage() {
   const loadFirst = useEffectEvent(load);
   useEffect(() => loadFirst(), []);
 
-  // The window stays open between captures, hidden.
-  useTauriEvent('refresh-capture', load);
-  useShortcuts(dispatch);
-
-  function save() {
-    if (!capture) return;
-    dispatch({ type: 'save' });
-    saveEdit(capture, state).then(() => dispatch({ type: 'saved' }), showError);
+  function go(to: Leaving) {
+    if (to === 'next-capture') load();
+    else void hideImageEditor();
   }
+
+  /** Runs what would lose unsaved changes, or asks first. */
+  function leave(to: Leaving) {
+    if (hasUnsavedChanges(state)) setLeaving(to);
+    else go(to);
+  }
+
+  function discard() {
+    if (!leaving) return;
+    dispatch({ type: 'discard' });
+    setLeaving(null);
+    go(leaving);
+  }
+
+  // The window stays open between captures, hidden.
+  useTauriEvent('refresh-capture', () => leave('next-capture'));
+  useTauriEvent('close-editor', () => leave('close'));
+
+  function save(copies: boolean) {
+    if (!capture || state.save === 'busy') return;
+    dispatch({ type: 'save' });
+
+    finishEdit(capture, state, copies).then(() => {
+      dispatch({ type: 'saved' });
+      setLeaving(null);
+    }, showError);
+  }
+
+  useShortcuts({
+    enabled: leaving === null,
+    dispatch,
+    onClose: () => leave('close'),
+    onCopy: () => save(true),
+    onSave: () => save(false),
+  });
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-card text-foreground">
       <ChildWindowTitlebar
         title="Edit capture"
         closeLabel="Close editor"
-        onClose={() => void hideImageEditor()}
+        onClose={() => leave('close')}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -78,21 +133,31 @@ export function ImageEditorPage() {
             />
           ) : null}
           {error ? (
-            <Alert
-              className="absolute inset-x-5 top-5 mx-auto w-auto max-w-md"
-              role="alert"
-              variant="destructive"
-            >
-              <Alert.Icon>
-                <AlertTriangleIcon />
-              </Alert.Icon>
-              <Alert.Title>{error}</Alert.Title>
-            </Alert>
+            // The color of the alert is translucent, and the handles lie on top.
+            <div className="absolute inset-x-5 top-5 z-10 mx-auto max-w-md rounded-xl bg-background">
+              <Alert role="alert" variant="destructive">
+                <Alert.Icon>
+                  <AlertTriangleIcon />
+                </Alert.Icon>
+                <Alert.Title className="wrap-anywhere">{error}</Alert.Title>
+              </Alert>
+            </div>
           ) : null}
         </div>
 
-        <EditorPanel state={state} dispatch={dispatch} onSave={save} />
+        <EditorPanel
+          state={state}
+          dispatch={dispatch}
+          onCopy={() => save(true)}
+          onSave={() => save(false)}
+        />
       </div>
+
+      <DiscardDialog
+        open={leaving !== null}
+        onKeep={() => setLeaving(null)}
+        onDiscard={discard}
+      />
     </div>
   );
 }

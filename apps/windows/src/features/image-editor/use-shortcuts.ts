@@ -1,7 +1,14 @@
-import { useEffect, useEffectEvent } from 'react';
-import { hideImageEditor } from '@/lib/commands';
+import { isCtrl, useKeyDown } from '@/lib/use-key-down';
 import type { EditorAction } from './editor-state';
 import { tools } from './tools';
+
+/** Most keys have their usual meaning in a text field. */
+function isTyping({ target }: KeyboardEvent) {
+  return (
+    target instanceof Element &&
+    target.closest('input:not([type=range])') !== null
+  );
+}
 
 /** The change that a key makes. */
 function actionFor(event: KeyboardEvent): EditorAction | null {
@@ -13,11 +20,7 @@ function actionFor(event: KeyboardEvent): EditorAction | null {
     return null;
   }
 
-  // The other keys have their usual meaning in a text field.
-  const isTyping =
-    event.target instanceof Element &&
-    event.target.closest('input:not([type=range])');
-  if (isTyping || event.altKey) return null;
+  if (isTyping(event) || event.altKey) return null;
 
   if (code === 'Delete' || code === 'Backspace') return { type: 'delete' };
 
@@ -25,25 +28,34 @@ function actionFor(event: KeyboardEvent): EditorAction | null {
   return tool ? { type: 'set-tool', tool: tool.id } : null;
 }
 
-export function useShortcuts(dispatch: (action: EditorAction) => void) {
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.code === 'Escape') {
-      event.preventDefault();
-      void hideImageEditor();
-      return;
-    }
+export function useShortcuts({
+  enabled,
+  dispatch,
+  onClose,
+  onCopy,
+  onSave,
+}: {
+  enabled: boolean;
+  dispatch: (action: EditorAction) => void;
+  onClose: () => void;
+  onCopy: () => void;
+  onSave: () => void;
+}) {
+  function commandFor(event: KeyboardEvent) {
+    if (event.code === 'Escape') return onClose;
+    if (isCtrl(event, 'S')) return event.repeat ? () => {} : onSave;
+    if (isCtrl(event, 'C') && !isTyping(event)) return onCopy;
 
     const action = actionFor(event);
-    if (!action) return;
+    return action && (() => dispatch(action));
+  }
+
+  useKeyDown((event) => {
+    if (!enabled) return;
+    const run = commandFor(event);
+    if (!run) return;
 
     event.preventDefault();
-    dispatch(action);
+    run();
   });
-
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKeyDown(event);
-    window.addEventListener('keydown', listener);
-
-    return () => window.removeEventListener('keydown', listener);
-  }, []);
 }

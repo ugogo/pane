@@ -24,6 +24,8 @@ test('leaving Sound sends the last volume change', async ({ pane }) => {
 test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
   await pane.open('lights');
   await page.getByRole('button', { name: 'Adjust' }).click();
+  // A hidden slider takes no keys.
+  await expect(pane.slider('Brightness')).toBeVisible();
   await pane.slider('Brightness').press('ArrowRight');
   await pane.goTo('Sound');
 
@@ -95,7 +97,7 @@ test('muting and choosing a device act on the right side', async ({
 }) => {
   await pane.open('sound');
   await page.getByRole('button', { name: 'Toggle input mute' }).click();
-  await page.getByRole('button', { name: 'Headphones' }).click();
+  await page.getByRole('button', { name: 'Headphones', exact: true }).click();
 
   await expect
     .poll(() => pane.calls('set_mute'))
@@ -122,21 +124,34 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   pane.reply('save_monitor_preset', saved);
   await pane.open('display');
 
-  await page.getByRole('button', { name: '+ Save preset' }).click();
+  await page.getByRole('button', { name: 'Save preset' }).click();
   await page.getByLabel('Preset name').fill('Film');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Saved "Film".')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Film', exact: true }),
+  ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Update Night preset' }).click();
+  const options = page.getByRole('button', { name: 'Night preset options' });
+  await options.click();
+  await page.getByRole('menuitem', { name: 'Replace' }).click();
   await expect(
     page.getByText('Updated "Night" to current settings.'),
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Night', exact: true }).click();
-  await expect(page.getByText('Applied "Night".')).toBeVisible();
+  await expect
+    .poll(() => pane.calls('apply_monitor_preset'))
+    .toEqual([{ name: 'Night' }]);
 
-  await page.getByRole('button', { name: 'Delete Night preset' }).click();
-  await expect(page.getByText('Deleted "Night".')).toBeVisible();
+  pane.reply('delete_monitor_preset', [saved[0], saved[2]]);
+  await options.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(options).toBeHidden();
+
+  pane.reply('restore_monitor_preset', saved);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(options).toBeVisible();
+  await expect(page.getByText('Deleted "Night"')).toBeHidden();
 
   expect(pane.calls('save_monitor_preset')).toEqual([
     { name: 'Film' },
@@ -144,6 +159,7 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   ]);
   expect(pane.calls('apply_monitor_preset')).toEqual([{ name: 'Night' }]);
   expect(pane.calls('delete_monitor_preset')).toEqual([{ name: 'Night' }]);
+  expect(pane.calls('restore_monitor_preset')).toEqual([{ name: 'Night' }]);
 });
 
 test('a display preset is saved after the last slider change', async ({
@@ -153,7 +169,8 @@ test('a display preset is saved after the last slider change', async ({
   pane.hold('set_monitor');
   await pane.open('display');
   await pane.slider('Brightness').press('ArrowRight');
-  await page.getByRole('button', { name: 'Update Night preset' }).click();
+  await page.getByRole('button', { name: 'Night preset options' }).click();
+  await page.getByRole('menuitem', { name: 'Replace' }).click();
 
   await expect.poll(() => pane.calls('set_monitor')).toHaveLength(1);
   expect(pane.calls('save_monitor_preset')).toEqual([]);
@@ -184,14 +201,15 @@ test('a capture shortcut can be recorded and cleared', async ({
 
   await shortcut.click();
   await page.keyboard.down('Control');
-  await expect(shortcut).toHaveText('CmdOrCtrl');
+  await expect(shortcut).toHaveText('Ctrl');
   await page.keyboard.press('Shift+ArrowUp');
-  await expect(shortcut).toHaveText('CmdOrCtrl+Shift+Up');
+  await expect(shortcut).toHaveText('Ctrl+Shift+Up');
   await page.keyboard.up('Control');
 
   await shortcut.click();
   await page.keyboard.press('Backspace');
-  await expect(page.getByText('Area shortcut cleared.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcut).toHaveText('Click, then press the keys');
 
   expect(pane.calls('set_capture_hotkey')).toEqual([
     { action: 'area', accelerator: 'CmdOrCtrl+Shift+Up' },
@@ -243,4 +261,67 @@ test('a failed update check shows the error', async ({ pane, page }) => {
   await pane.open('capture');
 
   await expect(page.getByRole('alert')).toContainText('No network.');
+});
+
+test('Rust decides whether the window shows at the start', async ({ pane }) => {
+  await pane.open('capture');
+
+  await expect.poll(() => pane.calls('main_window_ready')).toHaveLength(1);
+  expect(pane.calls('plugin:window|show')).toEqual([]);
+});
+
+test('the folder for captures can be changed', async ({ pane, page }) => {
+  pane.reply('save_captures_to_desktop', {
+    path: 'C:\\Users\\Sam\\Desktop',
+    isDesktop: true,
+  });
+  pane.reply('choose_capture_folder', { path: 'D:\\Shots', isDesktop: false });
+  await pane.open('capture');
+
+  await page.getByRole('button', { name: 'Use Desktop' }).click();
+  await expect(page.getByText('C:\\Users\\Sam\\Desktop')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use Desktop' })).toBeHidden();
+
+  await page.getByRole('button', { name: 'Change…' }).click();
+  await expect(page.getByText('D:\\Shots')).toBeVisible();
+});
+
+test('Pane opens on the last page', async ({ pane, page }) => {
+  await pane.open('');
+  await expect(page).toHaveURL(/capture$/);
+  await pane.goTo('Sound');
+  await expect(page).toHaveURL(/sound$/);
+
+  await page.goto('/');
+  await expect(page).toHaveURL(/sound$/);
+});
+
+test('the pages show what the tray menu changed', async ({ pane, page }) => {
+  await pane.open('display');
+  const brightness = pane.slider('Brightness');
+  await expect(brightness).toBeVisible();
+  const dimmed = monitors.map((monitor) => ({
+    ...monitor,
+    brightness: { ...monitor.brightness, value: 12 },
+  }));
+
+  await pane.emit('monitors-changed', dimmed);
+  await expect(brightness).toHaveValue('12');
+
+  // Also while another page is open.
+  await pane.goTo('Sound');
+  await expect(pane.slider('Volume')).toBeVisible();
+  await pane.emit('monitors-changed', monitors);
+  await pane.goTo('Display');
+  await expect(brightness).toHaveValue(String(monitors[0].brightness.value));
+
+  const reads = pane.calls('list_audio_devices').length;
+  await pane.emit('audio-devices-changed');
+  await pane.goTo('Sound');
+  await expect
+    .poll(() => pane.calls('list_audio_devices').length)
+    .toBeGreaterThan(reads);
+
+  await pane.emit('tray-notice', 'The strip is unplugged.');
+  await expect(page.getByText('The strip is unplugged.')).toBeVisible();
 });

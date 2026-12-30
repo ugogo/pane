@@ -10,6 +10,7 @@ import {
   applyLightPreset,
   deleteLightPreset,
   getLightPresets,
+  restoreLightPreset,
   saveLightPreset,
   type LightPresetResult,
   type LightState,
@@ -17,6 +18,7 @@ import {
 import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import type { StatusMessage } from '@/lib/status';
+import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { LightCard } from './light-card';
 import { describePresetResults } from './light-values';
 import {
@@ -25,27 +27,33 @@ import {
   type LightsQueryData,
 } from './lights-query';
 import { ScreenSyncCard } from './screen-sync-card';
+import { useSyncStatus } from './use-screen-sync';
 
 export function LightsPage() {
   const queryClient = useQueryClient();
-  /** The result of the last action, shown instead of the state of the page. */
-  const [result, setResult] = useState<StatusMessage | null>(null);
+  const writes = useDebouncedWrite({ live: true });
   /** How often a preset set each light. */
   const [presetRuns, setPresetRuns] = useState<Record<string, number>>({});
   const query = useQuery({ queryKey: queryKeys.lights, queryFn: fetchLights });
   const lights = query.data?.lights ?? [];
+  /** The switch of its card would jump to its place otherwise. */
+  const sync = useSyncStatus();
 
   const presets = usePresets({
     queryKey: queryKeys.lightPresets,
     list: getLightPresets,
-    save: saveLightPreset,
+    async save(name) {
+      await writes.flush();
+      return saveLightPreset(name);
+    },
     remove: deleteLightPreset,
+    restore: restoreLightPreset,
     async apply(name) {
+      await writes.flush();
       const results = await applyLightPreset(name);
       showPreset(results);
       return describePresetResults(name, results);
     },
-    onStatus: setResult,
   });
 
   /** Start the cards of these lights again, without what was picked on them. */
@@ -82,22 +90,19 @@ export function LightsPage() {
     );
   }
 
-  if (query.isPending) {
+  if (query.isPending || presets.pending || sync.isPending) {
     return <PageSpinner />;
   }
 
-  const { status, message } = result ?? pageStatus();
+  const { status, message } = pageStatus();
 
   return (
     <YStack gap={4}>
       <PresetBar
         presets={presets}
-        busy={presets.busy || presets.loading || query.isFetching}
+        busy={presets.busy || query.isFetching}
         hasDevices={lights.length > 0}
-        onRefresh={() => {
-          setResult(null);
-          void query.refetch();
-        }}
+        onRefresh={() => void query.refetch()}
       />
 
       <PageStatus status={status}>{message}</PageStatus>
@@ -114,7 +119,8 @@ export function LightsPage() {
             <LightCard
               key={`${light.id} ${presetRuns[light.id] ?? 0}`}
               light={light}
-              onApplied={(state) => rememberState(light.id, state)}
+              writes={writes}
+              onChanged={(state) => rememberState(light.id, state)}
             />
           ))}
         </YStack>

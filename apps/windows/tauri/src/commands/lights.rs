@@ -1,10 +1,15 @@
 use pane_core::lights::{LightChange, LightId, LightPreset, LightScan, LightState};
-use pane_core::{presets, Result};
+use pane_core::presets::{self, Deleted};
+use pane_core::Result;
 use serde::Serialize;
+use tauri::AppHandle;
 
 use crate::hardware::LIGHTS;
-use crate::services::lights::lights;
+use crate::services::lights::{apply_preset, lights};
 use crate::settings::settings;
+use crate::tray;
+
+static DELETED: Deleted<LightPreset> = Deleted::new();
 
 /// What a preset did to one light: it has a new state, or an error.
 #[derive(Serialize)]
@@ -49,8 +54,8 @@ pub async fn get_light_presets() -> Result<Vec<LightPreset>> {
 
 /// Saves the current state of the lights under a name.
 #[tauri::command]
-pub async fn save_light_preset(name: String) -> Result<Vec<LightPreset>> {
-    LIGHTS
+pub async fn save_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>> {
+    let presets = LIGHTS
         .run(move || {
             let preset = lights().preset(&name)?;
 
@@ -58,28 +63,38 @@ pub async fn save_light_preset(name: String) -> Result<Vec<LightPreset>> {
                 .light_presets
                 .update(|saved| presets::upsert(saved, preset))
         })
-        .await
+        .await?;
+
+    tray::refresh(&app);
+    Ok(presets)
 }
 
 #[tauri::command]
-pub async fn delete_light_preset(name: String) -> Result<Vec<LightPreset>> {
-    LIGHTS
-        .run(move || {
-            settings()
-                .light_presets
-                .update(|saved| presets::remove(saved, &name))
-        })
-        .await
+pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>> {
+    let presets = LIGHTS
+        .run(move || DELETED.delete(&settings().light_presets, &name))
+        .await?;
+
+    tray::refresh(&app);
+    Ok(presets)
+}
+
+/// Takes the last deletion of this preset back.
+#[tauri::command]
+pub async fn restore_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>> {
+    let presets = LIGHTS
+        .run(move || DELETED.restore(&settings().light_presets, &name))
+        .await?;
+
+    tray::refresh(&app);
+    Ok(presets)
 }
 
 #[tauri::command]
 pub async fn apply_light_preset(name: String) -> Result<Vec<LightPresetResult>> {
     LIGHTS
         .run(move || {
-            let presets = settings().light_presets.get();
-            let outcomes = lights().apply(presets::find(&presets, &name)?);
-
-            Ok(outcomes
+            Ok(apply_preset(&name)?
                 .into_iter()
                 .map(|(id, outcome)| LightPresetResult::new(id, outcome))
                 .collect())

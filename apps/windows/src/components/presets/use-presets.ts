@@ -4,8 +4,13 @@ import {
   useQueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { Toast } from '@pickle-ui/react/toast';
 import { formatAppError } from '@/lib/format-app-error';
 import type { StatusMessage } from '@/lib/status';
+import { useNotify } from '@/lib/use-notify';
+
+/** How long a deletion can be taken back, in milliseconds. */
+const UNDO_TIME = 8000;
 
 interface PresetActions<Preset> {
   queryKey: QueryKey;
@@ -14,9 +19,10 @@ interface PresetActions<Preset> {
   save: (name: string) => Promise<Preset[]>;
   /** Returns the presets that are left. */
   remove: (name: string) => Promise<Preset[]>;
-  /** Returns what to tell the user. */
+  /** Bring a deleted one back. Returns every preset. */
+  restore: (name: string) => Promise<Preset[]>;
+  /** Returns what the page does not show by itself. */
   apply: (name: string) => Promise<StatusMessage>;
-  onStatus: (status: StatusMessage) => void;
 }
 
 export function usePresets<Preset extends { name: string }>({
@@ -24,40 +30,75 @@ export function usePresets<Preset extends { name: string }>({
   list,
   save,
   remove,
+  restore,
   apply,
-  onStatus,
 }: PresetActions<Preset>) {
   const queryClient = useQueryClient();
+  const toasts = Toast.useToast();
+  const { notify, notifyError } = useNotify();
   const query = useQuery({ queryKey, queryFn: list });
 
   const action = useMutation({
     mutationFn: (run: () => Promise<StatusMessage>) => run(),
-    onMutate: () => onStatus({ status: 'idle', message: '' }),
-    onSuccess: onStatus,
-    onError: (e) => onStatus({ status: 'fail', message: formatAppError(e) }),
+    onSuccess: notify,
+    onError: notifyError,
   });
 
-  async function store(change: Promise<Preset[]>, message: string) {
-    queryClient.setQueryData(queryKey, await change);
-    return { status: 'pass' as const, message };
+  const names = query.data?.map((preset) => preset.name) ?? [];
+
+  async function store(name: string): Promise<StatusMessage> {
+    queryClient.setQueryData(queryKey, await save(name));
+
+    // A new one shows in the toolbar.
+    return names.includes(name)
+      ? { status: 'pass', message: `Updated "${name}" to current settings.` }
+      : { status: 'idle', message: '' };
+  }
+
+  function offerUndo(name: string) {
+    const id = toasts.add({
+      title: `Deleted "${name}"`,
+      timeout: UNDO_TIME,
+      actionProps: {
+        children: 'Undo',
+        onClick() {
+          toasts.close(id);
+          void undo(name);
+        },
+      },
+    });
+  }
+
+  /** The user can be on another page by now, so a toast says what went wrong. */
+  async function undo(name: string) {
+    try {
+      queryClient.setQueryData(queryKey, await restore(name));
+    } catch (e) {
+      toasts.add({
+        type: 'error',
+        title: `Could not bring "${name}" back`,
+        description: formatAppError(e),
+      });
+    }
   }
 
   return {
-    names: query.data?.map((preset) => preset.name) ?? [],
+    names,
     busy: action.isPending,
-    loading: query.isFetching,
+    pending: query.isPending,
     error: query.isError
       ? `Could not load presets: ${formatAppError(query.error)}`
       : '',
     apply: (name: string) => action.mutate(() => apply(name)),
-    save: (name: string) =>
-      action.mutate(() => store(save(name), `Saved "${name}".`)),
-    update: (name: string) =>
-      action.mutate(() =>
-        store(save(name), `Updated "${name}" to current settings.`),
-      ),
+    /** Replaces one that has this name. */
+    save: (name: string) => action.mutate(() => store(name)),
     remove: (name: string) =>
-      action.mutate(() => store(remove(name), `Deleted "${name}".`)),
+      action.mutate(async () => {
+        queryClient.setQueryData(queryKey, await remove(name));
+        offerUndo(name);
+
+        return { status: 'idle', message: '' };
+      }),
   };
 }
 

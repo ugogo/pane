@@ -3,7 +3,6 @@ import type { LightState } from '../src/lib/commands';
 import { replies } from './fake-data';
 import { expect, test } from './pane';
 
-const orange = { r: 255, g: 120, b: 40, brightness: 0.7, on: true };
 const blue = { r: 0, g: 0, b: 255, brightness: 0.3, on: true };
 
 /** What a preset did to a light. */
@@ -17,8 +16,7 @@ function lightCard(page: Page, name: string) {
   return {
     color: swatch.locator('[data-slot="color-picker-swatch"]'),
     brightness: card.getByRole('slider', { name: 'Brightness' }),
-    apply: card.getByRole('button', { name: 'Apply' }),
-    off: card.getByRole('button', { name: 'Off' }),
+    power: card.getByRole('switch', { name }),
   };
 }
 
@@ -31,21 +29,76 @@ function lightsWith(state: LightState) {
   return { lights, problems: [] };
 }
 
-test('a light can be set and turned off', async ({ pane, page }) => {
+test('a light follows every change, and can be turned off', async ({
+  pane,
+  page,
+}) => {
   await pane.open('lights');
-  const swatch = page.getByRole('button', { name: /Color for MSI/ });
-  const card = page.locator('[data-slot="card"]').filter({ has: swatch });
+  const msi = lightCard(page, 'MSI motherboard');
 
-  await card.getByRole('button', { name: 'Apply' }).click();
-  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeVisible();
+  await msi.brightness.press('ArrowRight');
+  await expect
+    .poll(() => pane.calls('set_light'))
+    .toEqual([{ id: 'msi', r: 255, g: 120, b: 40, brightness: 0.71 }]);
 
-  await card.getByRole('button', { name: 'Off' }).click();
-  await expect(page.getByText('Off.', { exact: true })).toBeVisible();
+  await msi.power.click();
+  await expect(msi.power).not.toBeChecked();
+  await expect
+    .poll(() => pane.calls('turn_off_light'))
+    .toEqual([{ id: 'msi' }]);
 
-  expect(pane.calls('set_light')).toEqual([
-    { id: 'msi', r: 255, g: 120, b: 40, brightness: 0.7 },
-  ]);
-  expect(pane.calls('turn_off_light')).toEqual([{ id: 'msi' }]);
+  await msi.power.click();
+  await expect(msi.power).toBeChecked();
+  await expect.poll(() => pane.calls('set_light')).toHaveLength(2);
+});
+
+test('a slow light only gets the last of several changes', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('lights');
+  const msi = lightCard(page, 'MSI motherboard');
+  const levels = () =>
+    pane.calls('set_light').map(({ brightness }) => brightness);
+
+  pane.hold('set_light');
+  await msi.brightness.press('ArrowLeft');
+  await expect.poll(levels).toEqual([0.69]);
+
+  await msi.brightness.press('ArrowLeft');
+  await msi.brightness.press('ArrowLeft');
+  await page.waitForTimeout(300);
+  expect(levels()).toEqual([0.69]);
+
+  pane.release('set_light');
+  await expect.poll(levels).toEqual([0.69, 0.67]);
+  await expect(msi.brightness).toHaveValue('67');
+});
+
+test('a light that fails says why', async ({ pane, page }) => {
+  pane.fail('set_light', 'The light is unplugged.');
+  await pane.open('lights');
+  await lightCard(page, 'MSI motherboard').brightness.press('ArrowLeft');
+
+  await expect(page.getByText('The light is unplugged.')).toBeVisible();
+});
+
+test('a light is saved in a preset with its last change', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('save_light_preset', [{ name: 'Evening', targets: [] }]);
+  pane.hold('set_light');
+  await pane.open('lights');
+  await lightCard(page, 'MSI motherboard').brightness.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Evening preset options' }).click();
+  await page.getByRole('menuitem', { name: 'Replace' }).click();
+
+  await expect.poll(() => pane.calls('set_light')).toHaveLength(1);
+  expect(pane.calls('save_light_preset')).toEqual([]);
+
+  pane.release('set_light');
+  await expect.poll(() => pane.calls('save_light_preset')).toHaveLength(1);
 });
 
 test('a preset reports the lights that failed', async ({ pane, page }) => {
@@ -85,7 +138,7 @@ test('a kind of light that cannot be listed does not hide the others', async ({
 test('saving a preset needs a name', async ({ pane, page }) => {
   pane.reply('save_light_preset', [{ name: 'Film', targets: [] }]);
   await pane.open('lights');
-  await page.getByRole('button', { name: '+ Save preset' }).click();
+  await page.getByRole('button', { name: 'Save preset' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Save preset' });
   const save = dialog.getByRole('button', { name: 'Save' });
@@ -95,7 +148,9 @@ test('saving a preset needs a name', async ({ pane, page }) => {
   await save.click();
   await expect(dialog).toBeHidden();
 
-  await expect(page.getByText('Saved "Film".')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Film preset options' }),
+  ).toBeVisible();
   expect(pane.calls('save_light_preset')).toEqual([{ name: 'Film' }]);
 });
 
@@ -118,8 +173,6 @@ test('a card shows what a preset gave its light', async ({ pane, page }) => {
   const msi = lightCard(page, 'MSI motherboard');
   const strip = lightCard(page, 'DX Light strip');
 
-  await msi.apply.click();
-  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeVisible();
   await strip.brightness.press('ArrowLeft');
 
   pane.reply('apply_light_preset', [reached('msi', blue), busyStrip]);
@@ -127,60 +180,22 @@ test('a card shows what a preset gave its light', async ({ pane, page }) => {
 
   await expect(msi.brightness).toHaveValue('30');
   await expect(msi.color).toHaveCSS('background-color', 'rgb(0, 0, 255)');
-  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeHidden();
   // The preset did not reach this one, so it keeps what was picked.
   await expect(strip.brightness).toHaveValue('74');
 });
 
-test('a preset replaces a choice that was not applied', async ({
+test('a refresh shows what changed outside the card', async ({
   pane,
   page,
 }) => {
   await pane.open('lights');
   const msi = lightCard(page, 'MSI motherboard');
-  await msi.brightness.press('ArrowLeft');
-  await expect(msi.brightness).toHaveValue('69');
-
-  pane.reply('apply_light_preset', [reached('msi', orange)]);
-  await page.getByRole('button', { name: 'Evening', exact: true }).click();
-
-  await expect(msi.brightness).toHaveValue('70');
-});
-
-test('refresh only replaces a choice when the light changed', async ({
-  pane,
-  page,
-}) => {
-  await pane.open('lights');
-  const msi = lightCard(page, 'MSI motherboard');
-  const refresh = page.getByRole('button', { name: 'Refresh' });
-  await msi.brightness.press('ArrowLeft');
-
-  pane.reply('list_lights', lightsWith({ ...orange }));
-  await refresh.click();
-  await expect.poll(() => pane.calls('list_lights').length).toBe(2);
-  await expect(refresh).toBeEnabled();
-  await expect(msi.brightness).toHaveValue('69');
 
   pane.reply('list_lights', lightsWith(blue));
-  await refresh.click();
+  await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(msi.brightness).toHaveValue('30');
-});
 
-test('a card keeps what is picked while it applies', async ({ pane, page }) => {
-  await pane.open('lights');
-  const msi = lightCard(page, 'MSI motherboard');
-  await msi.brightness.press('ArrowLeft');
-
-  pane.hold('set_light');
-  await msi.apply.click();
-  await msi.brightness.press('ArrowLeft');
-  pane.release('set_light');
-
-  await expect(page.getByText('rgb(255,120,40) at 69%.')).toBeVisible();
-  await expect(msi.brightness).toHaveValue('68');
-
-  await msi.off.click();
-  await expect(page.getByText('Off.', { exact: true })).toBeVisible();
-  await expect(msi.brightness).toHaveValue('68');
+  pane.reply('list_lights', lightsWith({ ...blue, brightness: 0, on: false }));
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(msi.power).not.toBeChecked();
 });

@@ -74,6 +74,10 @@ class Pane {
     );
   }
 
+  recover(command: string) {
+    this.#failures.delete(command);
+  }
+
   /** Answer new calls to a command with what is known now, but only on `release`. */
   hold(command: string) {
     this.#held.set(command, []);

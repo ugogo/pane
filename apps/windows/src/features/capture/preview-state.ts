@@ -27,9 +27,18 @@ export interface PreviewState {
 export type PreviewAction =
   | { type: 'show'; capture: PreviewCapture }
   | { type: 'painted' }
-  | { type: 'animation-end' }
+  /** The preview no longer moves. */
+  | { type: 'settled' }
   | { type: 'close' }
+  /** Without a motion: a key did it. */
+  | { type: 'hide' }
+  /** Something new is tried, so the last error says nothing any more. */
+  | { type: 'retry' }
   | { type: 'fail'; error: string };
+
+export function isMoving(phase: Phase) {
+  return !['hidden', 'painting', 'shown'].includes(phase);
+}
 
 export const initialState: PreviewState = {
   phase: 'hidden',
@@ -65,7 +74,7 @@ export function previewReducer(
     case 'painted':
       return phase === 'painting' ? { ...state, phase: 'sliding-in' } : state;
 
-    case 'animation-end':
+    case 'settled':
       switch (phase) {
         case 'shrinking':
           return { ...state, phase: 'growing', capture: next, next: null };
@@ -77,6 +86,12 @@ export function previewReducer(
 
     case 'close':
       return { ...state, phase: 'closing' };
+
+    case 'hide':
+      return { ...state, phase: 'hidden' };
+
+    case 'retry':
+      return { ...state, error: null };
 
     case 'fail':
       return { ...state, phase: 'shown', error: action.error };

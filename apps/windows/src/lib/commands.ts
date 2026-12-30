@@ -37,6 +37,12 @@ export interface CaptureEdit {
   crop: CropArea;
 }
 
+/** Where captures are saved. */
+export interface CaptureFolder {
+  path: string;
+  isDesktop: boolean;
+}
+
 export interface CaptureHotkeys {
   fullscreen: string;
   area: string;
@@ -230,6 +236,11 @@ export function setRunAtStartup(enabled: boolean) {
   return invoke<StartupResult>('set_run_at_startup', { enabled });
 }
 
+/** The page is ready. Shows the window, unless Windows started Pane at sign-in. */
+export function mainWindowReady() {
+  return invoke<void>('main_window_ready');
+}
+
 /** Windows returns from the sleep request only after the PC wakes up. */
 export function sleepComputer() {
   return invoke<void>('sleep_computer');
@@ -248,9 +259,12 @@ export function takeLatestCaptureEdit() {
   return invoke<CaptureEdit>('take_latest_capture_edit');
 }
 
-/** Only crops, so the user can still change the crop later. Closes the editor. */
+/**
+ * Only crops, so the user can still change the crop later. Returns the number of
+ * the new capture.
+ */
 export function commitLatestCaptureEdit(sessionId: number, crop: CropArea) {
-  return invoke<void>('commit_latest_capture_edit', { sessionId, crop });
+  return invoke<number>('commit_latest_capture_edit', { sessionId, crop });
 }
 
 /** By number, so that a newer capture never takes the place of the one in view. */
@@ -258,13 +272,42 @@ export function copyCaptureToClipboard(id: number) {
   return invoke<void>('copy_capture_to_clipboard', { id });
 }
 
-export function saveCaptureToDesktop(id: number) {
-  return invoke<string>('save_capture_to_desktop', { id });
+export function saveCapture(id: number) {
+  return invoke<void>('save_capture', { id });
 }
 
-/** Replaces the latest capture with this PNG, from the editor. Closes the editor. */
+/** Shows the file that was saved last in Explorer. */
+export function showSavedCapture() {
+  return invoke<void>('show_saved_capture');
+}
+
+export function getCaptureFolder() {
+  return invoke<CaptureFolder>('get_capture_folder');
+}
+
+/** Lets the user choose a folder. Nothing changes when they cancel. */
+export function chooseCaptureFolder() {
+  return invoke<CaptureFolder>('choose_capture_folder');
+}
+
+export function saveCapturesToDesktop() {
+  return invoke<CaptureFolder>('save_captures_to_desktop');
+}
+
+/**
+ * Replaces the latest capture with this PNG, from the editor. Returns the number
+ * of the new capture.
+ */
 export function replaceLatestCaptureWithEdit(bytes: Uint8Array) {
-  return invoke<void>('replace_latest_capture_with_edit', bytes);
+  return invoke<number>('replace_latest_capture_with_edit', bytes);
+}
+
+/**
+ * Closes the editor and shows the saved edit in the preview. With a number, that
+ * capture is copied first. The editor stays open when this fails.
+ */
+export function finishEdit(copy: number | null) {
+  return invoke<void>('finish_edit', { copy });
 }
 
 export function listLights() {
@@ -296,6 +339,11 @@ export function saveLightPreset(name: string) {
 
 export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
+}
+
+/** Takes the last deletion of this preset back. */
+export function restoreLightPreset(name: string) {
+  return invoke<LightPreset[]>('restore_light_preset', { name });
 }
 
 export function applyLightPreset(name: string) {
@@ -426,6 +474,11 @@ export function saveMonitorPreset(name: string) {
 
 export function deleteMonitorPreset(name: string) {
   return invoke<MonitorPreset[]>('delete_monitor_preset', { name });
+}
+
+/** Takes the last deletion of this preset back. */
+export function restoreMonitorPreset(name: string) {
+  return invoke<MonitorPreset[]>('restore_monitor_preset', { name });
 }
 
 export function applyMonitorPreset(name: string) {

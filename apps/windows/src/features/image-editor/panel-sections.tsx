@@ -158,7 +158,7 @@ function Swatch({
     <Button
       aria-label={`Use ${label}`}
       aria-pressed={isOn}
-      className="size-7 rounded-full"
+      className="size-7 rounded-full inset-ring inset-ring-foreground/15 aria-pressed:shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]"
       size="icon-sm"
       style={{ background }}
       title={label}

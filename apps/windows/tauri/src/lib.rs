@@ -11,6 +11,8 @@ mod tray;
 
 use commands::metrics::StartTime;
 use hardware::LIGHTS;
+use popups::Popup;
+use services::capture_flow;
 use services::lights::{lights, log_failures};
 use std::time::Instant;
 use tauri::Manager;
@@ -28,6 +30,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(StartTime(boot))
         .register_asynchronous_uri_scheme_protocol(capture_images::SCHEME, capture_images::respond)
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
@@ -59,6 +62,9 @@ pub fn run() {
                 let _ = window.set_theme(Some(tauri::Theme::Dark));
             }
             tray::create(app)?;
+            if let Err(e) = commands::startup::update_entry() {
+                eprintln!("Failed to update the startup entry: {e}");
+            }
             services::hotkeys::restore(app.handle());
             if let Err(e) = power_notify::register() {
                 eprintln!("Failed to register power notification: {e}");
@@ -80,11 +86,14 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Close button hides the main window to tray rather than exiting.
-            // Other windows (area-selector, capture-preview) close normally.
+            // The editor asks about unsaved changes. Other windows close normally.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
+                } else if window.label() == Popup::ImageEditor.label() {
+                    api.prevent_close();
+                    capture_flow::ask_to_close_editor(window.app_handle());
                 }
             }
         })
@@ -92,20 +101,27 @@ pub fn run() {
             commands::metrics::get_process_metrics,
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
+            commands::startup::main_window_ready,
             commands::system::sleep_computer,
             commands::capture::take_latest_capture,
             commands::capture::take_latest_capture_full,
             commands::capture::take_latest_capture_edit,
             commands::capture::commit_latest_capture_edit,
             commands::capture::copy_capture_to_clipboard,
-            commands::capture::save_capture_to_desktop,
+            commands::capture::save_capture,
+            commands::capture::show_saved_capture,
+            commands::capture::get_capture_folder,
+            commands::capture::choose_capture_folder,
+            commands::capture::save_captures_to_desktop,
             commands::capture::replace_latest_capture_with_edit,
+            commands::capture::finish_edit,
             commands::lights::list_lights,
             commands::lights::set_light,
             commands::lights::turn_off_light,
             commands::lights::get_light_presets,
             commands::lights::save_light_preset,
             commands::lights::delete_light_preset,
+            commands::lights::restore_light_preset,
             commands::lights::apply_light_preset,
             commands::ambient::start_ambient_sync,
             commands::ambient::stop_ambient_sync,
@@ -134,6 +150,7 @@ pub fn run() {
             commands::monitors::get_monitor_presets,
             commands::monitors::save_monitor_preset,
             commands::monitors::delete_monitor_preset,
+            commands::monitors::restore_monitor_preset,
             commands::monitors::apply_monitor_preset,
             commands::audio::list_audio_devices,
             commands::audio::set_default_audio_device,

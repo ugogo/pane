@@ -90,6 +90,10 @@ export const replies = {
     fullscreen: 'Ctrl+Shift+1',
     area: '',
   } satisfies Reply<'getCaptureHotkeys'>,
+  get_capture_folder: {
+    path: 'C:\\Users\\Sam\\Pictures\\Captures',
+    isDesktop: false,
+  } satisfies Reply<'getCaptureFolder'>,
   take_latest_capture: capture,
   take_latest_capture_full: capture,
   take_latest_capture_edit: {
@@ -97,6 +101,8 @@ export const replies = {
     sessionId: 1,
     crop: { x: 160, y: 90, width: 900, height: 500 },
   } satisfies Reply<'takeLatestCaptureEdit'>,
+  commit_latest_capture_edit: 8,
+  replace_latest_capture_with_edit: 9,
   area_selector_origin: [100, 50] satisfies Reply<'areaSelectorOrigin'>,
 
   list_monitors: monitors,

@@ -1,11 +1,11 @@
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import {
-  useEffect,
-  useEffectEvent,
-  useReducer,
-  useRef,
-  type AnimationEvent,
-} from 'react';
-import { ClipboardIcon, DownloadIcon, PenIcon, XIcon } from 'lucide-react';
+  ClipboardIcon,
+  DownloadIcon,
+  FolderOpenIcon,
+  PenIcon,
+  XIcon,
+} from 'lucide-react';
 import { Badge } from '@pickle-ui/react/badge';
 import { afterPaint } from '@/lib/after-paint';
 import { cn } from '@/lib/cn';
@@ -13,21 +13,25 @@ import {
   copyCaptureToClipboard,
   hideCapturePreview,
   previewReady,
-  saveCaptureToDesktop,
+  saveCapture,
   showImageEditor,
+  showSavedCapture,
   takeLatestCapture,
   toggleCaptureZoom,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
+import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
-import { initialState, previewReducer } from './preview-state';
+import { initialState, isMoving, previewReducer } from './preview-state';
 import './preview.css';
 
-/** After a copy or a save, in milliseconds. */
-const CLOSE_DELAY = 2200;
+/** After a copy, in milliseconds. */
+const COPIED_CLOSE_DELAY = 2200;
+/** Leaves time to open the folder. */
+const SAVED_CLOSE_DELAY = 4000;
 
 /** Waits for the image too, so that the window never shows without it. */
 async function loadCapture() {
@@ -41,6 +45,7 @@ async function loadCapture() {
 export function PreviewPage() {
   const [state, dispatch] = useReducer(previewReducer, initialState);
   const { capture, error, phase } = state;
+  const card = useRef<HTMLDivElement>(null);
   const latestRequest = useRef(0);
   const closeTimer = useRef<number>(undefined);
 
@@ -75,7 +80,7 @@ export function PreviewPage() {
     previewReady().then(() => dispatch({ type: 'painted' }), showError);
   });
 
-  // Windows would show an empty window if the animation started any sooner.
+  // Windows would show an empty window if the motion started any sooner.
   useEffect(() => {
     if (phase !== 'painting') return;
     const cancel = afterPaint(() => slideIn());
@@ -83,45 +88,73 @@ export function PreviewPage() {
     return () => cancel();
   }, [phase, capture]);
 
-  const toggleZoom = useEffectEvent(() => {
-    if (capture) toggleCaptureZoom().catch(showError);
+  const settle = useEffectEvent(() => {
+    if (phase === 'closing') hideCapturePreview().catch(showError);
+    dispatch({ type: 'settled' });
   });
 
+  // An event would not come when there is nothing left to move, for example when the
+  // preview closes before it came into sight.
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space') return;
-      event.preventDefault();
-      toggleZoom();
-    }
+    if (!isMoving(phase) || !card.current) return;
+    let isCurrent = true;
+    const motions = card.current.getAnimations();
 
-    window.addEventListener('keydown', onKeyDown);
+    void Promise.allSettled(motions.map(({ finished }) => finished)).then(
+      () => isCurrent && settle(),
+    );
 
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  function onAnimationEnd(event: AnimationEvent) {
-    if (event.target !== event.currentTarget) return;
-    if (phase === 'closing') hideCapturePreview().catch(showError);
-    dispatch({ type: 'animation-end' });
-  }
+    return () => {
+      isCurrent = false;
+    };
+  }, [phase]);
 
   function close() {
     window.clearTimeout(closeTimer.current);
     dispatch({ type: 'close' });
   }
 
-  function closeSoon() {
+  /** At once: a motion would only make a key feel slow. */
+  function hide() {
     window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(close, CLOSE_DELAY);
+    dispatch({ type: 'hide' });
+    hideCapturePreview().catch(showError);
+  }
+
+  function edit() {
+    void showImageEditor().catch(showError);
+  }
+
+  useKeyDown((event) => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+
+    switch (event.code) {
+      case 'Escape':
+        hide();
+        break;
+      case 'KeyE':
+        if (capture) edit();
+        break;
+      case 'Space':
+        // It would also press the button that has the focus.
+        event.preventDefault();
+        if (capture) toggleCaptureZoom().catch(showError);
+        break;
+    }
+  });
+
+  function closeSoon(delay: number) {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(close, delay);
   }
 
   return (
     <div className="fixed inset-0 overflow-hidden" data-tauri-drag-region>
       <div
+        ref={card}
         className="capture-preview group absolute bottom-0 left-0 h-[200px] w-[250px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-popup"
         data-phase={phase}
         data-tauri-drag-region
-        onAnimationEnd={onAnimationEnd}
       >
         {capture ? (
           <>
@@ -135,24 +168,35 @@ export function PreviewPage() {
             <div
               key={capture.turn}
               className={cn(
-                'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay backdrop-blur-[1px]',
+                'absolute inset-0 flex items-center justify-center gap-2 bg-preview-overlay',
                 onHover,
+                // A key can run an action while nothing is hovered.
+                'has-data-busy:opacity-100 has-data-done:opacity-100',
               )}
             >
               <ActionButton
                 icon={ClipboardIcon}
                 label="Copy"
+                letter="C"
                 doneLabel="Copied"
                 run={() => copyCaptureToClipboard(capture.id)}
-                onDone={closeSoon}
+                onStart={() => dispatch({ type: 'retry' })}
+                onDone={() => closeSoon(COPIED_CLOSE_DELAY)}
                 onError={showError}
               />
               <ActionButton
                 icon={DownloadIcon}
                 label="Save"
+                letter="S"
                 doneLabel="Saved"
-                run={() => saveCaptureToDesktop(capture.id)}
-                onDone={closeSoon}
+                run={() => saveCapture(capture.id)}
+                onStart={() => dispatch({ type: 'retry' })}
+                afterwards={{
+                  icon: FolderOpenIcon,
+                  hint: 'Show in folder',
+                  run: () => showSavedCapture().then(close),
+                }}
+                onDone={() => closeSoon(SAVED_CLOSE_DELAY)}
                 onError={showError}
               />
             </div>
@@ -160,24 +204,37 @@ export function PreviewPage() {
               className="left-1.5"
               icon={PenIcon}
               label="Edit capture"
-              onClick={() => void showImageEditor().catch(showError)}
+              hint="Edit (E)"
+              onClick={edit}
             />
             <Badge
               className={cn(
                 'pointer-events-none absolute bottom-1.5 left-1.5 font-mono',
                 overlayControl,
                 onHover,
+                error && 'hidden',
               )}
               variant="outline"
             >
-              {capture.width} x {capture.height}
+              {capture.width} × {capture.height}
             </Badge>
           </>
         ) : null}
 
         {error ? (
-          <p className="absolute inset-0 flex items-center justify-center bg-card p-3 text-center text-xs text-destructive">
-            {error}
+          <p
+            className={cn(
+              'absolute bg-card p-2 text-center text-xs wrap-anywhere text-destructive-subtle-foreground',
+              // With a capture, its buttons stay in reach to try again.
+              capture
+                ? 'inset-x-0 bottom-0'
+                : 'inset-0 flex items-center justify-center overflow-y-auto',
+            )}
+            role="alert"
+            title={error}
+          >
+            {/* The padding must not show the start of a fourth line. */}
+            <span className={cn(capture && 'line-clamp-3')}>{error}</span>
           </p>
         ) : null}
 
@@ -185,6 +242,7 @@ export function PreviewPage() {
           className="right-1.5"
           icon={XIcon}
           label="Close preview"
+          hint="Close (Esc)"
           onClick={close}
         />
       </div>

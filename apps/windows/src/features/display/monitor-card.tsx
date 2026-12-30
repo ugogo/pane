@@ -111,7 +111,7 @@ export function PendingMonitorCard({ monitor }: { monitor: MonitorInfo }) {
 
 function MonitorName({ monitor: { id, name } }: { monitor: MonitorInfo }) {
   return (
-    <Text weight="bold" truncate>
+    <Text title={name} weight="bold" truncate>
       {name || `Monitor ${id}`}
     </Text>
   );

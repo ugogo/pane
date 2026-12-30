@@ -23,8 +23,16 @@ const views: View[] = [
     name: 'save-preset',
     route: 'display',
     async ready(page) {
-      await page.getByRole('button', { name: '+ Save preset' }).click();
+      await page.getByRole('button', { name: 'Save preset' }).click();
       await page.getByLabel('Preset name').fill('Night');
+    },
+  },
+  {
+    name: 'preset-options',
+    route: 'display',
+    async ready(page) {
+      await page.getByRole('button', { name: 'Night preset options' }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
     },
   },
   { name: 'sound', ready: text('Speakers (Realtek)') },
@@ -52,6 +60,16 @@ const views: View[] = [
     size: { width: 1280, height: 800 },
     async ready(page) {
       await expect(page.getByLabel('Capture annotation canvas')).toBeVisible();
+    },
+  },
+  {
+    name: 'image-editor-discard',
+    route: 'image-editor',
+    size: { width: 1280, height: 800 },
+    async ready(page) {
+      await page.getByRole('slider', { name: 'Padding' }).press('ArrowRight');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('alertdialog')).toBeVisible();
     },
   },
   {
@@ -85,7 +103,7 @@ const views: View[] = [
       await page.mouse.move(200, 150);
       await page.mouse.down();
       await page.mouse.move(600, 420);
-      await text('400 x 270')(page);
+      await text('400 × 270')(page);
     },
   },
   {

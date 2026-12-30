@@ -42,16 +42,15 @@ export function AccentPopup({ initial }: { initial: string[] }) {
           key={accent}
           aria-current={index === selected ? 'true' : undefined}
           aria-label={`Select ${accent}, shortcut ${index + 1}`}
-          className="h-full flex-1 flex-col gap-0"
+          className="h-full flex-1 flex-col gap-0 transition-none"
           variant={index === selected ? 'default' : 'ghost'}
           onClick={() => void accentSelect(accent)}
         >
           <Text as="span" variant="h3">
             {accent}
           </Text>
-          <Text as="span" tone="muted" variant="small">
-            {index + 1}
-          </Text>
+          {/* Not muted: that gray is hard to read on the selected one. */}
+          <span className="text-xs opacity-70">{index + 1}</span>
         </Button>
       ))}
     </div>

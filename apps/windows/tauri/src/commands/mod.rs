@@ -25,14 +25,16 @@ fn owner(command: &str) -> &'static str {
         "copy_capture_to_clipboard"
         | "hide_capture_preview"
         | "preview_ready"
-        | "save_capture_to_desktop"
+        | "save_capture"
         | "show_image_editor"
+        | "show_saved_capture"
         | "take_latest_capture"
         | "toggle_capture_zoom" => "capture-preview",
 
         "hide_capture_zoom" | "take_latest_capture_full" => "capture-zoom",
 
         "commit_latest_capture_edit"
+        | "finish_edit"
         | "hide_image_editor"
         | "replace_latest_capture_with_edit"
         | "take_latest_capture_edit" => "image-editor",

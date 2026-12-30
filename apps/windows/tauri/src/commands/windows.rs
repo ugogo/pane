@@ -14,7 +14,7 @@ pub async fn prepare_popups(app: AppHandle) -> Result<()> {
 
 #[tauri::command]
 pub async fn capture_fullscreen(app: AppHandle) -> Result<()> {
-    capture_flow::take_screen(&app).await
+    capture_flow::take_screen_behind_pane(&app).await
 }
 
 /// Takes the picture of the selected area, in physical pixels of the main screen.

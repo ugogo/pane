@@ -12,7 +12,7 @@ export function SettingCard({
   children,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
   control: ReactNode;
   children?: ReactNode;
 }) {
@@ -20,13 +20,15 @@ export function SettingCard({
     <Card>
       <Card.Content>
         <YStack gap={2}>
-          <XStack align="center" gap={4} justify="between">
-            <div className="min-w-0 flex-1">
+          <XStack align="center" gap={4} justify="between" wrap="wrap">
+            <div className="min-w-60 flex-1">
               <YStack gap={1}>
                 <Text as="h2" weight="bold">
                   {title}
                 </Text>
-                <Text tone="muted">{description}</Text>
+                <Text as="div" tone="muted">
+                  {description}
+                </Text>
               </YStack>
             </div>
             {control}

@@ -6,6 +6,7 @@ import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
+import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
 async function loadCapture() {
@@ -44,17 +45,11 @@ export function CaptureZoomPage() {
     load();
   });
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space' && event.code !== 'Escape') return;
-      event.preventDefault();
-      void hideCaptureZoom();
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useKeyDown((event) => {
+    if (event.code !== 'Space' && event.code !== 'Escape') return;
+    event.preventDefault();
+    void hideCaptureZoom();
+  });
 
   return (
     <div
@@ -62,7 +57,7 @@ export function CaptureZoomPage() {
       data-tauri-drag-region
     >
       {error ? (
-        <p className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-destructive">
+        <p className="absolute inset-0 flex items-center justify-center overflow-y-auto p-3 text-center text-xs wrap-anywhere text-destructive-subtle-foreground">
           {error}
         </p>
       ) : null}
@@ -81,6 +76,7 @@ export function CaptureZoomPage() {
         aria-label="Close preview"
         className={cn('absolute top-2 right-2', overlayControl)}
         size="icon"
+        title="Close (Esc)"
         variant="outline"
         onClick={() => void hideCaptureZoom()}
       >

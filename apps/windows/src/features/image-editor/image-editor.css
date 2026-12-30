@@ -69,6 +69,15 @@
   z-index: 2;
 }
 
+/* Easier to catch than they look. */
+.image-editor-handle::after,
+.image-editor-object-handle::after,
+.image-editor-arrow-point::after {
+  position: absolute;
+  inset: -7px;
+  content: '';
+}
+
 .image-editor-object-handle {
   position: absolute;
   width: 10px;

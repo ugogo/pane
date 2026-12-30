@@ -108,7 +108,11 @@ against it, with a fake Rust backend. Run
 - Windows enables TanStack Router `autoCodeSplitting` in `apps/windows/vite.config.ts`
   so route components ship as lazy chunks without hand-written `.lazy.tsx`
   route files.
-- Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`.
+- Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`: keep the fade, drop the movement.
+- Motion uses the durations and `ease-out-strong` of Pickle, and transitions instead of keyframes for what the user can turn around halfway. Nothing moves because of a key, such as closing the preview with Esc or moving through the accents.
+- How an action went belongs in a toast, through `useNotify` from `src/lib/use-notify.ts`. Say nothing when the page already shows it. `PageStatus` is only for what is wrong with what the page shows.
+- Nothing may move by itself after a page appears. Wait for all of its data behind `PageSpinner`, or keep the space free.
+- Long text gets `truncate` with a `title`, or wraps with `wrap-anywhere`. `tests/worst-case.spec.ts` opens every page with awkward data and small windows, and fails when something sticks out or moves.
 - `app-boot-failure.tsx` shows when Pane cannot start. It uses no Pickle, Tailwind or tokens, because those may be what is broken.
 - Optimize the main window for the default 800–900 px width.
 - Icons: `lucide-react` in the Windows app with the `Icon` suffix (`PenIcon`, not `Pen`). Do not add other icon libraries.
@@ -127,8 +131,9 @@ Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `ap
 | Popup overlays (transparent webviews) | `bg-preview-overlay`, `bg-selection-dim`, `shadow-popup`. `bg-muted` is translucent, so use `bg-popover` or `bg-card` |
 
 Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `SettingCard` in
-`apps/windows/src/components/`. Button variant rules live in
-`page-status.tsx`.
+`apps/windows/src/components/`.
+
+Button variants: `default` for the one main action of a card, `outline` for the others (Refresh, Change), `ghost` for list rows and quiet actions (a device, Save preset), `secondary` for what stays pressed (`aria-pressed`) and preset names.
 
 ### Folders
 
@@ -136,6 +141,7 @@ Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `Settin
 - `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it.
 - To add a module, add its route there and its entry in `components/shell/modules.ts`.
 - A stylesheet lies next to the only component that uses it.
+- `components/shell/use-outside-changes.ts` updates the pages when the tray, a key or Windows changes something. A page does not listen itself.
 - `src/components/` and `src/lib/` hold what several modules use. For presets, use `usePresets` and `PresetBar` from `components/presets/`.
 
 ## Rust / Tauri guidelines
@@ -167,6 +173,8 @@ These modules own a decision that several threads or pages need. Ask them; don't
 
 - `pane-core/src/strip.rs`: what the light strip shows. Nothing else writes to the strip.
 - `pane-core/src/accents.rs`: what a key press does while a letter is held. The keyboard hook only carries it out.
+- `pane-core/src/startup.rs`: whether Pane starts in the tray.
+- `pane-core/src/tray.rs`: what the items of the tray menu do. Call `tray::refresh` when something that the menu lists has changed.
 - `services/capture_flow.rs`: which window a capture shows in, and where its errors go.
 - `Lights::preset` and `Monitors::preset`: what a saved preset holds. A page only sends a name, and shows the state that a command returns.
 

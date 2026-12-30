@@ -10,6 +10,14 @@ test.use({ viewport: { width: 1280, height: 800 } });
 test.beforeEach(async ({ pane, page }) => {
   await pane.open('image-editor');
   await expect.poll(() => crop(page)).toBe('160 90 900 500');
+
+  // The capture only fits its window once that is measured.
+  await expect
+    .poll(async () => {
+      const box = await page.locator('.image-editor-frame').boundingBox();
+      return box && [Math.round(box.x), Math.round(box.y)];
+    })
+    .toEqual([20, 139]);
 });
 
 /** Left, top, width and height, as the panel shows them. */

@@ -1,14 +1,16 @@
 //! Takes captures, and gives them to other apps.
 
 use std::borrow::Cow;
-use std::time::{SystemTime, UNIX_EPOCH};
-use std::{fs, thread};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::thread;
 
 use pane_core::capture::{cut_area, Capture, Captures, CropArea, View};
-use pane_core::{Error, Result};
+use pane_core::{capture_files, Error, ErrorCode, Result};
 use tauri::{AppHandle, Manager};
 
-use crate::platform::screen;
+use crate::platform::{clock, explorer, screen};
+use crate::settings::settings;
 
 pub fn captures() -> &'static Captures {
     static CAPTURES: Captures = Captures::new();
@@ -16,11 +18,14 @@ pub fn captures() -> &'static Captures {
     &CAPTURES
 }
 
-fn keep(capture: Capture) {
+/// Returns the number of the capture.
+fn keep(capture: Capture) -> u64 {
     let capture = captures().keep(capture);
+    let id = capture.id();
 
     // It takes the longest, so have it ready before the user asks for it.
     thread::spawn(move || capture.view(View::Zoom));
+    id
 }
 
 pub fn take_screen() -> Result<()> {
@@ -35,14 +40,14 @@ pub fn take_area(x: i32, y: i32, width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn crop(session: u64, crop: CropArea) -> Result<()> {
-    keep(captures().edited(session)?.with_crop(crop)?);
-    Ok(())
+/// Returns the number of the new capture.
+pub fn crop(session: u64, crop: CropArea) -> Result<u64> {
+    Ok(keep(captures().edited(session)?.with_crop(crop)?))
 }
 
-pub fn replace(png: &[u8]) -> Result<()> {
-    keep(Capture::from_png(png)?);
-    Ok(())
+/// Returns the number of the new capture.
+pub fn replace(png: &[u8]) -> Result<u64> {
+    Ok(keep(Capture::from_png(png)?))
 }
 
 pub fn copy(id: u64) -> Result<()> {
@@ -59,15 +64,38 @@ pub fn copy(id: u64) -> Result<()> {
         .map_err(Error::failed)
 }
 
-/// Returns the path of the new file.
-pub fn save_to_desktop(app: &AppHandle, id: u64) -> Result<String> {
-    let png = captures().find(id)?.png()?;
-    let desktop = app.path().desktop_dir().map_err(Error::failed)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(Error::failed)?;
-    let path = desktop.join(format!("pane-capture-{}.png", now.as_secs()));
+/// The file that was saved last, for [`show_saved`].
+static SAVED: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-    fs::write(&path, png).map_err(Error::failed)?;
-    Ok(path.to_string_lossy().into_owned())
+pub fn save(app: &AppHandle, id: u64) -> Result<()> {
+    let png = captures().find(id)?.png()?;
+    let path = capture_files::save(&folder(app)?, clock::now(), &png)?;
+    *SAVED.lock().unwrap() = Some(path);
+    Ok(())
+}
+
+/// Shows the last saved file in Explorer.
+pub fn show_saved() -> Result<()> {
+    let saved = SAVED.lock().unwrap().clone();
+
+    match saved {
+        Some(path) if path.exists() => explorer::show_file(&path),
+        _ => Err(Error::new(ErrorCode::NotFound, "The file is gone.")),
+    }
+}
+
+/// Where captures are saved.
+pub fn folder(app: &AppHandle) -> Result<PathBuf> {
+    match settings().capture_files.get().folder {
+        Some(folder) => Ok(folder),
+        None => app.path().desktop_dir().map_err(Error::failed),
+    }
+}
+
+/// `None` is the desktop.
+pub fn change_folder(folder: Option<PathBuf>) -> Result<()> {
+    settings()
+        .capture_files
+        .update(|saved| saved.folder = folder)
+        .map(drop)
 }

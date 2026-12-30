@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@pickle-ui/react/button';
-import { heldModifiers, keyName } from './shortcut';
+import { heldModifiers, keyLabels, keyName } from './shortcut';
 
 /** Records the next shortcut pressed. Escape cancels, Backspace clears. */
 export function ShortcutInput({
@@ -50,20 +50,25 @@ export function ShortcutInput({
     event.currentTarget.blur();
   }
 
+  const shown = keyLabels(held ? held.join('+') : value).join('+');
+
   return (
     <Button
       variant="outline"
       aria-label={label}
       aria-pressed={held ? true : undefined}
       className="w-full justify-start"
+      title={shown}
       onFocus={() => setHeld([])}
       onBlur={() => setHeld(null)}
       onKeyDown={press}
       onKeyUp={(event) => setHeld((keys) => keys && heldModifiers(event))}
     >
-      {held
-        ? held.join('+') || 'Press a chord…'
-        : value || 'Click and press a chord'}
+      <span className="truncate">
+        {held
+          ? shown || 'Press the keys, or Backspace to clear'
+          : shown || 'Click, then press the keys'}
+      </span>
     </Button>
   );
 }

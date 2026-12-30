@@ -16,6 +16,8 @@
         "title": "Pane",
         "width": 900,
         "height": 600,
+        "minWidth": 480,
+        "minHeight": 400,
         "resizable": true,
         "center": true,
         "visible": false,

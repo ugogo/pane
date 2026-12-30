@@ -25,12 +25,33 @@ test('the preview copies, saves, edits, enlarges and closes', async ({
   for (const command of [
     'toggle_capture_zoom',
     'copy_capture_to_clipboard',
-    'save_capture_to_desktop',
+    'save_capture',
     'show_image_editor',
     'hide_capture_preview',
   ]) {
     await expect.poll(() => pane.calls(command), command).toHaveLength(1);
   }
+});
+
+test('the preview works with the keyboard alone', async ({ pane, page }) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  await page.keyboard.press('Control+C');
+  // Nothing is hovered, so this only shows because of the key.
+  const copied = page.getByRole('button', { name: 'Copied' });
+  await expect(copied.locator('..')).toHaveCSS('opacity', '1');
+
+  await page.keyboard.press('Control+S');
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await page.keyboard.press('e');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+
+  expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
+  expect(pane.calls('save_capture')).toEqual([{ id: 7 }]);
+  expect(pane.calls('show_image_editor')).toHaveLength(1);
 });
 
 test('the preview shows again after it was closed', async ({ pane, page }) => {
@@ -54,7 +75,7 @@ test('the preview works without motion', async ({ pane, page }) => {
 
   pane.reply('take_latest_capture', await otherCapture(page));
   await pane.emit('refresh-capture');
-  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(page.getByText('640 × 480')).toBeAttached();
   await expect(card).toHaveAttribute('data-phase', 'shown');
 
   await page.getByRole('button', { name: 'Close preview' }).click();
@@ -75,7 +96,7 @@ test('a new capture replaces the one in the preview', async ({
 
   pane.reply('take_latest_capture', await otherCapture(page));
   await pane.emit('refresh-capture');
-  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(page.getByText('640 × 480')).toBeAttached();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeAttached();
 
   expect(pane.calls('copy_capture_to_clipboard')).toEqual([{ id: 7 }]);
@@ -96,12 +117,47 @@ test('the preview closes after a copy', async ({ pane, page }) => {
   await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
 });
 
+test('a saved capture can be shown in its folder', async ({ pane, page }) => {
+  await pane.open('preview');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Saved' }).click();
+
+  await expect.poll(() => pane.calls('show_saved_capture')).toHaveLength(1);
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
+  expect(pane.calls('save_capture')).toHaveLength(1);
+});
+
 test('the preview shows why an action failed', async ({ pane, page }) => {
-  pane.fail('save_capture_to_desktop', 'The disk is full.');
+  pane.fail('save_capture', 'The disk is full.');
   await pane.open('preview');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('The disk is full.')).toBeVisible();
+
+  // The capture is still there, to try again.
+  pane.recover('save_capture');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+  await expect(page.getByText('The disk is full.')).toBeHidden();
+});
+
+test('the preview can be closed before it came into sight', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await page.getByRole('img', { name: 'Capture preview' }).waitFor();
+
+  // Everything else in the preview is still see-through.
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>('[aria-label="Close preview"]')
+      ?.click();
+  });
+
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
 });
 
 test('the preview shows why a capture failed', async ({ pane, page }) => {

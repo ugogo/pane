@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/page-spinner';
@@ -9,23 +8,22 @@ import {
   applyMonitorPreset,
   deleteMonitorPreset,
   getMonitorPresets,
+  restoreMonitorPreset,
   saveMonitorPreset,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import type { StatusMessage } from '@/lib/status';
+import { useNotify } from '@/lib/use-notify';
 import { MonitorCard, PendingMonitorCard } from './monitor-card';
 import { describeMonitors, describePresetResult } from './monitor-values';
 import { useMonitors } from './use-monitors';
 
 export function DisplayPage() {
   const queryClient = useQueryClient();
-  /** The result of the last action, shown instead of the state of the page. */
-  const [result, setResult] = useState<StatusMessage | null>(null);
-
-  const { monitors, change, flush, ...query } = useMonitors((error) =>
-    setResult({ status: 'fail', message: formatAppError(error) }),
-  );
+  const { notifyError } = useNotify();
+  const { monitors, change, flush, waiting, ...query } =
+    useMonitors(notifyError);
 
   const presets = usePresets({
     queryKey: queryKeys.displayPresets,
@@ -35,13 +33,13 @@ export function DisplayPage() {
       return saveMonitorPreset(name);
     },
     remove: deleteMonitorPreset,
+    restore: restoreMonitorPreset,
     async apply(name) {
       await flush();
       const { monitors, refused } = await applyMonitorPreset(name);
       queryClient.setQueryData(queryKeys.displayMonitors, monitors);
       return describePresetResult(name, refused);
     },
-    onStatus: setResult,
   });
 
   function pageStatus(): StatusMessage {
@@ -49,29 +47,25 @@ export function DisplayPage() {
       return { status: 'fail', message: formatAppError(query.error) };
     }
 
-    const status = describeMonitors(monitors);
-
-    return presets.error && status.status !== 'idle'
+    return presets.error
       ? { status: 'warn', message: presets.error }
-      : status;
+      : describeMonitors(monitors);
   }
 
-  if (query.isPending) {
+  if (query.isPending || presets.pending) {
     return <PageSpinner />;
   }
 
-  const { status, message } = result ?? pageStatus();
+  const { status, message } = pageStatus();
 
   return (
     <YStack gap={4}>
       <PresetBar
         presets={presets}
-        busy={presets.busy || query.isFetching}
+        // While a monitor does not answer, Pane reads them all again and again.
+        busy={presets.busy || (query.isFetching && !waiting)}
         hasDevices={monitors.length > 0}
-        onRefresh={() => {
-          setResult(null);
-          void query.refetch();
-        }}
+        onRefresh={() => void query.refetch()}
       />
 
       <PageStatus status={status}>{message}</PageStatus>

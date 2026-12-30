@@ -28,6 +28,9 @@ export interface Edit {
   annotations: Annotation[];
 }
 
+/** Everything that a saved image depends on. */
+type Look = Pick<EditorState, 'edit' | 'padding' | 'background'>;
+
 export interface EditorState {
   capture: Capture | null;
   edit: Edit;
@@ -44,6 +47,8 @@ export interface EditorState {
   padding: number;
   background: Gradient;
   save: 'idle' | 'busy' | 'done';
+  /** What the editor opened with, to tell whether there is anything to lose. */
+  opened: Look;
   error: string | null;
 }
 
@@ -73,6 +78,8 @@ export type EditorAction =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'reset' }
+  /** Goes back to what the editor opened with. */
+  | { type: 'discard' }
   | { type: 'save' }
   | { type: 'saved' };
 
@@ -93,6 +100,7 @@ export const initialState: EditorState = {
   padding: 0,
   background: gradients[0],
   save: 'idle',
+  opened: { edit: NOTHING, padding: 0, background: gradients[0] },
   error: null,
 };
 
@@ -103,11 +111,15 @@ export function editorReducer(
   const { capture, edit, undo, redo } = state;
 
   switch (action.type) {
-    case 'load':
+    case 'load': {
+      const { background, padding } = state;
+      const edit = { crop: action.crop, annotations: [] };
+
       return {
         ...state,
         capture: action.capture,
-        edit: { crop: action.crop, annotations: [] },
+        edit,
+        opened: { edit, padding, background },
         undo: [],
         redo: [],
         selectedId: null,
@@ -115,6 +127,7 @@ export function editorReducer(
         save: 'idle',
         error: null,
       };
+    }
 
     case 'fail':
       return { ...state, save: 'idle', error: action.error };
@@ -228,6 +241,16 @@ export function editorReducer(
           }
         : state;
 
+    case 'discard':
+      return {
+        ...state,
+        ...state.opened,
+        undo: [],
+        redo: [],
+        selectedId: null,
+        draft: null,
+      };
+
     case 'save':
       return { ...state, save: 'busy', error: null };
 
@@ -238,6 +261,17 @@ export function editorReducer(
 
 export function selectedAnnotation({ edit, selectedId }: EditorState) {
   return edit.annotations.find(({ id }) => id === selectedId);
+}
+
+export function hasUnsavedChanges(state: EditorState) {
+  const { background, edit, opened, padding, save } = state;
+  if (save === 'done') return false;
+
+  return (
+    !sameEdit(edit, opened.edit) ||
+    padding !== opened.padding ||
+    (padding > 0 && background !== opened.background)
+  );
 }
 
 /** Moves on to another edit, in a way that undo can take back. */

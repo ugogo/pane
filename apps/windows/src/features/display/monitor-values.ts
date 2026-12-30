@@ -34,7 +34,7 @@ export function describePresetResult(
   refused: string[],
 ): StatusMessage {
   return refused.length === 0
-    ? { status: 'pass', message: `Applied "${name}".` }
+    ? { status: 'pass', message: '' }
     : {
         status: 'warn',
         message: `Applied "${name}", but not all of it reached ${refused.join(', ')}.`,
@@ -42,11 +42,9 @@ export function describePresetResult(
 }
 
 export function describeMonitors(monitors: MonitorInfo[]): StatusMessage {
+  // The card of the monitor says so.
   if (monitors.some(({ ready }) => !ready)) {
-    return {
-      status: 'idle',
-      message: 'Reading display settings over DDC/CI…',
-    };
+    return { status: 'idle', message: '' };
   }
 
   if (monitors.length === 0) {
