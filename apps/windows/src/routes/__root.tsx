@@ -1,7 +1,5 @@
 import '@/lib/register-pane-fonts';
-import '@/styles/shell.css';
-import '@/styles/global.css';
-import '@/styles/windows.source.css';
+import '@/styles/app.css';
 import { createRootRoute, Outlet } from '@tanstack/react-router';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
 

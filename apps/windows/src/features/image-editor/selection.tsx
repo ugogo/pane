@@ -46,10 +46,11 @@ export function CropSelection({
     >
       {isActive
         ? HANDLES.map((handle) => (
-            <span
+            <ResizeHandle
               key={handle}
               className="image-editor-handle"
-              data-pos={handle}
+              handle={handle}
+              isInside
               onPointerDown={(event) => onHandle(event, handle)}
             />
           ))
@@ -91,13 +92,43 @@ export function AnnotationSelection({
       style={placeRect(boundsOfAnnotation(annotation), placement)}
     >
       {HANDLES.map((handle) => (
-        <span
+        <ResizeHandle
           key={handle}
           className="image-editor-object-handle"
-          data-pos={handle}
+          handle={handle}
           onPointerDown={(event) => onHandle(event, annotation, handle)}
         />
       ))}
     </div>
+  );
+}
+
+function ResizeHandle({
+  handle,
+  isInside = false,
+  ...props
+}: {
+  className: string;
+  handle: Handle;
+  /** Keeps it whole at the edge of the frame. Otherwise it is on the line. */
+  isInside?: boolean;
+  onPointerDown: (event: PointerEvent) => void;
+}) {
+  const x = handle.includes('w') ? 0 : handle.includes('e') ? 100 : 50;
+  const y = handle.includes('n') ? 0 : handle.includes('s') ? 100 : 50;
+
+  return (
+    <span
+      {...props}
+      data-pos={handle}
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        transform: isInside
+          ? `translate(-${x}%, -${y}%)`
+          : 'translate(-50%, -50%)',
+        cursor: `${handle}-resize`,
+      }}
+    />
   );
 }

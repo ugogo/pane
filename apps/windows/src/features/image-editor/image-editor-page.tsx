@@ -1,12 +1,10 @@
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
-import { AlertTriangleIcon, XIcon } from 'lucide-react';
+import { AlertTriangleIcon } from 'lucide-react';
 import { Alert } from '@pickle-ui/react/alert';
-import { Text } from '@pickle-ui/react/text';
 import { ChildWindowTitlebar } from '@/components/shell/child-window-titlebar';
 import { hideImageEditor, takeLatestCaptureEdit } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { useTauriEvent } from '@/lib/use-tauri-event';
-import { useTransparentPage } from '@/lib/use-transparent-page';
 import { loadImage } from './canvas';
 import { EditorPanel } from './editor-panel';
 import { EditorStage } from './editor-stage';
@@ -14,7 +12,7 @@ import { editorReducer, initialState, type Capture } from './editor-state';
 import type { Rect } from './geometry';
 import { saveEdit } from './save-edit';
 import { useShortcuts } from './use-shortcuts';
-import '@/styles/image-editor.css';
+import './image-editor.css';
 
 async function takeCapture(): Promise<{ capture: Capture; crop: Rect }> {
   const { crop, dataUrl, height, sessionId, width } =
@@ -54,7 +52,6 @@ export function ImageEditorPage() {
 
   // The window stays open between captures, hidden.
   useTauriEvent('refresh-capture', load);
-  useTransparentPage();
   useShortcuts(dispatch);
 
   function save() {
@@ -66,14 +63,9 @@ export function ImageEditorPage() {
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-card text-foreground">
       <ChildWindowTitlebar
-        title={
-          <Text as="span" variant="small" weight="bold">
-            Edit capture
-          </Text>
-        }
+        title="Edit capture"
         closeLabel="Close editor"
         onClose={() => void hideImageEditor()}
-        closeIcon={<XIcon aria-hidden size={16} />}
       />
 
       <div className="flex min-h-0 flex-1">

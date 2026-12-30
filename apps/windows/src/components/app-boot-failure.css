@@ -1,22 +1,13 @@
-/* Boot/render failure fallback — plain CSS only so AppBootFailure still styles
- * correctly when the generated Tailwind/Pickle stylesheet is missing or invalid. */
+/* No Tailwind and no tokens here: this also has to look right when the other
+ * stylesheets are missing. */
 
 .app-titlebar {
-  position: relative;
-  z-index: 10;
-  isolation: isolate;
   display: flex;
   align-items: center;
-  overflow: hidden;
   height: 36px;
   user-select: none;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-shell-nav);
-  backdrop-filter: blur(34px) saturate(1.35) brightness(0.68);
-  -webkit-backdrop-filter: blur(34px) saturate(1.35) brightness(0.68);
-  box-shadow:
-    inset 0 1px 0 var(--app-white-08),
-    inset 0 -1px 0 var(--app-black-20);
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  background: rgb(0 0 0 / 0.32);
 }
 
 .app-titlebar-left {
@@ -35,13 +26,13 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  background: var(--app-primary);
-  color: var(--app-primary-foreground);
+  background: #f5f5f5;
+  color: #262626;
 }
 
 .app-titlebar-title {
   overflow: hidden;
-  color: var(--app-foreground-soft);
+  color: rgb(245 245 245 / 0.86);
   font-size: 12px;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -58,7 +49,7 @@
   display: grid;
   width: 46px;
   height: 36px;
-  color: var(--app-foreground-control);
+  color: rgb(245 245 245 / 0.72);
   place-items: center;
   transition:
     color 120ms ease,
@@ -70,13 +61,13 @@
 }
 
 .app-window-control:hover {
-  color: var(--app-foreground-control-hover);
-  background: var(--app-white-09);
+  color: #f5f5f5;
+  background: rgb(245 245 245 / 0.09);
 }
 
 .app-window-control-close:hover {
-  color: var(--app-foreground);
-  background: var(--app-close-hover);
+  color: #f5f5f5;
+  background: rgb(196 43 28 / 0.9);
 }
 
 .app-boot-failure {
@@ -84,6 +75,7 @@
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  color-scheme: dark;
 }
 
 .app-boot-failure-body {
@@ -102,8 +94,8 @@
   max-width: 480px;
   padding: 16px;
   border-radius: 12px;
-  background: rgba(248, 113, 113, 0.1);
-  border: 1px solid rgba(248, 113, 113, 0.25);
+  background: rgb(248 113 113 / 0.1);
+  border: 1px solid rgb(248 113 113 / 0.25);
 }
 
 .app-boot-failure-text {
@@ -114,17 +106,17 @@
 }
 
 .app-boot-failure-title {
-  color: var(--app-destructive);
+  color: #f87171;
   font-size: 16px;
   font-weight: 600;
 }
 
 .app-boot-failure-message {
-  color: var(--app-destructive);
+  color: #f87171;
   font-size: 13px;
 }
 
 .app-boot-failure-hint {
-  color: var(--app-foreground-muted);
+  color: #a3a3a3;
   font-size: 12px;
 }

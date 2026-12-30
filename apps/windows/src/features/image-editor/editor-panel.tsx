@@ -6,6 +6,7 @@ import {
   Undo2Icon,
 } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
+import { Separator } from '@pickle-ui/react/separator';
 import type { Dispatch, EditorState } from './editor-state';
 import { fills } from './geometry';
 import {
@@ -78,11 +79,11 @@ export function EditorPanel({
         </Button>
       </div>
 
-      <Separator />
+      <Line />
       <StyleSection state={state} dispatch={dispatch} />
-      <Separator />
+      <Line />
       <BackgroundSection state={state} dispatch={dispatch} />
-      <Separator />
+      <Line />
       <CropSection state={state} dispatch={dispatch} />
 
       <div className="flex-1" />
@@ -110,6 +111,6 @@ export function EditorPanel({
   );
 }
 
-function Separator() {
-  return <hr className="border-[var(--app-border-medium)]" />;
+function Line() {
+  return <Separator className="bg-foreground/14" />;
 }

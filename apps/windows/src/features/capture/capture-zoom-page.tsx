@@ -6,7 +6,6 @@ import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { overlayControl } from '@/lib/overlay-control';
 import { useTauriEvent } from '@/lib/use-tauri-event';
-import { useTransparentPage } from '@/lib/use-transparent-page';
 
 /** The latest capture in a large window, over the small preview. */
 export function CaptureZoomPage() {
@@ -49,11 +48,9 @@ export function CaptureZoomPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  useTransparentPage();
-
   return (
     <div
-      className="fixed inset-0 overflow-hidden rounded-lg border border-border bg-card shadow-[0_8px_24px_var(--app-shadow-strong)]"
+      className="fixed inset-0 overflow-hidden rounded-lg border border-border bg-card shadow-popup"
       data-tauri-drag-region
     >
       {error ? (

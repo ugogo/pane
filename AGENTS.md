@@ -102,29 +102,29 @@ against it, with a fake Rust backend. Run
 
 ## UI Guidelines
 
-- Windows uses pinned `@pickle-ui/react` primitives through `@pickle-ui/react/styles.css`, compiled by Vite through `apps/windows/src/styles/windows.source.css` after Tailwind as documented by Pickle. Import each component from its subpath (`@pickle-ui/react/button`).
+- Windows uses pinned `@pickle-ui/react` primitives through `@pickle-ui/react/styles.css`, compiled by Vite through `apps/windows/src/styles/app.css` after Tailwind as documented by Pickle. Import each component from its subpath (`@pickle-ui/react/button`).
 - Before building Windows UI, read `apps/windows/node_modules/@pickle-ui/react/skills/pickle-ui-react/SKILL.md`: it documents the installed version.
 - Icons inside a Pickle button go through `<Button.Icon icon={XIcon} />`, which sizes them; an icon-only button also takes an `icon*` size and an `aria-label`.
 - Windows enables TanStack Router `autoCodeSplitting` in `apps/windows/vite.config.ts`
   so route components ship as lazy chunks without hand-written `.lazy.tsx`
   route files.
 - Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`.
-- Windows-only chrome: `apps/windows/src/styles/shell.css` for titlebar/sidebar glass and `data-tauri-drag-region`.
+- `app-boot-failure.tsx` shows when Pane cannot start. It uses no Pickle, Tailwind or tokens, because those may be what is broken.
 - Optimize the main window for the default 800–900 px width.
 - Icons: `lucide-react` in the Windows app with the `Icon` suffix (`PenIcon`, not `Pen`). Do not add other icon libraries.
 
 ### UI surfaces
 
-Map layout to Pickle primitives and `--app-*` tokens in `apps/windows/src/styles/global.css`:
+Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `apps/windows/src/styles/app.css` adds a few for what lies on top of a capture or the desktop:
 
-| Surface                               | Implementation                                                                                                                                           |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Page background                       | `bg-background` on shell content                                                                                                                         |
-| Cards                                 | Pickle `Card` / `Card.Content`                                                                                                                           |
-| Inset panels, device lists            | `bg-muted` + `border-border`                                                                                                                             |
-| Section separators on muted           | `border-[var(--app-border-medium)]`                                                                                                                      |
-| Controls over a capture or desktop    | `overlayControl` from `apps/windows/src/lib/overlay-control.ts` — Pickle's outline fill is translucent                                                   |
-| Popup overlays (transparent webviews) | `--app-preview-overlay`, `--app-selection-dim` — use opaque rgb(), not `color-mix(..., transparent)`; `bg-muted` is translucent too, so use `bg-popover` |
+| Surface                               | Implementation                                                                                                        |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Page background                       | `bg-background` on shell content                                                                                      |
+| Cards                                 | Pickle `Card` / `Card.Content`                                                                                        |
+| Inset panels, device lists            | `bg-muted` + `border-border`                                                                                          |
+| Section separators on muted           | Pickle `Separator` with `bg-foreground/14`                                                                            |
+| Controls over a capture or desktop    | `overlayControl` from `apps/windows/src/lib/overlay-control.ts` — Pickle's outline fill is translucent                |
+| Popup overlays (transparent webviews) | `bg-preview-overlay`, `bg-selection-dim`, `shadow-popup`. `bg-muted` is translucent, so use `bg-popover` or `bg-card` |
 
 Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `SettingCard` in
 `apps/windows/src/components/`. Button variant rules live in
@@ -135,6 +135,7 @@ Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `Settin
 - `src/features/<module>/` holds the page of a module, its hooks and its calculations. A file in `src/routes/` only connects a URL to a page.
 - `src/routes/_main/` holds the pages of the main window. The router gives them the shell (`components/shell/main-layout.tsx`), so popups never load it.
 - To add a module, add its route there and its entry in `components/shell/modules.ts`.
+- A stylesheet lies next to the only component that uses it.
 - `src/components/` and `src/lib/` hold what several modules use. For presets, use `usePresets` and `PresetBar` from `components/presets/`.
 
 ## Rust / Tauri guidelines

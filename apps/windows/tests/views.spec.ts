@@ -113,3 +113,15 @@ for (const { name, route = name, size, transparent, ready } of views) {
     await expect(page).toHaveScreenshot(`${name}.png`);
   });
 }
+
+test('a failed start looks the same', async ({ pane, page }) => {
+  await page.clock.install();
+  pane.hold('plugin:app|version');
+  await page.setViewportSize({ width: 900, height: 600 });
+  await pane.open('capture');
+  await page.getByLabel('Starting Pane').waitFor();
+  await page.clock.fastForward(16_000);
+
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page).toHaveScreenshot('boot-failure.png');
+});
