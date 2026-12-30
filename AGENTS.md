@@ -5,7 +5,7 @@
 **Pane** is a Windows desktop utility suite: **Light Controls** and
 **CleanShot** in one modular hub, with more modules expected over time.
 
-- **Frontend**: TypeScript + React + Vite + TanStack Router + Pickle UI/Tailwind on Windows web; Expo + React Native + Tamagui (`@pane/ui`) for the companion
+- **Frontend**: TypeScript + React + Vite + TanStack Router + Pickle UI/Tailwind
 - **Backend**: Rust + Tauri 2
 - **Entry point**: `apps/windows/src/main.tsx` -> `apps/windows/tauri/src/lib.rs`
 
@@ -45,7 +45,7 @@ Formatting and linting are enforced; don't hand-format.
   react-you-might-not-need-an-effect, and react-doctor (`recommended`).
 - **Rust**: rustfmt (`apps/windows/tauri/rustfmt.toml`) + clippy (`-D warnings`).
 - **No `.js` config files**: ESLint config is TypeScript (`eslint.config.ts`);
-  Windows app bundling uses Vite (`apps/windows/vite.config.ts`); the companion still uses Metro (`apps/mobile/metro.config.js`).
+  Windows app bundling uses Vite (`apps/windows/vite.config.ts`).
 - **Warnings are errors**: lint runs with `--max-warnings 0`, so a warning
   fails the build/commit. Suppress a genuine false positive with a narrow
   `// eslint-disable-next-line <rule>` plus a one-line reason. Suppressions
@@ -84,13 +84,10 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
 - Windows enables TanStack Router `autoCodeSplitting` in `apps/windows/vite.config.ts`
   so route components ship as lazy chunks without hand-written `.lazy.tsx`
   route files.
-- The companion continues to use [`packages/ui`](packages/ui) (`@pane/ui`) with Tamagui's `dark` theme, native controls, and `UIProvider`.
-- Keep Windows composites DOM-native; do not recreate Tamagui's prop API in Windows.
-- Reusable companion motion belongs in `@pane/ui`; Windows motion uses CSS and must respect `prefers-reduced-motion`.
-- Windows-only chrome: `apps/windows/src/styles/shell.css` for titlebar/sidebar glass and `data-tauri-drag-region` — not in `@pane/ui`.
+- Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`.
+- Windows-only chrome: `apps/windows/src/styles/shell.css` for titlebar/sidebar glass and `data-tauri-drag-region`.
 - Optimize the main window for the default 800–900 px width.
 - Icons: `lucide-react` in the Windows app with the `Icon` suffix (`PenIcon`, not `Pen`). Do not add other icon libraries.
-- Companion dev requires a **dev client** build (`pnpm run companion` -> `expo run:ios --device`); Expo Go is not supported for native sliders/Tamagui controls.
 
 ### UI surfaces
 

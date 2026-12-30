@@ -15,7 +15,6 @@ import { Route as AccentPopupRouteImport } from './routes/accent-popup'
 import { Route as AreaSelectorRouteImport } from './routes/area-selector'
 import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as CaptureZoomRouteImport } from './routes/capture-zoom'
-import { Route as CompanionRouteImport } from './routes/companion'
 import { Route as DiagnosticsRouteImport } from './routes/diagnostics'
 import { Route as DisplayRouteImport } from './routes/display'
 import { Route as ImageEditorRouteImport } from './routes/image-editor'
@@ -52,11 +51,6 @@ const CaptureRoute = CaptureRouteImport.update({
 const CaptureZoomRoute = CaptureZoomRouteImport.update({
   id: '/capture-zoom',
   path: '/capture-zoom',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CompanionRoute = CompanionRouteImport.update({
-  id: '/companion',
-  path: '/companion',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiagnosticsRoute = DiagnosticsRouteImport.update({
@@ -102,7 +96,6 @@ export interface FileRoutesByFullPath {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -118,7 +111,6 @@ export interface FileRoutesByTo {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -135,7 +127,6 @@ export interface FileRoutesById {
   '/area-selector': typeof AreaSelectorRoute
   '/capture': typeof CaptureRoute
   '/capture-zoom': typeof CaptureZoomRoute
-  '/companion': typeof CompanionRoute
   '/diagnostics': typeof DiagnosticsRoute
   '/display': typeof DisplayRoute
   '/image-editor': typeof ImageEditorRoute
@@ -153,7 +144,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -169,7 +159,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -185,7 +174,6 @@ export interface FileRouteTypes {
     | '/area-selector'
     | '/capture'
     | '/capture-zoom'
-    | '/companion'
     | '/diagnostics'
     | '/display'
     | '/image-editor'
@@ -202,7 +190,6 @@ export interface RootRouteChildren {
   AreaSelectorRoute: typeof AreaSelectorRoute
   CaptureRoute: typeof CaptureRoute
   CaptureZoomRoute: typeof CaptureZoomRoute
-  CompanionRoute: typeof CompanionRoute
   DiagnosticsRoute: typeof DiagnosticsRoute
   DisplayRoute: typeof DisplayRoute
   ImageEditorRoute: typeof ImageEditorRoute
@@ -254,13 +241,6 @@ declare module '@tanstack/react-router' {
       path: '/capture-zoom'
       fullPath: '/capture-zoom'
       preLoaderRoute: typeof CaptureZoomRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/companion': {
-      id: '/companion'
-      path: '/companion'
-      fullPath: '/companion'
-      preLoaderRoute: typeof CompanionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/diagnostics': {
@@ -322,7 +302,6 @@ const rootRouteChildren: RootRouteChildren = {
   AreaSelectorRoute: AreaSelectorRoute,
   CaptureRoute: CaptureRoute,
   CaptureZoomRoute: CaptureZoomRoute,
-  CompanionRoute: CompanionRoute,
   DiagnosticsRoute: DiagnosticsRoute,
   DisplayRoute: DisplayRoute,
   ImageEditorRoute: ImageEditorRoute,

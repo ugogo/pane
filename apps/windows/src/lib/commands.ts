@@ -1,26 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 
-// Wire types shared with the phone companion live in @pane/protocol (the single
-// source of truth mirrored from the Rust serde structs). The Tauri `invoke`
-// result types below that aren't part of the companion HTTP contract stay local.
-import type {
-  AudioDevice,
-  Feature,
-  LightState,
-  MonitorInfo,
-  MonitorPreset,
-  VolumeInfo,
-} from '@pane/protocol';
-
-export type {
-  AudioDevice,
-  Feature,
-  LightState,
-  MonitorInfo,
-  MonitorPreset,
-  VolumeInfo,
-};
-
 // ── Instrumentation ──────────────────────────────────────────────────────────
 
 export interface ProcessMetrics {
@@ -59,50 +38,6 @@ export function setRunAtStartup(enabled: boolean) {
 
 export function sleepComputer() {
   return invoke<void>('sleep_computer');
-}
-
-// ── Mobile companion ─────────────────────────────────────────────────────────
-
-export interface CompanionDevice {
-  id: string;
-  name: string;
-  role: string;
-  pairedAt: number;
-}
-
-export interface CompanionPairingSession {
-  pairingId: string;
-  pairingUri: string;
-  expiresAt: number;
-}
-
-export interface CompanionStatus {
-  enabled: boolean;
-  serviceName: string;
-  serviceType: string;
-  port: number | null;
-  pairedDevices: CompanionDevice[];
-  activePairing: CompanionPairingSession | null;
-}
-
-export function getCompanionStatus() {
-  return invoke<CompanionStatus>('get_companion_status');
-}
-
-export function setCompanionEnabled(enabled: boolean) {
-  return invoke<CompanionStatus>('set_companion_enabled', { enabled });
-}
-
-export function startCompanionPairing() {
-  return invoke<CompanionStatus>('start_companion_pairing');
-}
-
-export function cancelCompanionPairing() {
-  return invoke<CompanionStatus>('cancel_companion_pairing');
-}
-
-export function revokeCompanionDevice(deviceId: string) {
-  return invoke<CompanionStatus>('revoke_companion_device', { deviceId });
 }
 
 // ── Capture ───────────────────────────────────────────────────────────────────
@@ -275,8 +210,32 @@ export function clearCaptureHotkey(action: CaptureAction) {
 }
 
 // ── Monitor controls (DDC/CI) ──────────────────────────────────────────────────
-// `Feature` and `MonitorInfo` are shared wire types (imported from
-// @pane/protocol and re-exported above).
+
+/** One adjustable DDC/CI control. `supported` is false when the VCP code is absent. */
+export interface Feature {
+  value: number;
+  /** Max VCP value for this monitor (often 100). */
+  max: number;
+  supported: boolean;
+}
+
+export interface MonitorInfo {
+  /** Enumeration index as a string — stable within a session. */
+  id: string;
+  name: string;
+  /**
+   * True once the monitor's DDC/CI bus answered (the brightness canary read
+   * succeeded). False means the bus wasn't ready, so the feature values below
+   * are not trustworthy yet and the UI should keep waiting rather than show
+   * them. Lets the UI tell "couldn't read yet" apart from "control absent".
+   */
+  ready: boolean;
+  brightness: Feature;
+  contrast: Feature;
+  redGain: Feature;
+  greenGain: Feature;
+  blueGain: Feature;
+}
 
 /** Enumerate monitors and read each control once (seeds the cache). */
 export function listMonitors() {
@@ -313,8 +272,15 @@ export function adjustAllBrightness(delta: number) {
   return invoke<MonitorInfo[]>('adjust_all_brightness', { delta });
 }
 
-// `MonitorPreset` is a shared wire type (imported from @pane/protocol and
-// re-exported above).
+/** A reusable monitor target, stored as percentages (Rust `Preset`). */
+export interface MonitorPreset {
+  name: string;
+  brightnessPct: number;
+  contrastPct: number;
+  redGainPct: number;
+  greenGainPct: number;
+  blueGainPct: number;
+}
 
 export function getMonitorPresets() {
   return invoke<MonitorPreset[]>('get_monitor_presets');
@@ -579,8 +545,15 @@ export function turnAllLightsOffForSleep() {
 }
 
 // ── Persisted per-light state ─────────────────────────────────────────────────
-// `LightState` is a shared wire type (imported from @pane/protocol and
-// re-exported above).
+
+export interface LightState {
+  r: number;
+  g: number;
+  b: number;
+  brightness: number;
+  /** False means the user explicitly turned the light off (last color kept). */
+  on: boolean;
+}
 
 /**
  * State keys:
@@ -598,8 +571,19 @@ export function restoreAllLights() {
 }
 
 // ── Sound ─────────────────────────────────────────────────────────────────────
-// `AudioDevice` and `VolumeInfo` are shared wire types (imported from
-// @pane/protocol and re-exported above).
+
+export interface AudioDevice {
+  /** Opaque MMDevice endpoint ID, used to set the default. */
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface VolumeInfo {
+  /** Scalar 0.0–1.0. */
+  volume: number;
+  muted: boolean;
+}
 
 export function listOutputDevices() {
   return invoke<AudioDevice[]>('list_output_devices');

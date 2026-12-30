@@ -13,8 +13,6 @@
   "dependencies": {
     "@fontsource/geist": "^6.0.1",
     "@fontsource/jetbrains-mono": "^6.0.1",
-    "@pane/protocol": "workspace:*",
-    "@pane/query": "workspace:*",
     "@pickle-ui/react": "1.0.0-beta.27",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.172.1",
@@ -22,16 +20,14 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.96.0",
-    "qrcode": "^1.5.4",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "^1.170.3",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.12",
-    "@types/qrcode": "^1.5.6",
     "@types/react": "~19.3.4",
     "@types/react-dom": "~19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

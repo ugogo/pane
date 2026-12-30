@@ -5,7 +5,6 @@ export const MAIN_SHELL_PATHS = [
   '/lights',
   '/accent',
   '/startup',
-  '/companion',
   '/diagnostics',
 ] as const;
 

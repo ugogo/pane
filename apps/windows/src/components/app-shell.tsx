@@ -12,7 +12,6 @@ import {
   MonitorIcon,
   PowerIcon,
   RotateCcwIcon,
-  SmartphoneIcon,
   Volume2Icon,
 } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
@@ -70,13 +69,6 @@ const modules = [
     title: 'System',
     description: 'Windows launch and power commands.',
     icon: PowerIcon,
-  },
-  {
-    path: '/companion',
-    label: 'Companion',
-    title: 'Companion',
-    description: 'Control Pane settings from your iPhone.',
-    icon: SmartphoneIcon,
   },
   {
     path: '/diagnostics',

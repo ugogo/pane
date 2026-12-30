@@ -32,11 +32,6 @@
     {
       "matchManagers": ["github-actions"],
       "groupName": "github-actions"
-    },
-    {
-      "description": "Pin the Expo companion to its Expo Go supported SDK (currently 54). These deps must be bumped together via `expo install`/an SDK upgrade, not piecemeal by Renovate.",
-      "matchFileNames": ["apps/mobile/package.json"],
-      "enabled": false
     }
   ]
 }

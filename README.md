@@ -15,7 +15,7 @@ with more modules intended to fit into the same dashboard over time.
 
 ## Stack
 
-- **Frontend**: TypeScript + React + Vite + TanStack Router + Tamagui (`@pane/ui`) for Windows, Expo + React Native for the companion
+- **Frontend**: TypeScript + React + Vite + TanStack Router + Pickle UI + Tailwind
 - **Backend**: Rust + Tauri 2
 - **Entry point**: `apps/windows/src/main.tsx` -> `apps/windows/tauri/src/lib.rs`
 
@@ -47,9 +47,6 @@ npm run dev
 
 ## Project layout
 
-npm-workspaces monorepo. `apps/windows` and `apps/mobile` both depend on the
-shared `@pane/protocol` contract, never on each other.
-
 ```
 apps/
   windows/                       # Windows Tauri app (Vite + TanStack Router + Rust)
@@ -60,11 +57,6 @@ apps/
       `-- src/
           |-- lib.rs             # Tauri builder + managed state
           `-- commands/          # capture, hotkeys, lighting, metrics, startup, windows
-  mobile/                        # Expo / React Native phone companion (@pane/companion)
-packages/
-  protocol/                      # @pane/protocol — shared HTTP wire contract
-  query/                         # @pane/query — shared React Query hooks
-  ui/                            # @pane/ui — Tamagui design system
 ```
 
 ## Settings
@@ -99,13 +91,11 @@ Two independent signatures are involved, and they must not be conflated:
 
 Dev (`npm run dev`) and the installed release use distinct Tauri identifiers —
 `pane.dev` and `pane.prod` — so they can run side by side (the single-instance
-lock keys on the identifier). Every per-identifier store (`companion.json`,
-`capture-hotkeys.json`, brightness presets, accent setting, `lights.json`) is
+lock keys on the identifier). Every per-identifier store
+(`capture-hotkeys.json`, brightness presets, accent setting, `lights.json`) is
 scoped under the identifier, so the two builds never share settings.
 
 This renamed the released identity from the old `dev.pane.app`, so upgrading
 across the rename is a one-time migration: the new release installs
 **side-by-side** (the old `dev.pane.app` install is not upgraded in place —
-uninstall it manually), and the prod app starts with fresh settings. In
-particular **the companion must be re-paired** — the desktop's saved device
-record lives under the identifier and resets, even though the phone keeps its key.
+uninstall it manually), and the prod app starts with fresh settings.

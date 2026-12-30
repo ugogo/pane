@@ -7,12 +7,6 @@
       "skillPath": "skills/make-interfaces-feel-better/SKILL.md",
       "computedHash": "54b6e221bbe4e2d1a8461c3f9ecabe69daf891f964e9ee5e699c323daa018f2e"
     },
-    "tamagui": {
-      "source": "tamagui/tamagui",
-      "sourceType": "github",
-      "skillPath": "plans/tamagui-skill/skills/tamagui/SKILL.md",
-      "computedHash": "c16ef17b45cf188289a72600898110f6245c295c41cf5493b8ead3fd45027544"
-    },
     "tauri-development": {
       "source": "mindrally/skills",
       "sourceType": "github",

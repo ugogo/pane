@@ -1,16 +1,5 @@
 packages:
   - apps/*
-  - packages/*
-
-overrides:
-  # Match the React Native version pinned by the companion's Expo SDK.
-  '@react-native/metro-config': 0.88.2
-  '@types/react': ~19.3.4
-  '@types/react-dom': ~19.3.0
-  # One React for both apps, at the version Expo pins. A second copy reaches the
-  # Windows bundle through @pane/query and crashes it at launch.
-  react: 19.3.0
-  react-dom: 19.3.0
 
 onlyBuiltDependencies:
   - esbuild
