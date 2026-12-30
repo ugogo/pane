@@ -73,5 +73,11 @@ jobs:
         working-directory: apps/windows/tauri
         run: cargo ${{ matrix.run }}
 
+      - name: Sizes
+        run: |
+          foreach ($d in "$env:CARGO_HOME/registry/index", "$env:CARGO_HOME/registry/cache", "$env:CARGO_HOME/registry/src", "apps/windows/tauri/target/debug/deps", "apps/windows/tauri/target/debug/build") {
+            if (Test-Path $d) { $m = Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum; "$d files=$($m.Count) MB=$([int]($m.Sum/1MB))" }
+          }
+
       - name: Schemas
         run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
