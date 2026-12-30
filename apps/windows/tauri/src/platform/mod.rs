@@ -8,3 +8,4 @@ pub mod dynamic_lighting;
 pub mod monitors;
 pub mod msi_light;
 pub mod screen;
+pub mod typing;

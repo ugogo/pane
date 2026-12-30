@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use super::LightId;
-use crate::presets::{clean_name, Named};
-use crate::{Error, ErrorCode, Result};
+use super::{LightId, LightState};
+use crate::presets::Named;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,44 +31,24 @@ impl Named for LightPreset {
     }
 }
 
-impl LightPreset {
-    /// Trim the texts and bring the brightness into range. Fails on an empty
-    /// name or light key.
-    pub fn validated(self) -> Result<Self> {
-        let name = clean_name(&self.name)?;
-
-        let targets = self
-            .targets
-            .into_iter()
-            .map(LightPresetTarget::validated)
-            .collect::<Result<_, _>>()?;
-
-        Ok(Self { name, targets })
-    }
-}
-
 impl LightPresetTarget {
-    fn validated(self) -> Result<Self> {
-        let key = self.key.trimmed();
-
-        if key.driver().is_empty() {
-            return Err(Error::new(
-                ErrorCode::InvalidInput,
-                "preset target key cannot be empty",
-            ));
-        }
-
-        let brightness = if self.brightness.is_finite() {
-            self.brightness.clamp(0.0, 1.0)
-        } else {
-            super::full_brightness()
-        };
-
-        Ok(Self {
-            key,
+    pub fn new(key: LightId, state: LightState) -> Self {
+        let LightState {
+            r,
+            g,
+            b,
             brightness,
-            ..self
-        })
+            on,
+        } = state;
+
+        Self {
+            key,
+            r,
+            g,
+            b,
+            brightness,
+            on,
+        }
     }
 }
 
@@ -108,20 +87,5 @@ mod tests {
             serde_json::from_str::<LightPreset>(json).unwrap(),
             preset("Night", "dxlight", 1.0)
         );
-    }
-
-    #[test]
-    fn validating_trims_texts_and_limits_brightness() {
-        let validated = |brightness| preset(" Night ", " msi ", brightness).validated();
-
-        assert_eq!(validated(2.0), Ok(preset("Night", "msi", 1.0)));
-        assert_eq!(validated(-1.0), Ok(preset("Night", "msi", 0.0)));
-        assert_eq!(validated(f64::NAN), Ok(preset("Night", "msi", 1.0)));
-    }
-
-    #[test]
-    fn rejects_empty_names_and_target_keys() {
-        assert!(preset(" ", "dxlight", 0.5).validated().is_err());
-        assert!(preset("Night", " ", 0.5).validated().is_err());
     }
 }

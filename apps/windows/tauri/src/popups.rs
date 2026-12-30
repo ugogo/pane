@@ -58,14 +58,57 @@ pub fn find(app: &AppHandle, popup: Popup) -> Option<WebviewWindow> {
     app.get_webview_window(popup.label())
 }
 
-/// The window, still hidden if it was, at the right place. Not for the main
-/// thread, which has to be free to build it. `accents` go into its address, because
-/// events only arrive once a page has loaded.
-pub fn open(
+/// The window, still hidden if it was, at its place. Not for the main thread, which
+/// has to be free to build it.
+pub fn open(app: &AppHandle, popup: Popup) -> Result<WebviewWindow> {
+    let (_, screen) = main_screen(app)?;
+
+    let placement = match popup {
+        Popup::Accents => screen.accents((0.0, 0.0), 0),
+        Popup::AreaSelector => screen.area_selector(),
+        Popup::CapturePreview => screen.capture_preview(),
+        Popup::CaptureZoom => screen.capture_zoom(None),
+        Popup::ImageEditor => screen.image_editor(),
+    };
+
+    open_with(app, popup, placement, &[])
+}
+
+/// The size is that of the capture, which gives the window its shape.
+pub fn open_zoom(app: &AppHandle, size: (u32, u32)) -> Result<WebviewWindow> {
+    let (_, screen) = main_screen(app)?;
+
+    open_with(
+        app,
+        Popup::CaptureZoom,
+        screen.capture_zoom(Some(size)),
+        &[],
+    )
+}
+
+/// The caret is in physical pixels. The accents go into the address of the page,
+/// because events only arrive once it has loaded.
+pub fn open_accents(
+    app: &AppHandle,
+    accents: &[char],
+    (x, y): (i32, i32),
+) -> Result<WebviewWindow> {
+    let (scale, screen) = main_screen(app)?;
+    let caret = (f64::from(x) / scale, f64::from(y) / scale);
+
+    open_with(
+        app,
+        Popup::Accents,
+        screen.accents(caret, accents.len()),
+        accents,
+    )
+}
+
+fn open_with(
     app: &AppHandle,
     popup: Popup,
     placement: Placement,
-    accents: &[String],
+    accents: &[char],
 ) -> Result<WebviewWindow> {
     // Two threads must not both find that there is no window yet.
     static OPENING: Mutex<()> = Mutex::new(());
@@ -87,7 +130,7 @@ fn build(
     app: &AppHandle,
     popup: Popup,
     placement: Placement,
-    accents: &[String],
+    accents: &[char],
 ) -> Result<WebviewWindow> {
     let url = WebviewUrl::External(url(app, popup, accents)?);
 
@@ -135,7 +178,7 @@ fn place(window: &WebviewWindow, placement: Placement) -> Result<()> {
 
 /// The address of a page of the frontend: next to the one in the main window,
 /// which is a development server or the files inside the app.
-pub fn url(app: &AppHandle, popup: Popup, accents: &[String]) -> Result<Url> {
+pub fn url(app: &AppHandle, popup: Popup, accents: &[char]) -> Result<Url> {
     let main = app
         .get_webview_window("main")
         .ok_or("The main window is missing.")?;
@@ -150,6 +193,7 @@ pub fn url(app: &AppHandle, popup: Popup, accents: &[String]) -> Result<Url> {
     url.set_query(None);
 
     if !accents.is_empty() {
+        let accents: Vec<String> = accents.iter().map(char::to_string).collect();
         url.query_pairs_mut()
             .append_pair("chars", &accents.join(","));
     }
@@ -179,7 +223,7 @@ pub fn refresh(app: &AppHandle, popup: Popup) -> Result<()> {
 }
 
 /// The scale of the main screen, and its size in logical pixels.
-pub fn main_screen(app: &AppHandle) -> Result<(f64, Screen)> {
+fn main_screen(app: &AppHandle) -> Result<(f64, Screen)> {
     let monitor = app
         .primary_monitor()
         .map_err(Error::failed)?

@@ -1,6 +1,11 @@
 //! Screen sync: turns a captured frame into one color per zone of the strip.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+
+/// Red, green and blue.
+pub type Color = (u8, u8, u8);
 
 /// Most zones one packet to the strip can hold: `SetSectionLed` takes 5 bytes per
 /// zone (`[start, r, g, b, end]`) and a 64-byte packet has 58 bytes free (5 header,
@@ -128,7 +133,7 @@ pub struct Frame<'a> {
 /// a sane neutral instead of dividing by ~zero. The result is the *raw* scene
 /// color; the saturation boost and warmth are applied per-frame downstream (see
 /// `finalize_color`).
-pub fn zone_colors(frame: &Frame<'_>, zones: usize) -> Vec<(u8, u8, u8)> {
+pub fn zone_colors(frame: &Frame<'_>, zones: usize) -> Vec<Color> {
     let Frame {
         data,
         width,
@@ -217,7 +222,7 @@ pub fn zone_colors(frame: &Frame<'_>, zones: usize) -> Vec<(u8, u8, u8)> {
 /// (see the calibration constants), so lone primaries stay vivid while mixes are
 /// neutralized. `warmth` scales the correction: 0 passes color through raw, 1.0
 /// applies the measured calibration, up to [`WARMTH_MAX`] overcorrects.
-fn apply_warmth((r, g, b): (u8, u8, u8), warmth: f64) -> (u8, u8, u8) {
+fn apply_warmth((r, g, b): Color, warmth: f64) -> Color {
     let w = warmth.clamp(0.0, WARMTH_MAX);
     // White balance is a property of hue, not brightness: a grey is just a dim
     // white and must get the same correction, or its suppressed green leaves
@@ -245,7 +250,7 @@ fn apply_warmth((r, g, b): (u8, u8, u8), warmth: f64) -> (u8, u8, u8) {
 /// Luma-preserving saturation boost: push each channel away from the color's
 /// luminance by `factor`, punching up the hue without changing how bright the
 /// strip reads (the brightness slider owns overall level).
-fn boost_saturation(r: f64, g: f64, b: f64, factor: f64) -> (u8, u8, u8) {
+fn boost_saturation(r: f64, g: f64, b: f64, factor: f64) -> Color {
     let luma = 0.299 * r + 0.587 * g + 0.114 * b;
     let push = |c: f64| (luma + (c - luma) * factor).clamp(0.0, 255.0).round() as u8;
     (push(r), push(g), push(b))
@@ -255,7 +260,7 @@ fn boost_saturation(r: f64, g: f64, b: f64, factor: f64) -> (u8, u8, u8) {
 /// floor, then saturation boost, then warmth. Run every frame on the current
 /// settings — not baked into the captured color — so the saturation/warmth
 /// sliders retune even a static screen live.
-pub fn finalize_color(r: f64, g: f64, b: f64, saturation: f64, warmth: f64) -> (u8, u8, u8) {
+fn finalize_color(r: f64, g: f64, b: f64, saturation: f64, warmth: f64) -> Color {
     // A near-black zone carries no real color: don't let faint blue noise the
     // saturation weighting latched onto (then the boost amplifies) light the
     // strip on a black screen. Emit off.
@@ -263,6 +268,92 @@ pub fn finalize_color(r: f64, g: f64, b: f64, saturation: f64, warmth: f64) -> (
         return (0, 0, 0);
     }
     apply_warmth(boost_saturation(r, g, b, saturation), warmth)
+}
+
+/// Smoothing time constant, in seconds. The blend of a frame follows from this and
+/// the real time since the last one, so the *feel* of the color chase stays the
+/// same at any frame rate: fps only controls how fine the steps are.
+const SMOOTHING_TAU: f64 = 0.1;
+
+/// Turns the colors of the screen into what the strip has to be sent. It chases the
+/// screen smoothly, and skips what the strip already shows: a screen that stands
+/// still would otherwise cause a flood of identical packets.
+#[derive(Default)]
+pub struct Painter {
+    /// The last colors of the screen.
+    target: Vec<Color>,
+    /// On their way to the target.
+    smooth: Vec<(f64, f64, f64)>,
+    sent_brightness: Option<f64>,
+    sent_colors: Vec<Color>,
+}
+
+/// Only what is new.
+#[derive(Debug, Default, PartialEq)]
+pub struct Change {
+    pub brightness: Option<f64>,
+    pub colors: Option<Vec<Color>>,
+}
+
+impl Painter {
+    /// `seen` is `None` when the screen did not change.
+    pub fn next(
+        &mut self,
+        seen: Option<Vec<Color>>,
+        elapsed: Duration,
+        settings: &AmbientSettings,
+    ) -> Change {
+        if let Some(seen) = seen {
+            self.target = seen;
+        }
+
+        if self.target.is_empty() {
+            return Change::default();
+        }
+
+        self.chase(elapsed);
+
+        let colors: Vec<Color> = self
+            .smooth
+            .iter()
+            .map(|&(r, g, b)| finalize_color(r, g, b, settings.saturation, settings.warmth))
+            .collect();
+
+        let is_same = |sent: f64| (sent - settings.brightness).abs() <= 1e-3;
+
+        let change = Change {
+            brightness: (!self.sent_brightness.is_some_and(is_same)).then_some(settings.brightness),
+            colors: (colors != self.sent_colors).then(|| colors.clone()),
+        };
+
+        if change.brightness.is_some() {
+            self.sent_brightness = change.brightness;
+        }
+
+        self.sent_colors = colors;
+        change
+    }
+
+    fn chase(&mut self, elapsed: Duration) {
+        let target = self
+            .target
+            .iter()
+            .map(|&(r, g, b)| (f64::from(r), f64::from(g), f64::from(b)));
+
+        // The first frame, or another number of zones.
+        if self.smooth.len() != self.target.len() {
+            self.smooth = target.collect();
+            return;
+        }
+
+        let blend = 1.0 - (-elapsed.as_secs_f64() / SMOOTHING_TAU).exp();
+
+        for (smooth, (r, g, b)) in self.smooth.iter_mut().zip(target) {
+            smooth.0 += (r - smooth.0) * blend;
+            smooth.1 += (g - smooth.1) * blend;
+            smooth.2 += (b - smooth.2) * blend;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -274,7 +365,7 @@ mod tests {
     const WHITE: [u8; 4] = [255, 255, 255, 255];
 
     /// The zone colors of a frame made of `rows`, each padded with 4 bytes.
-    fn zones_of(rows: &[&[[u8; 4]]], zones: usize, bgra: bool) -> Vec<(u8, u8, u8)> {
+    fn zones_of(rows: &[&[[u8; 4]]], zones: usize, bgra: bool) -> Vec<Color> {
         let width = rows[0].len();
         let mut data = Vec::new();
 
@@ -353,5 +444,62 @@ mod tests {
         };
 
         assert_eq!(saved.sanitized(), expected);
+    }
+
+    const FRAME: Duration = Duration::from_millis(33);
+
+    #[test]
+    fn a_still_screen_is_sent_once() {
+        let settings = AmbientSettings::default();
+        let mut painter = Painter::default();
+        assert_eq!(painter.next(None, FRAME, &settings), Change::default());
+
+        let first = painter.next(Some(vec![(255, 0, 0)]), FRAME, &settings);
+        assert_eq!(first.brightness, Some(settings.brightness));
+        assert_eq!(first.colors, Some(vec![(255, 0, 0)]));
+        assert_eq!(painter.next(None, FRAME, &settings), Change::default());
+
+        // A slider still changes a screen that stands still.
+        let dimmed = AmbientSettings {
+            brightness: 0.1,
+            ..settings
+        };
+        assert_eq!(
+            painter.next(None, FRAME, &dimmed),
+            Change {
+                brightness: Some(0.1),
+                colors: None
+            }
+        );
+    }
+
+    #[test]
+    fn colors_chase_the_screen_at_the_same_speed_at_any_frame_rate() {
+        let settings = AmbientSettings::default();
+
+        let red_after = |frames: u32| {
+            let mut painter = Painter::default();
+            painter.next(Some(vec![(0, 0, 0)]), FRAME, &settings);
+            painter.target = vec![(200, 0, 0)];
+
+            for _ in 0..frames {
+                painter.next(None, Duration::from_millis(100) / frames, &settings);
+            }
+
+            painter.smooth[0].0.round()
+        };
+
+        // 1 - 1/e of the way after 0.1 s.
+        assert_eq!((red_after(1), red_after(6)), (126.0, 126.0));
+    }
+
+    #[test]
+    fn another_number_of_zones_starts_anew() {
+        let settings = AmbientSettings::default();
+        let mut painter = Painter::default();
+        painter.next(Some(vec![(255, 0, 0)]), FRAME, &settings);
+
+        let change = painter.next(Some(vec![(0, 255, 0), (0, 0, 255)]), FRAME, &settings);
+        assert_eq!(change.colors, Some(vec![(0, 255, 0), (0, 0, 255)]));
     }
 }

@@ -22,7 +22,7 @@ const queryKey = queryKeys.sound;
 export function useSound() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey, queryFn: fetchSound });
-  const schedule = useDebouncedWrite();
+  const { schedule } = useDebouncedWrite();
   const result = useActionStatus();
 
   const selectDevice = useMutation({

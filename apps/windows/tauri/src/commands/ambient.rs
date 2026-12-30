@@ -12,12 +12,7 @@ pub async fn start_ambient_sync(settings: AmbientSettings) -> Result<()> {
 
 #[tauri::command]
 pub async fn stop_ambient_sync() -> Result<()> {
-    LIGHTS
-        .run(|| {
-            screen_sync::stop();
-            Ok(())
-        })
-        .await
+    LIGHTS.run(screen_sync::stop).await
 }
 
 /// Change a running loop without restarting it. Does nothing when none runs.
@@ -28,8 +23,9 @@ pub fn retune_ambient_sync(settings: AmbientSettings) {
     screen_sync::retune(settings);
 }
 
+/// Not on the main thread: it can wait for a write to the strip.
 #[tauri::command]
-pub fn ambient_sync_status() -> bool {
+pub async fn ambient_sync_status() -> bool {
     screen_sync::is_running()
 }
 

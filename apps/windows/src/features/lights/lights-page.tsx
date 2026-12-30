@@ -11,13 +11,14 @@ import {
   deleteLightPreset,
   getLightPresets,
   saveLightPreset,
+  type LightPresetResult,
   type LightState,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import type { StatusMessage } from '@/lib/status';
 import { LightCard } from './light-card';
-import { describePresetResults, presetTarget } from './light-values';
+import { describePresetResults } from './light-values';
 import {
   fetchLights,
   withLightState,
@@ -37,29 +38,27 @@ export function LightsPage() {
   const presets = usePresets({
     queryKey: queryKeys.lightPresets,
     list: getLightPresets,
-    save: (name) =>
-      saveLightPreset({ name, targets: lights.map(presetTarget) }),
+    save: saveLightPreset,
     remove: deleteLightPreset,
     async apply(name) {
       const results = await applyLightPreset(name);
-      void showPreset(results);
+      showPreset(results);
       return describePresetResults(name, results);
     },
     onStatus: setResult,
   });
 
   /** Start the cards of these lights again, without what was picked on them. */
-  async function showPreset(
-    results: Awaited<ReturnType<typeof applyLightPreset>>,
-  ) {
-    const { isSuccess } = await query.refetch();
-    if (!isSuccess) return;
+  function showPreset(results: LightPresetResult[]) {
+    for (const { id, state } of results) {
+      if (state) rememberState(id, state);
+    }
 
     setPresetRuns((runs) => {
       const next = { ...runs };
 
-      for (const [id, error] of results) {
-        if (error === null) next[id] = (runs[id] ?? 0) + 1;
+      for (const { id, state } of results) {
+        if (state) next[id] = (runs[id] ?? 0) + 1;
       }
 
       return next;

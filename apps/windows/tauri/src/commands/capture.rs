@@ -6,12 +6,13 @@ use tauri::AppHandle;
 
 use crate::capture_images::url;
 use crate::hardware::CAPTURE;
-use crate::popups::{self, Popup};
+use crate::services::capture_flow;
 use crate::services::captures::{self, captures};
 
 /// The size is that of the capture: the image can be smaller.
 #[derive(Serialize)]
 pub struct CaptureImage {
+    pub id: u64,
     pub url: String,
     pub width: u32,
     pub height: u32,
@@ -22,6 +23,7 @@ impl CaptureImage {
         let (width, height) = capture.size();
 
         Self {
+            id: capture.id(),
             url: url(capture, view),
             width,
             height,
@@ -40,10 +42,11 @@ pub struct CaptureEdit {
     pub crop: CropArea,
 }
 
+/// Fails with the reason when the last capture failed. `None` before the first one.
 #[tauri::command]
-pub fn take_latest_capture() -> Option<CaptureImage> {
-    let capture = captures().latest().ok()?;
-    Some(CaptureImage::new(&capture, View::Card))
+pub fn take_latest_capture() -> Result<Option<CaptureImage>> {
+    let capture = capture_flow::shown_in_preview()?;
+    Ok(capture.map(|capture| CaptureImage::new(&capture, View::Card)))
 }
 
 #[tauri::command]
@@ -66,36 +69,35 @@ pub fn take_latest_capture_edit() -> Result<CaptureEdit> {
     })
 }
 
-/// Only crops, so the user can still change the crop later.
+/// Only crops, so the user can still change the crop later. Closes the editor.
 #[tauri::command]
 pub async fn commit_latest_capture_edit(
     app: AppHandle,
     session_id: u64,
     crop: CropArea,
 ) -> Result<()> {
-    captures::crop(session_id, crop)?;
-    popups::hide(&app, Popup::ImageEditor)?;
-    popups::refresh(&app, Popup::CapturePreview)
+    capture_flow::save_crop(&app, session_id, crop)
 }
 
-/// Replaces the latest capture with this PNG, from the editor.
+/// Replaces the latest capture with this PNG, from the editor. Closes the editor.
 #[tauri::command]
 pub async fn replace_latest_capture_with_edit(app: AppHandle, request: Request<'_>) -> Result<()> {
     let InvokeBody::Raw(png) = request.body() else {
         return Err(Error::new(ErrorCode::InvalidInput, "This is not an image."));
     };
-    let png = png.clone();
 
-    CAPTURE.run(move || captures::replace(&png)).await?;
-    popups::refresh(&app, Popup::CapturePreview)
+    capture_flow::save_edit(&app, png.clone()).await
+}
+
+/// By number, so that a newer capture never takes the place of the one in view.
+#[tauri::command]
+pub async fn copy_capture_to_clipboard(id: u64) -> Result<()> {
+    CAPTURE.run(move || captures::copy(id)).await
 }
 
 #[tauri::command]
-pub async fn copy_latest_capture_to_clipboard() -> Result<()> {
-    CAPTURE.run(captures::copy).await
-}
-
-#[tauri::command]
-pub async fn save_latest_capture_to_desktop(app: AppHandle) -> Result<String> {
-    CAPTURE.run(move || captures::save_to_desktop(&app)).await
+pub async fn save_capture_to_desktop(app: AppHandle, id: u64) -> Result<String> {
+    CAPTURE
+        .run(move || captures::save_to_desktop(&app, id))
+        .await
 }

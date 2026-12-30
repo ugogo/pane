@@ -11,16 +11,19 @@ import {
   setLight,
   turnOffLight,
   type Light,
+  type LightChange,
   type LightState,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { useActionStatus } from '@/lib/use-action-status';
-import { cardValues, hexToRgb, lookOf, type Rgb } from './light-values';
+import { cardValues, hexToRgb, lookOf } from './light-values';
 
-/** Returns what to tell the user. */
-async function applyLight(id: string, { r, g, b }: Rgb, brightness: number) {
-  const level = `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`;
-  const warning = await setLight(id, r, g, b, brightness);
+function describeChange({ state, warning }: LightChange) {
+  const { r, g, b, brightness, on } = state;
+
+  const level = on
+    ? `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`
+    : 'Off.';
 
   return warning ? `${level} ${warning}` : level;
 }
@@ -56,12 +59,22 @@ export function LightCard({
     }
   }
 
-  function remember(state: LightState) {
-    setOwnLook(lookOf(state));
-    onApplied(state);
+  async function run(change: () => Promise<LightChange>) {
+    setBusy(true);
+
+    try {
+      const changed = await change();
+      setOwnLook(lookOf(changed.state));
+      onApplied(changed.state);
+      result.set('pass', describeChange(changed));
+    } catch (e) {
+      result.set('fail', formatAppError(e));
+    }
+
+    setBusy(false);
   }
 
-  async function apply() {
+  function apply() {
     const rgb = hexToRgb(color);
 
     if (!rgb) {
@@ -69,33 +82,8 @@ export function LightCard({
       return;
     }
 
-    setBusy(true);
-
-    try {
-      const level = brightness / 100;
-      const message = await applyLight(light.id, rgb, level);
-      remember({ ...rgb, brightness: level, on: level > 0 });
-      result.set('pass', message);
-    } catch (e) {
-      result.set('fail', formatAppError(e));
-    }
-
-    setBusy(false);
-  }
-
-  async function turnOff() {
-    const rgb = hexToRgb(color) ?? { r: 0, g: 0, b: 0 };
-    setBusy(true);
-
-    try {
-      await turnOffLight(light.id);
-      remember({ ...rgb, brightness: 0, on: false });
-      result.set('pass', 'Off.');
-    } catch (e) {
-      result.set('fail', formatAppError(e));
-    }
-
-    setBusy(false);
+    const { r, g, b } = rgb;
+    void run(() => setLight(light.id, r, g, b, brightness / 100));
   }
 
   return (
@@ -154,14 +142,14 @@ export function LightCard({
             <Button
               disabled={busy || disabled}
               variant="outline"
-              onClick={() => void apply()}
+              onClick={apply}
             >
               Apply
             </Button>
             <Button
               disabled={busy || disabled}
               variant="ghost"
-              onClick={() => void turnOff()}
+              onClick={() => void run(() => turnOffLight(light.id))}
             >
               Off
             </Button>

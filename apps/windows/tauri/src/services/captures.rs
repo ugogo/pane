@@ -1,4 +1,4 @@
-//! Takes captures, and gives the latest one to other apps.
+//! Takes captures, and gives them to other apps.
 
 use std::borrow::Cow;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -45,8 +45,8 @@ pub fn replace(png: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub fn copy() -> Result<()> {
-    let image = captures().latest()?.pixels();
+pub fn copy(id: u64) -> Result<()> {
+    let image = captures().find(id)?.pixels();
 
     arboard::Clipboard::new()
         .and_then(|mut clipboard| {
@@ -60,8 +60,8 @@ pub fn copy() -> Result<()> {
 }
 
 /// Returns the path of the new file.
-pub fn save_to_desktop(app: &AppHandle) -> Result<String> {
-    let png = captures().latest()?.png()?;
+pub fn save_to_desktop(app: &AppHandle, id: u64) -> Result<String> {
+    let png = captures().find(id)?.png()?;
     let desktop = app.path().desktop_dir().map_err(Error::failed)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

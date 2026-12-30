@@ -17,10 +17,6 @@ impl LightId {
         Self(format!("{driver}:{device}"))
     }
 
-    pub fn trimmed(&self) -> Self {
-        Self(self.0.trim().into())
-    }
-
     pub fn driver(&self) -> &str {
         self.0.split_once(':').map_or(&self.0, |(driver, _)| driver)
     }

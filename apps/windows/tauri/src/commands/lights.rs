@@ -1,32 +1,45 @@
-use pane_core::lights::{LightId, LightPreset, LightScan};
+use pane_core::lights::{LightChange, LightId, LightPreset, LightScan, LightState};
 use pane_core::{presets, Result};
+use serde::Serialize;
 
 use crate::hardware::LIGHTS;
 use crate::services::lights::lights;
 use crate::settings::settings;
+
+/// What a preset did to one light: it has a new state, or an error.
+#[derive(Serialize)]
+pub struct LightPresetResult {
+    pub id: LightId,
+    pub state: Option<LightState>,
+    pub error: Option<String>,
+}
+
+impl LightPresetResult {
+    fn new(id: LightId, outcome: Result<LightState>) -> Self {
+        let (state, error) = match outcome {
+            Ok(state) => (Some(state), None),
+            Err(e) => (None, Some(e.message)),
+        };
+
+        Self { id, state, error }
+    }
+}
 
 #[tauri::command]
 pub async fn list_lights() -> Result<LightScan> {
     LIGHTS.run(|| Ok(lights().scan())).await
 }
 
-/// Returns what did not work when the light only partly followed.
 #[tauri::command]
-pub async fn set_light(
-    id: LightId,
-    r: u8,
-    g: u8,
-    b: u8,
-    brightness: f64,
-) -> Result<Option<String>> {
+pub async fn set_light(id: LightId, r: u8, g: u8, b: u8, brightness: f64) -> Result<LightChange> {
     LIGHTS
         .run(move || lights().set(&id, (r, g, b), brightness))
         .await
 }
 
 #[tauri::command]
-pub async fn turn_off_light(id: LightId) -> Result<()> {
-    LIGHTS.run(move || lights().turn_off(&id).map(drop)).await
+pub async fn turn_off_light(id: LightId) -> Result<LightChange> {
+    LIGHTS.run(move || lights().turn_off(&id)).await
 }
 
 #[tauri::command]
@@ -34,12 +47,13 @@ pub async fn get_light_presets() -> Result<Vec<LightPreset>> {
     Ok(settings().light_presets.get())
 }
 
+/// Saves the current state of the lights under a name.
 #[tauri::command]
-pub async fn save_light_preset(preset: LightPreset) -> Result<Vec<LightPreset>> {
-    let preset = preset.validated()?;
-
+pub async fn save_light_preset(name: String) -> Result<Vec<LightPreset>> {
     LIGHTS
-        .run(|| {
+        .run(move || {
+            let preset = lights().preset(&name)?;
+
             settings()
                 .light_presets
                 .update(|saved| presets::upsert(saved, preset))
@@ -58,9 +72,8 @@ pub async fn delete_light_preset(name: String) -> Result<Vec<LightPreset>> {
         .await
 }
 
-/// Returns one entry per light, with the error if it failed.
 #[tauri::command]
-pub async fn apply_light_preset(name: String) -> Result<Vec<(LightId, Option<String>)>> {
+pub async fn apply_light_preset(name: String) -> Result<Vec<LightPresetResult>> {
     LIGHTS
         .run(move || {
             let presets = settings().light_presets.get();
@@ -68,7 +81,7 @@ pub async fn apply_light_preset(name: String) -> Result<Vec<(LightId, Option<Str
 
             Ok(outcomes
                 .into_iter()
-                .map(|(id, outcome)| (id, outcome.err().map(|e| e.message)))
+                .map(|(id, outcome)| LightPresetResult::new(id, outcome))
                 .collect())
         })
         .await

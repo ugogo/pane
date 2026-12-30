@@ -161,7 +161,14 @@ Every saved setting is a field of `Settings` in `pane-core`, one JSON file each.
 
 To support a new kind of light, implement `LightDriver` in `platform/` and add it to `services/lights.rs`. The Lights page, presets, sleep and wake then work without changes.
 
-The drivers are traits in `pane-core` (`LightDriver`, `MonitorDriver`), so its tests use fake devices.
+The drivers are traits in `pane-core` (`LightDriver`, `MonitorDriver`, `StripPort`), so its tests use fake devices.
+
+These modules own a decision that several threads or pages need. Ask them; don't decide again elsewhere:
+
+- `pane-core/src/strip.rs`: what the light strip shows. Nothing else writes to the strip.
+- `pane-core/src/accents.rs`: what a key press does while a letter is held. The keyboard hook only carries it out.
+- `services/capture_flow.rs`: which window a capture shows in, and where its errors go.
+- `Lights::preset` and `Monitors::preset`: what a saved preset holds. A page only sends a name, and shows the state that a command returns.
 
 ### Commands in TypeScript
 
@@ -209,13 +216,13 @@ Every window but the main one is a `Popup` in `apps/windows/tauri/src/popups.rs`
 To add one:
 
 1. Add it to `Popup`, with its label, route and title.
-2. Add its place to `Screen` in `crates/pane-core/src/placement.rs`, with a test.
+2. Add its place to `Screen` in `crates/pane-core/src/placement.rs`, with a test, and to `popups::open`.
 3. Add its file in `apps/windows/src/routes/`, outside `_main/`.
 4. Add its label to `apps/windows/tauri/capabilities/`, and its commands to `owner`.
 
 ### Multi-step flows that destroy windows
 
-Orchestrate from Rust, not JS. If JS calls `await closeWindowA()` and then `await nextStep()`, the JS context dies the moment the window closes and the rest of the chain is silently cancelled. Put the whole sequence in one `async fn` Tauri command. See `commit_region_capture` in `apps/windows/tauri/src/commands/windows.rs` for the pattern.
+Orchestrate from Rust, not JS. If JS calls `await closeWindowA()` and then `await nextStep()`, the JS context dies the moment the window closes and the rest of the chain is silently cancelled. Put the whole sequence in one `async fn` Tauri command. See `take_area` in `apps/windows/tauri/src/services/capture_flow.rs` for the pattern.
 
 ### `xcap::Monitor` is `!Send`
 

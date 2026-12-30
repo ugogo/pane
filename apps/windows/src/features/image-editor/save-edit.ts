@@ -1,12 +1,11 @@
 import {
   commitLatestCaptureEdit,
-  hideImageEditor,
   replaceLatestCaptureWithEdit,
 } from '@/lib/commands';
 import { renderEdit } from './canvas';
 import type { Capture, EditorState } from './editor-state';
 
-/** Replaces the latest capture with the edited one, and closes the editor. */
+/** Replaces the latest capture with the edited one. Rust closes the editor then. */
 export async function saveEdit(
   { image, sessionId }: Capture,
   { background, edit, padding }: EditorState,
@@ -21,5 +20,5 @@ export async function saveEdit(
   }
 
   const png = await renderEdit(image, edit, padding, background);
-  await Promise.all([replaceLatestCaptureWithEdit(png), hideImageEditor()]);
+  await replaceLatestCaptureWithEdit(png);
 }

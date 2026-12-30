@@ -44,6 +44,7 @@ export interface CaptureHotkeys {
 
 /** The size is that of the capture: the image can be smaller. */
 export interface CaptureImage {
+  id: number;
   url: string;
   width: number;
   height: number;
@@ -83,6 +84,13 @@ export interface Light {
   state: LightState | null;
 }
 
+/** What a light looks like after a change. */
+export interface LightChange {
+  state: LightState;
+  /** What did not work, when the light only partly followed. */
+  warning: string | null;
+}
+
 /**
  * Identifies one light: the key of its driver, then its device if the driver
  * has several, as in `msi` or `dynamic:{device}`. Saved in settings files.
@@ -92,6 +100,13 @@ export type LightId = string;
 export interface LightPreset {
   name: string;
   targets: LightPresetTarget[];
+}
+
+/** What a preset did to one light: it has a new state, or an error. */
+export interface LightPresetResult {
+  id: LightId;
+  state: LightState | null;
+  error: string | null;
 }
 
 /** What a preset does to one light. */
@@ -153,15 +168,22 @@ export interface MonitorInfo {
 
 /**
  * A reusable target, stored as percentages so it applies across monitors with
- * different ranges.
+ * different ranges. It leaves a control alone when it has no value for it.
  */
 export interface MonitorPreset {
   name: string;
-  brightnessPct: number;
-  contrastPct: number;
-  redGainPct: number;
-  greenGainPct: number;
-  blueGainPct: number;
+  brightnessPct: number | null;
+  contrastPct: number | null;
+  redGainPct: number | null;
+  greenGainPct: number | null;
+  blueGainPct: number | null;
+}
+
+/** What applying a preset led to. */
+export interface MonitorPresetResult {
+  monitors: MonitorInfo[];
+  /** The names of the monitors that did not accept every value. */
+  refused: string[];
 }
 
 export interface ProcessMetrics {
@@ -213,6 +235,7 @@ export function sleepComputer() {
   return invoke<void>('sleep_computer');
 }
 
+/** Fails with the reason when the last capture failed. `None` before the first one. */
 export function takeLatestCapture() {
   return invoke<CaptureImage | null>('take_latest_capture');
 }
@@ -225,20 +248,21 @@ export function takeLatestCaptureEdit() {
   return invoke<CaptureEdit>('take_latest_capture_edit');
 }
 
-/** Only crops, so the user can still change the crop later. */
+/** Only crops, so the user can still change the crop later. Closes the editor. */
 export function commitLatestCaptureEdit(sessionId: number, crop: CropArea) {
   return invoke<void>('commit_latest_capture_edit', { sessionId, crop });
 }
 
-export function copyLatestCaptureToClipboard() {
-  return invoke<void>('copy_latest_capture_to_clipboard');
+/** By number, so that a newer capture never takes the place of the one in view. */
+export function copyCaptureToClipboard(id: number) {
+  return invoke<void>('copy_capture_to_clipboard', { id });
 }
 
-export function saveLatestCaptureToDesktop() {
-  return invoke<string>('save_latest_capture_to_desktop');
+export function saveCaptureToDesktop(id: number) {
+  return invoke<string>('save_capture_to_desktop', { id });
 }
 
-/** Replaces the latest capture with this PNG, from the editor. */
+/** Replaces the latest capture with this PNG, from the editor. Closes the editor. */
 export function replaceLatestCaptureWithEdit(bytes: Uint8Array) {
   return invoke<void>('replace_latest_capture_with_edit', bytes);
 }
@@ -247,7 +271,6 @@ export function listLights() {
   return invoke<LightScan>('list_lights');
 }
 
-/** Returns what did not work when the light only partly followed. */
 export function setLight(
   id: LightId,
   r: number,
@@ -255,28 +278,28 @@ export function setLight(
   b: number,
   brightness: number,
 ) {
-  return invoke<string | null>('set_light', { id, r, g, b, brightness });
+  return invoke<LightChange>('set_light', { id, r, g, b, brightness });
 }
 
 export function turnOffLight(id: LightId) {
-  return invoke<void>('turn_off_light', { id });
+  return invoke<LightChange>('turn_off_light', { id });
 }
 
 export function getLightPresets() {
   return invoke<LightPreset[]>('get_light_presets');
 }
 
-export function saveLightPreset(preset: LightPreset) {
-  return invoke<LightPreset[]>('save_light_preset', { preset });
+/** Saves the current state of the lights under a name. */
+export function saveLightPreset(name: string) {
+  return invoke<LightPreset[]>('save_light_preset', { name });
 }
 
 export function deleteLightPreset(name: string) {
   return invoke<LightPreset[]>('delete_light_preset', { name });
 }
 
-/** Returns one entry per light, with the error if it failed. */
 export function applyLightPreset(name: string) {
-  return invoke<[LightId, string | null][]>('apply_light_preset', { name });
+  return invoke<LightPresetResult[]>('apply_light_preset', { name });
 }
 
 /** Make the DX Light strip follow the colors of the main screen. */
@@ -293,6 +316,7 @@ export function retuneAmbientSync(settings: AmbientSettings) {
   return invoke<void>('retune_ambient_sync', { settings });
 }
 
+/** Not on the main thread: it can wait for a write to the strip. */
 export function ambientSyncStatus() {
   return invoke<boolean>('ambient_sync_status');
 }
@@ -312,7 +336,6 @@ export function preparePopups() {
   return invoke<void>('prepare_popups');
 }
 
-/** Takes the picture and shows it, for the button and for the shortcut. */
 export function captureFullscreen() {
   return invoke<void>('capture_fullscreen');
 }
@@ -367,7 +390,7 @@ export function commitRegionCapture(
   return invoke<void>('commit_region_capture', { x, y, width, height });
 }
 
-/** Whether the preview is visible now. */
+/** Whether the preview is visible now. Fails when there is no capture yet. */
 export function toggleCapturePreview() {
   return invoke<boolean>('toggle_capture_preview');
 }
@@ -396,8 +419,9 @@ export function getMonitorPresets() {
   return invoke<MonitorPreset[]>('get_monitor_presets');
 }
 
-export function saveMonitorPreset(preset: MonitorPreset) {
-  return invoke<MonitorPreset[]>('save_monitor_preset', { preset });
+/** Saves the current values under a name. */
+export function saveMonitorPreset(name: string) {
+  return invoke<MonitorPreset[]>('save_monitor_preset', { name });
 }
 
 export function deleteMonitorPreset(name: string) {
@@ -405,7 +429,7 @@ export function deleteMonitorPreset(name: string) {
 }
 
 export function applyMonitorPreset(name: string) {
-  return invoke<MonitorInfo[]>('apply_monitor_preset', { name });
+  return invoke<MonitorPresetResult>('apply_monitor_preset', { name });
 }
 
 export function listAudioDevices(direction: AudioDirection) {

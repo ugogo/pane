@@ -67,10 +67,7 @@ test('saving a crop sends only its position', async ({ pane, page }) => {
   expect(pane.calls('replace_latest_capture_with_edit')).toEqual([]);
 });
 
-test('saving with padding sends a new image and closes', async ({
-  pane,
-  page,
-}) => {
+test('saving with padding sends a new image', async ({ pane, page }) => {
   await pane.open('image-editor');
   await pane.slider('Padding').press('ArrowRight');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -79,8 +76,17 @@ test('saving with padding sends a new image and closes', async ({
     .poll(() => pane.calls('replace_latest_capture_with_edit'))
     // How every PNG starts, in base64.
     .toEqual([{ bytes: expect.stringMatching(/^iVBORw0KGgo/) }]);
+});
 
-  expect(pane.calls('hide_image_editor')).toHaveLength(1);
+test('an edit that cannot be saved stays open', async ({ pane, page }) => {
+  pane.fail('replace_latest_capture_with_edit', 'Out of memory.');
+  await pane.open('image-editor');
+  await pane.slider('Padding').press('ArrowRight');
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Out of memory.');
+  await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(pane.calls('hide_image_editor')).toEqual([]);
 });
 
 test('Ctrl and the wheel zoom the capture', async ({ pane, page }) => {

@@ -1,21 +1,16 @@
-//! Windows suspend/resume notification → light restore.
+//! Turns the lights off when the PC goes to sleep, and brings them back when it
+//! wakes up. Their saved state stays as it was: a USB light that lost its power
+//! would otherwise come back in the color of its firmware.
 //!
-//! Registers a callback with `PowerRegisterSuspendResumeNotification`. On
-//! suspend, it temporarily turns lights off without changing saved user
-//! intent. On resume, schedules a delayed `Lights::restore_all()` so any
-//! device that power-cycled during sleep (notably USB strips like DX Light)
-//! comes back to its last user-selected color/brightness instead of the
-//! firmware default (typically white at full brightness).
-//!
-//! The callback runs on a system thread; we bounce the actual work onto
-//! Tauri's tokio runtime via `tauri::async_runtime::spawn`.
+//! Windows calls this on a thread of its own, and waits for it before it sleeps.
 
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use pane_core::sleep::SleepCycle;
+use pane_core::Result;
 use windows::core::Result as WResult;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
@@ -24,13 +19,18 @@ use windows::Win32::System::Power::{
 use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 
 use crate::hardware::LIGHTS;
-use crate::platform::dx_light;
 use crate::services::lights::{lights, log_failures};
-use crate::services::screen_sync;
+use crate::services::strip::strip;
 
-/// Whether the ambient sync loop was running when we suspended, so resume can
-/// bring it back exactly when it was on before.
-static AMBIENT_WAS_RUNNING: AtomicBool = AtomicBool::new(false);
+fn cycle() -> MutexGuard<'static, SleepCycle> {
+    static CYCLE: Mutex<SleepCycle> = Mutex::new(SleepCycle::new());
+
+    CYCLE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// USB devices need a couple of seconds to come back. This is just enough for the
+/// strip and Logitech devices, which are slower than keyboards.
+const WAKE_DELAY: Duration = Duration::from_secs(3);
 
 // PBT_* constants from WinUser.h. We hardcode rather than pull another
 // windows-rs feature flag (Win32_System_SystemServices) just for two ints.
@@ -43,56 +43,63 @@ unsafe extern "system" fn on_power_event(
     type_: u32,
     _setting: *const c_void,
 ) -> u32 {
-    if type_ == PBT_APMSUSPEND {
-        // Stop screen-sync first so its loop can't re-light the strip right
-        // after we turn everything off below. Remember whether it was on so
-        // resume can restart it. `stop` blocks until the loop has exited (and
-        // restored the manual color), so the off writes that follow win.
-        AMBIENT_WAS_RUNNING.store(screen_sync::is_running(), Ordering::SeqCst);
-        screen_sync::stop();
-
-        // Turn the DX Light strip off synchronously on this thread, before the
-        // async sweep below. As the system heads into suspend the tokio runtime
-        // may not schedule the spawned task in time, and `stop` above just
-        // re-applied the manual color on its way out — so this blocking, COM-free
-        // HID write is the authoritative "off" for the strip.
-        match dx_light::turn_off() {
-            Ok(()) => eprintln!("[sleep] DX Light off (sync)"),
-            Err(e) => eprintln!("[sleep] DX Light sync off failed: {e}"),
-        }
-
-        let (tx, rx) = mpsc::channel();
-        // Not on the lights queue: a slow job there must not delay sleep.
-        tauri::async_runtime::spawn_blocking(move || {
-            log_failures("turning off", lights().turn_all_off_until_restored());
-            let _ = tx.send(());
-        });
-
-        if rx.recv_timeout(Duration::from_millis(1_800)).is_err() {
-            eprintln!("[sleep] timed out waiting for lights to turn off");
-        }
-    } else if type_ == PBT_APMRESUMEAUTOMATIC || type_ == PBT_APMRESUMESUSPEND {
-        tauri::async_runtime::spawn(async {
-            // USB devices typically need a couple of seconds to re-enumerate
-            // after wake. Logitech HID++ + DX Light are slower than HID
-            // keyboards; 3s is empirically enough on this hardware without
-            // making the lighting noticeably lag the user's desktop.
-            tokio::time::sleep(Duration::from_secs(3)).await;
-            let restored = LIGHTS.run(|| Ok(lights().restore_all())).await;
-            log_failures("restoring", restored.unwrap_or_default());
-
-            // Bring screen-sync back if it was on before sleep. restore_all
-            // above repainted the manual color; the loop takes over from there.
-            if AMBIENT_WAS_RUNNING.swap(false, Ordering::SeqCst) {
-                let start = || screen_sync::start(screen_sync::saved_settings());
-
-                if let Err(e) = LIGHTS.run(start).await {
-                    eprintln!("[wake] failed to restart screen sync: {e}");
-                }
-            }
-        });
+    match type_ {
+        PBT_APMSUSPEND => sleep(),
+        // Both come for one wake-up.
+        PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => wake(),
+        _ => {}
     }
+
     0 // ERROR_SUCCESS
+}
+
+fn sleep() {
+    cycle().sleep();
+
+    // Right here: Windows may not run another thread in time.
+    if let Err(e) = strip().sleep() {
+        eprintln!("[sleep] could not turn off the strip: {e}");
+    }
+
+    let (tx, rx) = mpsc::channel();
+
+    // Not on the lights queue: a slow job there must not delay sleep.
+    tauri::async_runtime::spawn_blocking(move || {
+        log_failures("turning off", lights().turn_all_off_until_restored());
+        let _ = tx.send(());
+    });
+
+    if rx.recv_timeout(Duration::from_millis(1_800)).is_err() {
+        eprintln!("[sleep] timed out waiting for lights to turn off");
+    }
+}
+
+fn wake() {
+    let Some(wake_up) = cycle().wake() else {
+        return;
+    };
+
+    tauri::async_runtime::spawn(async {
+        tokio::time::sleep(WAKE_DELAY).await;
+
+        let restored: Result<()> = LIGHTS
+            .run(|| {
+                if cycle().is_current(wake_up) {
+                    if let Err(e) = strip().wake() {
+                        eprintln!("[wake] could not go on with screen sync: {e}");
+                    }
+
+                    log_failures("restoring", lights().restore_all());
+                }
+
+                Ok(())
+            })
+            .await;
+
+        if let Err(e) = restored {
+            eprintln!("[wake] could not restore the lights: {e}");
+        }
+    });
 }
 
 /// Register the callback. Safe to call once during app setup; subsequent

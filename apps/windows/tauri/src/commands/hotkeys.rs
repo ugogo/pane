@@ -4,8 +4,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutEvent, ShortcutState};
 
-use crate::commands::windows;
-use crate::services::hotkeys;
+use crate::services::{capture_flow, hotkeys};
 
 /// Runs for every press of a shortcut, also while the main window is hidden.
 pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
@@ -18,16 +17,7 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     };
 
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let done = match action {
-            CaptureAction::Fullscreen => windows::capture_fullscreen(app).await,
-            CaptureAction::Area => windows::show_area_selector(app).await,
-        };
-
-        if let Err(e) = done {
-            eprintln!("[hotkeys] capture failed: {e}");
-        }
-    });
+    tauri::async_runtime::spawn(async move { capture_flow::run_shortcut(&app, action).await });
 }
 
 #[derive(Serialize)]
