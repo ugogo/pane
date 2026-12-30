@@ -2,9 +2,9 @@ use std::sync::LazyLock;
 
 use pane_core::lights::{Lights, Outcomes};
 
-use crate::platform::dx_light::DxLight;
 use crate::platform::dynamic_lighting::DynamicLighting;
 use crate::platform::msi_light::MsiLight;
+use crate::services::strip::StripLight;
 use crate::settings::settings;
 
 /// Every light Pane can control. Calls block: run them on the `LIGHTS` queue.
@@ -15,7 +15,7 @@ pub fn lights() -> &'static Lights<'static> {
             vec![
                 Box::new(DynamicLighting),
                 Box::new(MsiLight),
-                Box::new(DxLight),
+                Box::new(StripLight),
             ],
             &settings().light_states,
         )

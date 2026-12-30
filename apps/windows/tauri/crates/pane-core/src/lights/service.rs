@@ -135,14 +135,7 @@ impl<'a> Lights<'a> {
         Ok(LightChange { state, warning })
     }
 
-    /// Give a light the state it last had, if there is one.
-    pub fn restore(&self, id: &LightId) -> Result<()> {
-        match self.states.get().get(id) {
-            Some(state) => self.show(id, state),
-            None => Ok(()),
-        }
-    }
-
+    /// Give every light the state it last had.
     pub fn restore_all(&self) -> Outcomes {
         self.states
             .get()
@@ -449,17 +442,6 @@ mod tests {
                 ("usb:gone".into(), on(4, 5, 6, 0.5))
             ]
         );
-    }
-
-    #[test]
-    fn restoring_a_light_without_a_state_does_nothing() {
-        let states = no_states();
-        let driver = fake("msi", &["msi"]);
-        let shown = driver.shown.clone();
-
-        lights(vec![driver], &states).restore(&id("msi")).unwrap();
-
-        assert!(shown.lock().unwrap().is_empty());
     }
 
     #[test]

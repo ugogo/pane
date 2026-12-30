@@ -59,7 +59,7 @@ export function useScreenSync() {
   const [sliders, setSliders] = useState<SyncSliders>({
     brightness: 60,
     saturation: 150,
-    warmth: 150,
+    warmth: 100,
     zones: 5,
     fps: 30,
   });

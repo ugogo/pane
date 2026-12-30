@@ -16,12 +16,12 @@
 //! device path contains "mi_00" (case-insensitive), falling back to the
 //! first match otherwise.
 
-use pane_core::{Error, ErrorCode, Result};
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use hidapi::HidApi;
-use pane_core::lights::{Light, LightDriver, LightId, LightState};
-use pane_core::screen_sync::MAX_ZONES;
+use hidapi::{HidApi, HidDevice};
+use pane_core::screen_sync::{Color, MAX_ZONES};
+use pane_core::strip::StripPort;
+use pane_core::{Error, ErrorCode, Result};
 
 const VID: u16 = 0x1A86;
 const PID: u16 = 0xFE07;
@@ -80,7 +80,7 @@ fn build_packet(action: u8, payload: &[u8]) -> Vec<u8> {
 /// Build a `SetSectionLed` payload that splits the logical lamp range evenly
 /// into one contiguous segment per color, in order (color 0 → first lamps).
 /// A single color collapses to the whole-strip segment `[1, r, g, b, 254]`.
-fn zones_payload(colors: &[(u8, u8, u8)]) -> Vec<u8> {
+fn zones_payload(colors: &[Color]) -> Vec<u8> {
     let n = colors.len().clamp(1, MAX_ZONES) as u32;
     let span = SECTION_LAST - SECTION_FIRST + 1;
     let mut payload = Vec::with_capacity(n as usize * 5);
@@ -97,68 +97,22 @@ fn zones_payload(colors: &[(u8, u8, u8)]) -> Vec<u8> {
     payload
 }
 
-pub struct DxLight;
+pub fn is_connected() -> Result<bool> {
+    let api = HidApi::new().map_err(Error::failed)?;
 
-impl DxLight {
-    const KEY: &str = "dxlight";
+    let is_connected = api
+        .device_list()
+        .any(|d| d.vendor_id() == VID && d.product_id() == PID);
 
-    pub fn id() -> LightId {
-        LightId::new(Self::KEY)
-    }
+    Ok(is_connected)
 }
 
-impl LightDriver for DxLight {
-    fn key(&self) -> &'static str {
-        Self::KEY
-    }
-
-    fn name(&self) -> &'static str {
-        "DX Light"
-    }
-
-    fn connected(&self) -> Result<Vec<Light>> {
-        let api = HidApi::new().map_err(Error::failed)?;
-
-        let light = Light {
-            id: Self::id(),
-            name: "DX Light strip".into(),
-            description: "Robobloq monitor bias strip".into(),
-            disabled_reason: None,
-            state: None,
-        };
-
-        let present = api
-            .device_list()
-            .any(|d| d.vendor_id() == VID && d.product_id() == PID);
-
-        Ok(present.then_some(light).into_iter().collect())
-    }
-
-    fn show(&self, _id: &LightId, state: &LightState) -> Result<Option<String>> {
-        if !state.on {
-            turn_off()?;
-            return Ok(None);
-        }
-
-        let api = HidApi::new().map_err(Error::failed)?;
-        let handle = open_device(&api)?;
-        write_brightness(&handle, state.brightness)?;
-        write_zones(&handle, &[(state.r, state.g, state.b)])?;
-        Ok(None)
-    }
-
-    /// Its lowest brightness is dim, not dark.
-    fn glows_at_zero(&self) -> bool {
-        true
-    }
-}
+/// An open connection. Looking for the strip is far too slow to do for every frame.
+struct DxLight(HidDevice);
 
 /// Open the preferred (mi_00 / first matching) DX Light HID interface.
-///
-/// The screen sync loop opens the strip once and keeps the handle, instead
-/// of re-enumerating HID on every frame. The returned handle is only valid while the `HidApi`
-/// passed in stays alive, so callers must keep `api` in scope.
-pub fn open_device(api: &HidApi) -> Result<hidapi::HidDevice> {
+pub fn open() -> Result<Box<dyn StripPort>> {
+    let api = HidApi::new().map_err(Error::failed)?;
     let mut candidate: Option<&hidapi::DeviceInfo> = None;
     let mut preferred: Option<&hidapi::DeviceInfo> = None;
     for d in api.device_list() {
@@ -177,14 +131,17 @@ pub fn open_device(api: &HidApi) -> Result<hidapi::HidDevice> {
         let message = format!("DX Light strip not found ({VID:04X}:{PID:04X}).");
         Error::new(ErrorCode::NotConnected, message)
     })?;
-    api.open_path(dev.path())
-        .map_err(|e| format!("Failed to open DX Light HID path: {e}").into())
+    let device = api
+        .open_path(dev.path())
+        .map_err(|e| format!("Failed to open DX Light HID path: {e}"))?;
+
+    Ok(Box::new(DxLight(device)))
 }
 
 /// Write a protocol packet as HID OUTPUT reports (not feature reports).
 /// hidapi's `write` prepends report id 0x00 when the first byte is 0, so we
 /// pre-pend it explicitly and let hidapi pass the buffer through unchanged.
-fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<()> {
+fn write_packet(handle: &HidDevice, packet: &[u8]) -> Result<()> {
     // Most Robobloq packets fit comfortably under 64 bytes (their max
     // section payload is ~16 bytes). We pad to 65 (report id + 64) which is
     // the standard HID full-speed interrupt-out report size.
@@ -207,33 +164,24 @@ fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Set just the brightness register on an already-open handle. The ambient loop
-/// keeps this separate from the color write so it can resend brightness only
-/// when the slider actually moves, halving HID traffic at high frame rates.
-pub fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> Result<()> {
-    let scale = brightness.clamp(0.0, 1.0);
-    // Map 0..1 -> 5..255 so the device never receives below-minimum values
-    // (firmware treats those as off).
-    let brightness_byte = (MIN_BRIGHTNESS as f64
-        + scale * (MAX_BRIGHTNESS as f64 - MIN_BRIGHTNESS as f64))
-        .round()
-        .clamp(MIN_BRIGHTNESS as f64, MAX_BRIGHTNESS as f64) as u8;
-    let packet = build_packet(ACTION_SET_BRIGHTNESS, &[brightness_byte]);
-    write_packet(handle, &packet)
-}
+impl StripPort for DxLight {
+    /// Its lowest brightness is dim, not dark.
+    fn set_brightness(&mut self, brightness: f64) -> Result<()> {
+        let range = f64::from(MAX_BRIGHTNESS - MIN_BRIGHTNESS);
 
-/// Paint the strip with one segment per color (left → right), in a single
-/// `SetSectionLed` packet. One color fills the whole strip.
-pub fn write_zones(handle: &hidapi::HidDevice, colors: &[(u8, u8, u8)]) -> Result<()> {
-    let packet = build_packet(ACTION_SET_SECTION_LED, &zones_payload(colors));
-    write_packet(handle, &packet)
-}
+        // The firmware takes anything below the minimum for off.
+        let level = f64::from(MIN_BRIGHTNESS) + brightness.clamp(0.0, 1.0) * range;
 
-/// Turn the strip off without waiting for anything else.
-pub fn turn_off() -> Result<()> {
-    let api = HidApi::new().map_err(Error::failed)?;
-    let handle = open_device(&api)?;
-    let packet = build_packet(ACTION_TURN_OFF_LIGHT, &[]);
-    write_packet(&handle, &packet)?;
-    Ok(())
+        let packet = build_packet(ACTION_SET_BRIGHTNESS, &[level.round() as u8]);
+        write_packet(&self.0, &packet)
+    }
+
+    fn set_colors(&mut self, colors: &[Color]) -> Result<()> {
+        let packet = build_packet(ACTION_SET_SECTION_LED, &zones_payload(colors));
+        write_packet(&self.0, &packet)
+    }
+
+    fn turn_off(&mut self) -> Result<()> {
+        write_packet(&self.0, &build_packet(ACTION_TURN_OFF_LIGHT, &[]))
+    }
 }
