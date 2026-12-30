@@ -144,6 +144,16 @@ cargo test -p pane-core
 
 Every saved setting is a field of `Settings` in `pane-core`, one JSON file each. Read and change them through `settings()` from `apps/windows/tauri/src/settings.rs`; don't write files yourself. A new field in an existing file needs a default, so older files still load.
 
+### Layers
+
+- `platform/` talks to devices and Windows. It holds no state and no rules.
+- `services/` joins `platform` and `pane-core`. Commands, hotkeys and power events all call these.
+- `commands/` only passes a call on to a service, through a queue.
+
+Some modules in `commands/` still mix these; split them when you change them.
+
+To support a new kind of light, implement `LightDriver` in `platform/` and add it to `services/lights.rs`. The Lights page, presets, sleep and wake then work without changes.
+
 ### Errors
 
 Return `pane_core::Result`. Give an error a precise `ErrorCode` when the UI or a test could act on it; otherwise use `.map_err(Error::failed)`, or `?` on a text. In the frontend, call commands through `src/lib/invoke.ts` and show errors with `formatAppError`, never `String(error)`.

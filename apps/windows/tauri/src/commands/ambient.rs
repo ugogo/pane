@@ -6,7 +6,7 @@
 //! single multi-segment packet per frame. The strip is opened once and the HID
 //! handle reused for the life of the loop (re-enumerating HID every frame is far
 //! too heavy). Frames come from a persistent DXGI Desktop Duplication session
-//! (see [`desktop_duplication`](crate::commands::desktop_duplication)) — opened
+//! (see [`desktop_duplication`](crate::platform::desktop_duplication)) — opened
 //! once, then `AcquireNextFrame` each loop — which is ~30× faster than xcap's
 //! per-call capture; xcap remains a fallback. Per-zone colors are exponentially
 //! smoothed (frame-rate-independent) so transitions feel fluid, not strobing.
@@ -24,9 +24,11 @@ use std::time::{Duration, Instant};
 use pane_core::screen_sync::{finalize_color, zone_colors, Frame, Settings};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::desktop_duplication::DesktopDuplicator;
-use crate::commands::{capture, dx_light, light_state};
+use crate::commands::capture;
 use crate::hardware::LIGHTS;
+use crate::platform::desktop_duplication::DesktopDuplicator;
+use crate::platform::dx_light::{self, DxLight};
+use crate::services::lights::lights;
 use crate::settings::settings;
 
 /// Where ambient frames come from. Desktop Duplication is the fast persistent
@@ -249,22 +251,10 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
     }
 
     running.store(false, Ordering::Relaxed);
-    restore_dxlight();
-}
 
-/// On stop, return the strip to the user's last persisted manual color (or off)
-/// so it doesn't freeze on whatever frame happened to be on screen.
-fn restore_dxlight() {
-    let states = light_state::snapshot();
-    let Some(state) = states.get("dxlight") else {
-        return;
-    };
-    let result = if state.on {
-        dx_light::apply_dx_light_inner(state.r, state.g, state.b, state.brightness)
-    } else {
-        dx_light::dx_light_off_inner()
-    };
-    if let Err(e) = result {
+    // Return the strip to the user's own color (or off), so that it doesn't
+    // freeze on whatever was on screen.
+    if let Err(e) = lights().restore(&DxLight::id()) {
         eprintln!("[ambient] failed to restore DX Light after sync: {e}");
     }
 }

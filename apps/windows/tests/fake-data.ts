@@ -113,17 +113,32 @@ export const replies = {
     muted: true,
   } satisfies Reply<'getInputVolume'>,
 
-  detect_msi_lighting: { present: true, vendorId: 1, productId: 1 },
-  detect_dx_light: { present: true, vendorId: 1, productId: 1 },
-  get_dynamic_lighting_status: {
-    canControl: false,
-    hasPackageIdentity: false,
-    reason: 'Package identity missing.',
-  },
-  list_dynamic_lighting_devices: [{ id: 'k', name: 'Gaming keyboard' }],
-  get_light_states: {
-    msi: { r: 255, g: 120, b: 40, brightness: 0.7, on: true },
-  },
+  list_lights: {
+    lights: [
+      {
+        id: 'dynamic:k',
+        name: 'Gaming keyboard',
+        description: 'Windows Dynamic Lighting',
+        disabledReason: 'Package identity missing.',
+        state: null,
+      },
+      {
+        id: 'msi',
+        name: 'MSI motherboard',
+        description: 'Mystic Light ARGB headers',
+        disabledReason: null,
+        state: { r: 255, g: 120, b: 40, brightness: 0.7, on: true },
+      },
+      {
+        id: 'dxlight',
+        name: 'DX Light strip',
+        description: 'Robobloq monitor bias strip',
+        disabledReason: null,
+        state: null,
+      },
+    ],
+    problems: [],
+  } satisfies Reply<'listLights'>,
   get_light_presets: [
     { name: 'Evening', targets: [] },
   ] satisfies Reply<'getLightPresets'>,

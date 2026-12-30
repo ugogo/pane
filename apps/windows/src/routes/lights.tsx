@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CpuIcon,
+  LightbulbIcon,
   MonitorIcon,
   MouseIcon,
   RotateCcwIcon,
@@ -24,12 +25,8 @@ import { PageSection } from '@/components/page-section';
 import { PageStatus } from '@/components/page-status';
 import {
   ambientSyncStatus,
-  applyDxLight,
-  applyDynamicLighting,
   applyLightPreset,
-  applyMsiLighting,
   deleteLightPreset,
-  dxLightOff,
   getAmbientSettings,
   getLightPresets,
   saveAmbientSettings,
@@ -39,49 +36,38 @@ import {
   setAmbientSaturation,
   setAmbientWarmth,
   setAmbientZones,
+  setLight,
   startAmbientSync,
   stopAmbientSync,
+  turnOffLight,
+  type Light,
   type LightPreset,
   type LightPresetTarget,
   type LightState,
 } from '@/lib/commands';
-import { fetchLights, lightKey, type Light } from '@/lib/lights-query';
+import {
+  fetchLights,
+  withLightState,
+  type LightsQueryData,
+} from '@/lib/lights-query';
 import { queryKeys } from '@/lib/query-keys';
 import type { Status } from '@/lib/status';
 import { useActionStatus } from '@/lib/use-action-status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { formatAppError } from '@/lib/format-app-error';
 
-function lightTitle(l: Light) {
-  switch (l.kind) {
-    case 'dynamic':
-      return l.device.name;
-    case 'msi':
-      return 'MSI motherboard';
-    case 'dxlight':
-      return 'DX Light strip';
-  }
-}
-
-function lightSubtitle(l: Light) {
-  switch (l.kind) {
-    case 'dynamic':
-      return 'Windows Dynamic Lighting';
-    case 'msi':
-      return 'Mystic Light ARGB headers';
-    case 'dxlight':
-      return 'Robobloq monitor bias strip';
-  }
-}
-
 function LightIcon({ light }: { light: Light }) {
-  switch (light.kind) {
-    case 'dynamic':
-      return <MouseIcon size={16} aria-hidden />;
+  const [kind] = light.id.split(':');
+
+  switch (kind) {
     case 'msi':
       return <CpuIcon size={16} aria-hidden />;
     case 'dxlight':
       return <MonitorIcon size={16} aria-hidden />;
+    case 'dynamic':
+      return <MouseIcon size={16} aria-hidden />;
+    default:
+      return <LightbulbIcon size={16} aria-hidden />;
   }
 }
 
@@ -119,13 +105,10 @@ function defaultLightState(): LightState {
   };
 }
 
-function presetTargetFromState(
-  key: string,
-  state?: LightState,
-): LightPresetTarget {
+function presetTarget({ id, state }: Light): LightPresetTarget {
   const next = state ?? defaultLightState();
   return {
-    key,
+    key: id,
     r: next.r,
     g: next.g,
     b: next.b,
@@ -134,44 +117,22 @@ function presetTargetFromState(
   };
 }
 
-async function applyLight(light: Light, { r, g, b }: Rgb, brightness: number) {
+async function applyLight(id: string, color: Rgb, brightness: number) {
+  const { r, g, b } = color;
   const level = `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`;
+  const warning = await setLight(id, color, brightness);
 
-  switch (light.kind) {
-    case 'dynamic':
-      return (await applyDynamicLighting(light.id, r, g, b, brightness)).detail;
-    case 'msi':
-      await applyMsiLighting(r, g, b, brightness);
-      return `MSI: ${level}`;
-    case 'dxlight':
-      await applyDxLight(r, g, b, brightness);
-      return `DX Light: ${level}`;
-  }
-}
-
-async function turnOffLight(light: Light) {
-  switch (light.kind) {
-    case 'dynamic':
-      await applyDynamicLighting(light.id, 0, 0, 0, 0);
-      return;
-    case 'msi':
-      return applyMsiLighting(0, 0, 0, 0);
-    case 'dxlight':
-      return dxLightOff();
-  }
+  return warning ? `${level} ${warning}` : level;
 }
 
 function LightRow({
   light,
-  initialState,
-  disabledReason,
   onApplied,
 }: {
   light: Light;
-  initialState?: LightState;
-  disabledReason?: string;
   onApplied: (state: LightState) => void;
 }) {
+  const { disabledReason, state: initialState } = light;
   const [color, setColor] = useState<string>(() =>
     initialState
       ? rgbToHex(initialState.r, initialState.g, initialState.b)
@@ -198,7 +159,7 @@ function LightRow({
     setBusy(true);
     try {
       const b = brightness / 100;
-      const message = await applyLight(light, rgb, b);
+      const message = await applyLight(light.id, rgb, b);
       onApplied({
         r: rgb.r,
         g: rgb.g,
@@ -219,7 +180,7 @@ function LightRow({
     const rgb = hexToRgb(color) ?? { r: 0, g: 0, b: 0 };
     setBusy(true);
     try {
-      await turnOffLight(light);
+      await turnOffLight(light.id);
       onApplied({ ...rgb, brightness: 0, on: false });
       result.set('pass', 'Off.');
     } catch (e) {
@@ -238,10 +199,10 @@ function LightRow({
           </div>
           <div className="min-w-0 flex-1">
             <Text weight="bold" truncate>
-              {lightTitle(light)}
+              {light.name}
             </Text>
             <Text tone="muted" truncate>
-              {lightSubtitle(light)}
+              {light.description}
             </Text>
           </div>
           <StatusBadge status={visibleStatus} />
@@ -255,7 +216,7 @@ function LightRow({
               onValueChange={setColor}
             >
               <ColorPicker.Trigger
-                aria-label={`Color for ${lightTitle(light)}`}
+                aria-label={`Color for ${light.name}`}
                 variant="outline"
                 size="icon"
                 className="p-0"
@@ -583,11 +544,9 @@ function LightsPage() {
   const [actionMessage, setActionMessage] = useState<{
     status: Status;
     message: string;
-    disabledReason?: string;
   } | null>(null);
 
   const lights = lightsQuery.data?.lights ?? [];
-  const savedStates = lightsQuery.data?.savedStates ?? {};
   const presets = presetsQuery.data ?? [];
   const presetsError = presetsQuery.isError
     ? `Could not load presets: ${formatAppError(presetsQuery.error)}`
@@ -595,43 +554,22 @@ function LightsPage() {
   const scan = lightsQuery.data?.scan ?? {
     status: 'idle' as Status,
     message: '',
-    disabledReason: '',
   };
   const busy = lightsQuery.isFetching;
   const displayScan =
     actionMessage ??
     (presetsError ? { status: 'warn' as Status, message: presetsError } : scan);
-  const dynamicDisabledReason =
-    actionMessage?.disabledReason ?? scan.disabledReason;
-
-  const keyedLights = lights.map((l) => ({ key: lightKey(l), light: l }));
-
-  function patchSavedState(key: string, state: LightState) {
-    queryClient.setQueryData(
+  function onLightApplied(id: string, state: LightState) {
+    queryClient.setQueryData<LightsQueryData>(
       queryKeys.lights,
-      (prev: Awaited<ReturnType<typeof fetchLights>> | undefined) =>
-        prev
-          ? {
-              ...prev,
-              savedStates: {
-                ...prev.savedStates,
-                [key]: state,
-              },
-            }
-          : prev,
-    );
-  }
-
-  function currentPresetTargets(): LightPresetTarget[] {
-    return keyedLights.map(({ key }) =>
-      presetTargetFromState(key, savedStates[key]),
+      (data) => data && withLightState(data, id, state),
     );
   }
 
   async function snapshot(name: string) {
     const next = await saveLightPreset({
       name,
-      targets: currentPresetTargets(),
+      targets: lights.map(presetTarget),
     });
     queryClient.setQueryData(queryKeys.lightPresets, next);
   }
@@ -691,7 +629,7 @@ function LightsPage() {
       <PresetBar
         presets={presets}
         busy={busy || presetsQuery.isFetching}
-        hasLights={keyedLights.length > 0}
+        hasLights={lights.length > 0}
         onRefresh={() => {
           setActionMessage(null);
           void lightsQuery.refetch();
@@ -704,7 +642,7 @@ function LightsPage() {
 
       <PageStatus status={displayScan.status}>{displayScan.message}</PageStatus>
 
-      {keyedLights.some(({ light }) => light.kind === 'dxlight') ? (
+      {lights.some((light) => light.id === 'dxlight') ? (
         <PageSection title="Ambient">
           <AmbientSyncCard />
         </PageSection>
@@ -712,15 +650,11 @@ function LightsPage() {
 
       <PageSection title="Devices">
         <YStack gap={3}>
-          {keyedLights.map(({ key, light }) => (
+          {lights.map((light) => (
             <LightRow
-              key={key}
+              key={light.id}
               light={light}
-              initialState={savedStates[key]}
-              disabledReason={
-                light.kind === 'dynamic' ? dynamicDisabledReason : undefined
-              }
-              onApplied={(state) => patchSavedState(key, state)}
+              onApplied={(state) => onLightApplied(light.id, state)}
             />
           ))}
         </YStack>

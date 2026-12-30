@@ -6,15 +6,15 @@ test('a light can be set and turned off', async ({ pane, page }) => {
   const card = page.locator('[data-slot="card"]').filter({ has: swatch });
 
   await card.getByRole('button', { name: 'Apply' }).click();
-  await expect(page.getByText('MSI: rgb(255,120,40) at 70%.')).toBeVisible();
+  await expect(page.getByText('rgb(255,120,40) at 70%.')).toBeVisible();
 
   await card.getByRole('button', { name: 'Off' }).click();
   await expect(page.getByText('Off.', { exact: true })).toBeVisible();
 
-  expect(pane.calls('apply_msi_lighting')).toEqual([
-    { r: 255, g: 120, b: 40, brightness: 0.7 },
-    { r: 0, g: 0, b: 0, brightness: 0 },
+  expect(pane.calls('set_light')).toEqual([
+    { id: 'msi', r: 255, g: 120, b: 40, brightness: 0.7 },
   ]);
+  expect(pane.calls('turn_off_light')).toEqual([{ id: 'msi' }]);
 });
 
 test('a preset reports the lights that failed', async ({ pane, page }) => {
@@ -28,4 +28,65 @@ test('a preset reports the lights that failed', async ({ pane, page }) => {
   await expect(
     page.getByText('Applied 1/2; failed: dxlight (device is busy)'),
   ).toBeVisible();
+});
+
+test('a kind of light that cannot be listed does not hide the others', async ({
+  pane,
+  page,
+}) => {
+  pane.reply('list_lights', {
+    lights: [
+      {
+        id: 'new-kind',
+        name: 'Desk lamp',
+        description: 'A kind the page does not know',
+        disabledReason: null,
+        state: null,
+      },
+    ],
+    problems: ['MSI lighting unavailable: no HID'],
+  });
+  await pane.open('lights');
+
+  await expect(page.getByText('Desk lamp')).toBeVisible();
+  await expect(
+    page.getByText('MSI lighting unavailable: no HID'),
+  ).toBeVisible();
+});
+
+test('saving a preset takes the current state of every light', async ({
+  pane,
+  page,
+}) => {
+  page.on('dialog', (dialog) => void dialog.accept('Film'));
+  await pane.open('lights');
+  await page.getByRole('button', { name: /Save/ }).click();
+
+  await expect(page.getByText('Saved "Film".')).toBeVisible();
+  expect(pane.calls('save_light_preset')).toEqual([
+    {
+      preset: {
+        name: 'Film',
+        targets: [
+          {
+            key: 'dynamic:k',
+            r: 255,
+            g: 255,
+            b: 255,
+            brightness: 0.75,
+            on: true,
+          },
+          { key: 'msi', r: 255, g: 120, b: 40, brightness: 0.7, on: true },
+          {
+            key: 'dxlight',
+            r: 255,
+            g: 255,
+            b: 255,
+            brightness: 0.75,
+            on: true,
+          },
+        ],
+      },
+    },
+  ]);
 });

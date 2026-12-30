@@ -1,104 +1,37 @@
-import {
-  detectDxLight,
-  detectMsiLighting,
-  getDynamicLightingStatus,
-  getLightStates,
-  listDynamicLightingDevices,
-  type DxLightPresence,
-  type DynamicLightingDevice,
-  type DynamicLightingStatus,
-  type LightState,
-  type MsiLightingPresence,
-} from '@/lib/commands';
-import { readQueryPart } from '@/lib/query-parts';
+import { listLights, type Light, type LightState } from '@/lib/commands';
 import type { Status } from '@/lib/status';
-
-export type Light =
-  | { kind: 'dynamic'; id: string; device: DynamicLightingDevice }
-  | { kind: 'msi' }
-  | { kind: 'dxlight' };
 
 export interface LightsQueryData {
   lights: Light[];
-  savedStates: Record<string, LightState>;
-  scan: {
-    status: Status;
-    message: string;
-    disabledReason: string;
-  };
+  scan: { status: Status; message: string };
 }
-
-const dynamicStatusFallback: DynamicLightingStatus = {
-  canControl: true,
-  hasPackageIdentity: false,
-  reason: null,
-};
-
-const missingMsi: MsiLightingPresence = {
-  present: false,
-  vendorId: 0,
-  productId: 0,
-};
-
-const missingDxLight: DxLightPresence = {
-  present: false,
-  vendorId: 0,
-  productId: 0,
-};
 
 export async function fetchLights(): Promise<LightsQueryData> {
-  const [dynamicStatus, dynamic, msi, dxlight, states] = await Promise.all([
-    readQueryPart(getDynamicLightingStatus, dynamicStatusFallback),
-    readQueryPart(listDynamicLightingDevices, [] as DynamicLightingDevice[]),
-    readQueryPart(detectMsiLighting, missingMsi),
-    readQueryPart(detectDxLight, missingDxLight),
-    readQueryPart(getLightStates, {} as Record<string, LightState>),
-  ]);
-  const disabledReason = dynamicStatus.data.canControl
-    ? ''
-    : (dynamicStatus.data.reason ?? '');
-  const errors = [
-    dynamicStatus.error
-      ? `Dynamic Lighting status unavailable: ${dynamicStatus.error}`
-      : '',
-    dynamic.error
-      ? `Dynamic Lighting devices unavailable: ${dynamic.error}`
-      : '',
-    msi.error ? `MSI lighting unavailable: ${msi.error}` : '',
-    dxlight.error ? `DX Light unavailable: ${dxlight.error}` : '',
-    states.error ? `Saved light states unavailable: ${states.error}` : '',
-  ].filter(Boolean);
+  const { lights, problems } = await listLights();
 
-  const collected: Light[] = [
-    ...dynamic.data.map((d) => ({
-      kind: 'dynamic' as const,
-      id: d.id,
-      device: d,
-    })),
-    ...(msi.data.present ? [{ kind: 'msi' as const }] : []),
-    ...(dxlight.data.present ? [{ kind: 'dxlight' as const }] : []),
-  ];
-
-  return {
-    lights: collected,
-    savedStates: states.data,
-    scan: {
-      status:
-        errors.length > 0
-          ? collected.length === 0
-            ? 'fail'
-            : 'warn'
-          : collected.length > 0
-            ? 'pass'
-            : 'warn',
-      message:
-        errors.join(' ') ||
-        (collected.length === 0 ? 'No controllable lights detected.' : ''),
-      disabledReason,
-    },
-  };
+  return { lights, scan: describeScan(lights.length, problems) };
 }
 
-export function lightKey(l: Light) {
-  return l.kind === 'dynamic' ? `dynamic:${l.id}` : l.kind;
+function describeScan(found: number, problems: string[]) {
+  if (problems.length > 0) {
+    const status: Status = found === 0 ? 'fail' : 'warn';
+    return { status, message: problems.join(' ') };
+  }
+
+  return found === 0
+    ? { status: 'warn' as const, message: 'No controllable lights detected.' }
+    : { status: 'pass' as const, message: '' };
+}
+
+/** The same data after one light changed. */
+export function withLightState(
+  data: LightsQueryData,
+  id: string,
+  state: LightState,
+): LightsQueryData {
+  const lights = data.lights.map((light) =>
+    light.id === id ? { ...light, state } : light,
+  );
+
+  return { ...data, lights };
 }
