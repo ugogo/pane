@@ -187,7 +187,7 @@ impl<'a> Lights<'a> {
         if targets.is_empty() {
             return Err(Error::new(
                 ErrorCode::InvalidInput,
-                "Apply a color to a light first, so that there is something to save.",
+                "Change a light first, so that there is something to save.",
             ));
         }
 

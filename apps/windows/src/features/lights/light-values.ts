@@ -3,12 +3,15 @@ import type { StatusMessage } from '@/lib/status';
 
 export type Rgb = Pick<LightState, 'r' | 'g' | 'b'>;
 
+/** In percent, for a light that has none to go back to. */
+export const DEFAULT_BRIGHTNESS = 75;
+
 /** Shown for a light that Pane has not set yet. */
 const DEFAULT_STATE: LightState = {
   r: 255,
   g: 255,
   b: 255,
-  brightness: 0.75,
+  brightness: DEFAULT_BRIGHTNESS / 100,
   on: true,
 };
 
@@ -20,15 +23,16 @@ export function cardValues(state: LightState | null) {
   return {
     color: rgbToHex(saved),
     brightness: Math.round(brightness * 100),
+    on: saved.on,
   };
 }
 
 /** Differs between two states when a card has to show something else. */
 export function lookOf(state: LightState | null) {
-  const { color, brightness } = cardValues(state);
+  const { brightness, color, on } = cardValues(state);
 
   // Pane keeps the color of a light that it turns off.
-  return (state ?? DEFAULT_STATE).on ? `${color} ${brightness}` : 'off';
+  return on ? `${color} ${brightness}` : 'off';
 }
 
 export function hexToRgb(hex: string): Rgb | null {

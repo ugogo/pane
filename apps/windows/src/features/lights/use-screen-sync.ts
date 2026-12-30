@@ -38,7 +38,7 @@ function fromSliders(sliders: SyncSliders): AmbientSettings {
 /** Whether the strip follows the screen, and how. */
 export function useScreenSync() {
   const queryClient = useQueryClient();
-  const { schedule } = useDebouncedWrite(500);
+  const { schedule } = useDebouncedWrite({ delayMs: 500 });
   const [busy, setBusy] = useState(false);
   const result = useActionStatus();
 

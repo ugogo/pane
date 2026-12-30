@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CpuIcon, LightbulbIcon, MonitorIcon, MouseIcon } from 'lucide-react';
-import { Button } from '@pickle-ui/react/button';
 import { Card } from '@pickle-ui/react/card';
 import { ColorPicker } from '@pickle-ui/react/color-picker';
+import { Switch } from '@pickle-ui/react/switch';
 import { Text } from '@pickle-ui/react/text';
 import { XStack } from '@pickle-ui/react/x-stack';
 import { StatusBadge, StatusText } from '@/components/status-ui';
@@ -16,37 +16,41 @@ import {
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { useActionStatus } from '@/lib/use-action-status';
-import { cardValues, hexToRgb, lookOf } from './light-values';
+import type { Writes } from '@/lib/use-debounced-write';
+import {
+  cardValues,
+  DEFAULT_BRIGHTNESS,
+  hexToRgb,
+  lookOf,
+} from './light-values';
 
-function describeChange({ state, warning }: LightChange) {
-  const { r, g, b, brightness, on } = state;
-
-  const level = on
-    ? `rgb(${r},${g},${b}) at ${Math.round(brightness * 100)}%.`
-    : 'Off.';
-
-  return warning ? `${level} ${warning}` : level;
+/** What the user picked for a light. */
+interface Choice {
+  color: string;
+  brightness: number;
+  on: boolean;
 }
 
+/** One light. Every change reaches it while the user makes it. */
 export function LightCard({
   light,
-  onApplied,
+  writes,
+  onChanged,
 }: {
   light: Light;
-  onApplied: (state: LightState) => void;
+  writes: Writes;
+  onChanged: (state: LightState) => void;
 }) {
-  const { disabledReason } = light;
+  const { disabledReason, id, name } = light;
   const saved = cardValues(light.state);
   const look = lookOf(light.state);
-  const [color, setColor] = useState(saved.color);
-  const [brightness, setBrightness] = useState(saved.brightness);
+  const [choice, setChoice] = useState<Choice>(saved);
   const [seenLook, setSeenLook] = useState(look);
   /** What this card itself asked for last. */
   const [ownLook, setOwnLook] = useState(look);
-  const [busy, setBusy] = useState(false);
   const result = useActionStatus();
   const disabled = Boolean(disabledReason);
-  const visibleStatus = disabled ? 'disabled' : result.status;
+  const { brightness, color, on } = choice;
 
   if (look !== seenLook) {
     setSeenLook(look);
@@ -54,36 +58,44 @@ export function LightCard({
     // After its own change, the card may already hold the next choice.
     if (look !== ownLook) {
       setOwnLook(look);
-      setColor(saved.color);
-      setBrightness(saved.brightness);
+      setChoice(saved);
     }
   }
 
-  async function run(change: () => Promise<LightChange>) {
-    setBusy(true);
+  function show(sent: Choice, { state, warning }: LightChange) {
+    setOwnLook(lookOf(state));
+    onChanged(state);
+    result.set('warn', warning ?? '');
 
-    try {
-      const changed = await change();
-      setOwnLook(lookOf(changed.state));
-      onApplied(changed.state);
-      result.set('pass', describeChange(changed));
-    } catch (e) {
-      result.set('fail', formatAppError(e));
-    }
-
-    setBusy(false);
+    // Some lights are off at brightness 0.
+    setChoice((latest) =>
+      latest === sent ? { ...sent, on: state.on } : latest,
+    );
   }
 
-  function apply() {
-    const rgb = hexToRgb(color);
+  function send(next: Choice) {
+    return setChosen(id, next).then(
+      (change) => show(next, change),
+      (e: unknown) => result.set('fail', formatAppError(e)),
+    );
+  }
 
-    if (!rgb) {
-      result.set('fail', 'Invalid color (expected #RRGGBB).');
-      return;
-    }
+  /** Picking a color or a brightness also turns the light on. */
+  function pick(part: Partial<Choice>) {
+    const next = { ...choice, on: true, ...part };
+    setChoice(next);
+    writes.schedule(id, () => send(next));
+  }
 
-    const { r, g, b } = rgb;
-    void run(() => setLight(light.id, r, g, b, brightness / 100));
+  function toggle(on: boolean) {
+    // It would stay dark otherwise.
+    const next = {
+      ...choice,
+      on,
+      brightness: brightness || DEFAULT_BRIGHTNESS,
+    };
+    setChoice(next);
+    writes.runNow(id, () => send(next));
   }
 
   return (
@@ -95,13 +107,17 @@ export function LightCard({
           </div>
           <div className="min-w-0 flex-1">
             <Text weight="bold" truncate>
-              {light.name}
+              {name}
             </Text>
             <Text tone="muted" truncate>
               {light.description}
             </Text>
           </div>
-          <StatusBadge status={visibleStatus} />
+          {disabled ? (
+            <StatusBadge status="disabled" />
+          ) : (
+            <Switch aria-label={name} checked={on} onCheckedChange={toggle} />
+          )}
         </XStack>
 
         <div className="mt-3">
@@ -109,10 +125,10 @@ export function LightCard({
             <ColorPicker
               disabled={disabled}
               value={color}
-              onValueChange={setColor}
+              onValueChange={(color) => pick({ color })}
             >
               <ColorPicker.Trigger
-                aria-label={`Color for ${light.name}`}
+                aria-label={`Color for ${name}`}
                 variant="outline"
                 size="icon"
                 className="p-0"
@@ -136,23 +152,9 @@ export function LightCard({
                 step={1}
                 value={brightness}
                 disabled={disabled}
-                onValueChange={setBrightness}
+                onValueChange={(brightness) => pick({ brightness })}
               />
             </div>
-            <Button
-              disabled={busy || disabled}
-              variant="outline"
-              onClick={apply}
-            >
-              Apply
-            </Button>
-            <Button
-              disabled={busy || disabled}
-              variant="ghost"
-              onClick={() => void run(() => turnOffLight(light.id))}
-            >
-              Off
-            </Button>
           </XStack>
         </div>
 
@@ -168,6 +170,15 @@ export function LightCard({
       </Card.Content>
     </Card>
   );
+}
+
+async function setChosen(id: string, { brightness, color, on }: Choice) {
+  if (!on) return turnOffLight(id);
+
+  const rgb = hexToRgb(color);
+  if (!rgb) throw new Error('Invalid color (expected #RRGGBB).');
+
+  return setLight(id, rgb.r, rgb.g, rgb.b, brightness / 100);
 }
 
 function LightIcon({ light }: { light: Light }) {

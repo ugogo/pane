@@ -18,6 +18,7 @@ import {
 import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
 import type { StatusMessage } from '@/lib/status';
+import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { LightCard } from './light-card';
 import { describePresetResults } from './light-values';
 import {
@@ -29,6 +30,7 @@ import { ScreenSyncCard } from './screen-sync-card';
 
 export function LightsPage() {
   const queryClient = useQueryClient();
+  const writes = useDebouncedWrite({ live: true });
   /** The result of the last action, shown instead of the state of the page. */
   const [result, setResult] = useState<StatusMessage | null>(null);
   /** How often a preset set each light. */
@@ -39,10 +41,14 @@ export function LightsPage() {
   const presets = usePresets({
     queryKey: queryKeys.lightPresets,
     list: getLightPresets,
-    save: saveLightPreset,
+    async save(name) {
+      await writes.flush();
+      return saveLightPreset(name);
+    },
     remove: deleteLightPreset,
     restore: restoreLightPreset,
     async apply(name) {
+      await writes.flush();
       const results = await applyLightPreset(name);
       showPreset(results);
       return describePresetResults(name, results);
@@ -116,7 +122,8 @@ export function LightsPage() {
             <LightCard
               key={`${light.id} ${presetRuns[light.id] ?? 0}`}
               light={light}
-              onApplied={(state) => rememberState(light.id, state)}
+              writes={writes}
+              onChanged={(state) => rememberState(light.id, state)}
             />
           ))}
         </YStack>
