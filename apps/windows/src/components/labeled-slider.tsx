@@ -3,6 +3,10 @@ import type { ReactNode } from 'react';
 import { Slider } from '@pickle-ui/react/slider';
 import { Text } from '@pickle-ui/react/text';
 
+function percent(value: number) {
+  return `${value}%`;
+}
+
 export function LabeledSlider({
   label,
   value,
@@ -11,7 +15,7 @@ export function LabeledSlider({
   step,
   disabled,
   onValueChange,
-  formatValue = (n) => `${n}%`,
+  formatValue = percent,
   leading,
   leadingIcon: LeadingIcon,
   className,

@@ -76,7 +76,7 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
   changed; pushes to `main` run everything. The frontend tests always run, in
   their own workflow (`frontend-tests.yml`). If Rust starts to read files outside
   its folder, add their path to "Detect Rust changes" in `ci.yml`.
-- **React Compiler** is enabled (`babel-plugin-react-compiler` in Babel), so components are auto-memoized — don't hand-add
+- **React Compiler** is enabled (`apps/windows/vite.config.ts`), so components are auto-memoized. A component it cannot compile fails the build: keep `finally`, `?:`, `??` and `&&` out of `try` blocks by moving that code to a function outside the component. Don't hand-add
   `useMemo`/`useCallback` (the `react-compiler-no-manual-memoization` rule
   enforces this). Effects that need the latest props/state without re-subscribing
   use `useEffectEvent`; data fetched in an effect sets state from a deferred
@@ -196,4 +196,4 @@ git add apps/windows/tauri/gen/schemas/
 
 ## Git
 
-Use Conventional Commits: `feat: …`, `fix: …`, `refactor: …`, etc.
+Use Conventional Commits: `feat: …`, `fix: …`, `refactor: …`, etc. The `.husky/commit-msg` hook checks this.

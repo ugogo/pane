@@ -50,11 +50,11 @@ Rust, TanStack Query, and the strict lint rules.
 
 ### Things that look on, but are off
 
-| #   | Finding                                                                                                                                                                                                                                      | Confidence |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| O1  | **React Compiler does not run on Windows.** `vite.config.ts` passes its preset as a plain Vite plugin, which does nothing; it needs `@rolldown/plugin-babel`. The lint rules still forbid manual memoization, so nothing is memoized at all. | Confirmed  |
-| O2  | **CI ran no tests.** The Rust tests were never run, nor compiled. Fixed alongside this plan; the frontend still has none.                                                                                                                    | Confirmed  |
-| O3  | **The commit message hook never runs.** It lives in `.githooks`; Husky points Git at `.husky/_`.                                                                                                                                             | Read       |
+| #   | Finding                                                                                                                                                                                                                                                                                                         | Confidence |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| O1  | **React Compiler does not run on Windows.** `vite.config.ts` passes its preset as a plain Vite plugin, which does nothing; it needs `@rolldown/plugin-babel`. The lint rules still forbid manual memoization, so nothing is memoized at all. Fixed: it runs, and a component it cannot compile fails the build. | Confirmed  |
+| O2  | **CI ran no tests.** The Rust tests were never run, nor compiled. Fixed: both the Rust and the frontend tests run.                                                                                                                                                                                              | Confirmed  |
+| O3  | **The commit message hook never runs.** It lives in `.githooks`; Husky points Git at `.husky/_`. Fixed: it moved to `.husky`.                                                                                                                                                                                   | Read       |
 
 ### Structure that makes changes expensive
 
@@ -107,8 +107,9 @@ one pull request.
 2. ~~Frontend tests: Playwright against the built app with a fake Rust backend,
    comparing screenshots of 14 views.~~ Done. Vitest joins with the first pure
    logic to test, in phase 4.
-3. Turn React Compiler on, then check that the built chunks contain its output.
-4. Fix or remove the commit message hook.
+3. ~~Turn React Compiler on, then check that the built chunks contain its output.~~
+   Done.
+4. ~~Fix or remove the commit message hook.~~ Done.
 
 _Done when:_ a broken screen, a failing Rust test or a disabled compiler turns CI
 red.

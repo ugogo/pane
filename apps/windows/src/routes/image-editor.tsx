@@ -1213,6 +1213,34 @@ async function rasterizeEdit(
   return dataUrl;
 }
 
+async function saveEdit(
+  sessionId: number,
+  src: string,
+  base: Dimensions,
+  crop: Rect,
+  annotations: Annotation[],
+  padding: number,
+  background: string | null,
+) {
+  // The background only shows in the padding margin, so a gradient with no
+  // padding has no visible effect — a plain crop can still take the fast path.
+  if (annotations.length === 0 && paddingPx(padding) <= 0) {
+    await commitLatestCaptureEdit(sessionId, crop.x, crop.y, crop.w, crop.h);
+    return;
+  }
+
+  const dataUrl = await rasterizeEdit(
+    src,
+    base,
+    crop,
+    annotations,
+    padding,
+    gradientById(background),
+  );
+
+  await Promise.all([replaceLatestCaptureWithEdit(dataUrl), hideImageEditor()]);
+}
+
 function ImageEditorPage() {
   const [state, dispatch] = useReducer(editorReducer, initialEditorState);
   const {
@@ -1351,31 +1379,15 @@ function ImageEditorPage() {
     }
     dispatch({ type: 'save-start' });
     try {
-      // The background only shows in the padding margin, so a gradient with no
-      // padding has no visible effect — a plain crop can still take the fast path.
-      const hasBackground = paddingPx(padding) > 0;
-      if (annotations.length === 0 && !hasBackground) {
-        await commitLatestCaptureEdit(
-          sessionId,
-          crop.x,
-          crop.y,
-          crop.w,
-          crop.h,
-        );
-      } else {
-        const dataUrl = await rasterizeEdit(
-          src,
-          base,
-          crop,
-          annotations,
-          padding,
-          gradientById(background),
-        );
-        await Promise.all([
-          replaceLatestCaptureWithEdit(dataUrl),
-          hideImageEditor(),
-        ]);
-      }
+      await saveEdit(
+        sessionId,
+        src,
+        base,
+        crop,
+        annotations,
+        padding,
+        background,
+      );
       dispatch({ type: 'save-success' });
     } catch (e) {
       dispatch({ type: 'save-error', error: String(e) });
@@ -2208,37 +2220,40 @@ function useZoomPan(
     apply(zoom, { x: pan.x + dx, y: pan.y + dy });
   }
 
+  const onWheel = useEffectEvent((e: WheelEvent) => {
+    const { zoom, pan } = viewRef.current;
+    if (e.ctrlKey || e.metaKey) {
+      const wrapper = wrapperRef.current;
+      if (!wrapper) return;
+      e.preventDefault();
+      const next = clamp(
+        zoom * Math.exp(-e.deltaY * ZOOM_WHEEL_SENSITIVITY),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      if (next === zoom) return;
+      // Keep the point under the cursor fixed (transform-origin is top-left).
+      const rect = wrapper.getBoundingClientRect();
+      const k = 1 - next / zoom;
+      apply(next, {
+        x: pan.x + (e.clientX - rect.left) * k,
+        y: pan.y + (e.clientY - rect.top) * k,
+      });
+    } else if (zoom > 1) {
+      e.preventDefault();
+      apply(zoom, { x: pan.x - e.deltaX, y: pan.y - e.deltaY });
+    }
+  });
+
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    function onWheel(e: WheelEvent) {
-      const { zoom, pan } = viewRef.current;
-      if (e.ctrlKey || e.metaKey) {
-        const wrapper = wrapperRef.current;
-        if (!wrapper) return;
-        e.preventDefault();
-        const next = clamp(
-          zoom * Math.exp(-e.deltaY * ZOOM_WHEEL_SENSITIVITY),
-          MIN_ZOOM,
-          MAX_ZOOM,
-        );
-        if (next === zoom) return;
-        // Keep the point under the cursor fixed (transform-origin is top-left).
-        const rect = wrapper.getBoundingClientRect();
-        const k = 1 - next / zoom;
-        apply(next, {
-          x: pan.x + (e.clientX - rect.left) * k,
-          y: pan.y + (e.clientY - rect.top) * k,
-        });
-      } else if (zoom > 1) {
-        e.preventDefault();
-        apply(zoom, { x: pan.x - e.deltaX, y: pan.y - e.deltaY });
-      }
-    }
+
     // Not passive: the handler calls preventDefault to own zoom and pan.
-    stage.addEventListener('wheel', onWheel, { passive: false });
-    return () => stage.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- handler reads viewRef + stable setters
+    const listener = (e: WheelEvent) => onWheel(e);
+    stage.addEventListener('wheel', listener, { passive: false });
+
+    return () => stage.removeEventListener('wheel', listener);
   }, [stageRef, wrapperRef]);
 
   return { zoom: view.zoom, pan: view.pan, reset, panBy };

@@ -32,6 +32,18 @@ function rectFrom(
   return { x, y, w, h };
 }
 
+/** From CSS pixels in this window to physical pixels on the screen. */
+function toScreen(rect: Rect, [originX, originY]: [number, number]): Rect {
+  const dpr = window.devicePixelRatio || 1;
+
+  return {
+    x: Math.round(originX + rect.x * dpr),
+    y: Math.round(originY + rect.y * dpr),
+    w: Math.max(1, Math.round(rect.w * dpr)),
+    h: Math.max(1, Math.round(rect.h * dpr)),
+  };
+}
+
 function pt(e: React.MouseEvent) {
   return { x: e.clientX, y: e.clientY };
 }
@@ -75,14 +87,8 @@ function AreaSelectorPage() {
     }
     submitting.current = true;
     try {
-      const [originX, originY] = await areaSelectorOrigin();
-      const dpr = window.devicePixelRatio || 1;
-      const sx = Math.round(originX + rect.x * dpr);
-      const sy = Math.round(originY + rect.y * dpr);
-      const sw = Math.max(1, Math.round(rect.w * dpr));
-      const sh = Math.max(1, Math.round(rect.h * dpr));
-
-      await commitRegionCapture(sx, sy, sw, sh);
+      const { x, y, w, h } = toScreen(rect, await areaSelectorOrigin());
+      await commitRegionCapture(x, y, w, h);
     } catch (err) {
       setError(String(err));
       submitting.current = false;
