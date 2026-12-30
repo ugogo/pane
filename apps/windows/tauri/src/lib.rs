@@ -10,7 +10,6 @@ mod services;
 mod settings;
 mod tray;
 
-use commands::ambient::AmbientSync;
 use commands::metrics::StartTime;
 use hardware::LIGHTS;
 use services::lights::{lights, log_failures};
@@ -29,7 +28,6 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(StartTime(boot))
-        .manage(AmbientSync::default())
         .register_asynchronous_uri_scheme_protocol(capture_images::SCHEME, capture_images::respond)
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -62,8 +60,8 @@ pub fn run() {
                 let _ = window.set_theme(Some(tauri::Theme::Dark));
             }
             tray::create(app)?;
-            commands::hotkeys::restore_capture_hotkeys(app.handle());
-            if let Err(e) = power_notify::register(app.handle().clone()) {
+            services::hotkeys::restore(app.handle());
+            if let Err(e) = power_notify::register() {
                 eprintln!("Failed to register power notification: {e}");
             }
             brightness_keys::register(app.handle().clone());

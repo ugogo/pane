@@ -14,10 +14,8 @@ use std::ffi::c_void;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::OnceLock;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
 use windows::core::Result as WResult;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Power::{
@@ -25,14 +23,10 @@ use windows::Win32::System::Power::{
 };
 use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 
-use crate::commands::ambient::{self, AmbientSync};
 use crate::hardware::LIGHTS;
 use crate::platform::dx_light;
 use crate::services::lights::{lights, log_failures};
-
-/// App handle, stashed at registration so the suspend/resume callback (a bare
-/// system-thread callback with no context) can reach managed Tauri state.
-static APP: OnceLock<AppHandle> = OnceLock::new();
+use crate::services::screen_sync;
 
 /// Whether the ambient sync loop was running when we suspended, so resume can
 /// bring it back exactly when it was on before.
@@ -54,14 +48,8 @@ unsafe extern "system" fn on_power_event(
         // after we turn everything off below. Remember whether it was on so
         // resume can restart it. `stop` blocks until the loop has exited (and
         // restored the manual color), so the off writes that follow win.
-        if let Some(app) = APP.get() {
-            let state = app.state::<AmbientSync>();
-            let was_running = state.is_running();
-            AMBIENT_WAS_RUNNING.store(was_running, Ordering::SeqCst);
-            if was_running {
-                ambient::stop(&state);
-            }
-        }
+        AMBIENT_WAS_RUNNING.store(screen_sync::is_running(), Ordering::SeqCst);
+        screen_sync::stop();
 
         // Turn the DX Light strip off synchronously on this thread, before the
         // async sweep below. As the system heads into suspend the tokio runtime
@@ -96,10 +84,10 @@ unsafe extern "system" fn on_power_event(
             // Bring screen-sync back if it was on before sleep. restore_all
             // above repainted the manual color; the loop takes over from there.
             if AMBIENT_WAS_RUNNING.swap(false, Ordering::SeqCst) {
-                if let Some(app) = APP.get() {
-                    if let Err(e) = ambient::restart_from_persisted(&app.state::<AmbientSync>()) {
-                        eprintln!("[wake] failed to restart ambient sync: {e}");
-                    }
+                let start = || screen_sync::start(screen_sync::saved_settings());
+
+                if let Err(e) = LIGHTS.run(start).await {
+                    eprintln!("[wake] failed to restart screen sync: {e}");
                 }
             }
         });
@@ -108,10 +96,8 @@ unsafe extern "system" fn on_power_event(
 }
 
 /// Register the callback. Safe to call once during app setup; subsequent
-/// calls would just leak more handles without functional effect. The app handle
-/// is stashed so the callback can stop/restart ambient sync across sleep.
-pub fn register(app: AppHandle) -> WResult<()> {
-    let _ = APP.set(app);
+/// calls would just leak more handles without functional effect.
+pub fn register() -> WResult<()> {
     // The params struct + the registration handle must live for the lifetime
     // of the process. We leak them deliberately — there is no clean shutdown
     // path here, and `PowerUnregisterSuspendResumeNotification` would only

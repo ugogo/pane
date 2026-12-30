@@ -158,7 +158,7 @@ Each item below is a capability the production app depends on.
 - [ ] 🔲 Multi-display capture (correct DPI handling on mixed-DPI setups)
 - [ ] 🔲 Screen recording / GIF (not currently a Tauri crate — may need FFmpeg subprocess)
 - [x] ✅ Floating preview window after capture — `always_on_top: true`, undecorated, draggable title bar, sized to fit aspect ratio (verified: `isAlwaysOnTop()` returns true on the `capture-preview` window).
-  - ⚠️ First-create slide-in animation still inconsistent — see `.claude/handoff-preview-slide.md`. Reuse path and CSS card slide work; OS-level first-show tween may be masked by WebView2 first-paint delay.
+  - ✅ First-create slide-in animation: fixed later. Only the card moves, with CSS, once its image has loaded.
 
 ### Global hotkeys
 
@@ -381,5 +381,5 @@ The migration from WinUI 3 → Tauri is **done** — the WinUI stack was dropped
 
 ### Optional backlog (polish — pick up only if it bites)
 
-7. **First-create preview slide animation** — cosmetic inconsistency on the capture preview's first show. See `.claude/handoff-preview-slide.md`.
+7. ~~**First-create preview slide animation** — cosmetic inconsistency on the capture preview's first show.~~ Fixed later.
 8. **Multi-display / DPI** — region capture + overlay on a _mixed-DPI_ multi-monitor setup. Near-zero risk on single-monitor / uniform-DPI; only worth testing if such a setup is in use.
