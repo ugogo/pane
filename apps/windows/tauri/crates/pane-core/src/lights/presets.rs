@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::presets::{clean_name, Named};
+use crate::{Error, ErrorCode, Result};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +35,7 @@ impl Named for Preset {
 impl Preset {
     /// Trim the texts and bring the brightness into range. Fails on an empty
     /// name or light key.
-    pub fn validated(self) -> Result<Self, String> {
+    pub fn validated(self) -> Result<Self> {
         let name = clean_name(&self.name)?;
 
         let targets = self
@@ -48,11 +49,14 @@ impl Preset {
 }
 
 impl Target {
-    fn validated(self) -> Result<Self, String> {
+    fn validated(self) -> Result<Self> {
         let key = self.key.trim().to_string();
 
         if key.is_empty() {
-            return Err("preset target key cannot be empty".into());
+            return Err(Error::new(
+                ErrorCode::InvalidInput,
+                "preset target key cannot be empty",
+            ));
         }
 
         let brightness = if self.brightness.is_finite() {

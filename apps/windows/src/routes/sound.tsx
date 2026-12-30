@@ -39,6 +39,7 @@ import { cn } from '@/lib/cn';
 import { useActionStatus } from '@/lib/use-action-status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { useTauriEvent } from '@/lib/use-tauri-event';
+import { formatAppError } from '@/lib/format-app-error';
 
 type Kind = 'output' | 'input';
 
@@ -116,7 +117,7 @@ function SoundPage() {
       setDefaultFor[kind](id),
     onMutate: () => status.clear(),
     onSuccess: () => void soundQuery.refetch(),
-    onError: (err) => status.set('fail', String(err)),
+    onError: (err) => status.set('fail', formatAppError(err)),
   });
 
   const busy = soundQuery.isFetching || selectDevice.isPending;
@@ -126,7 +127,7 @@ function SoundPage() {
     patchVolume(kind, { volume: percent / 100, muted: cur?.muted ?? false });
     schedule(kind, () => {
       void setVolumeFor[kind](percent / 100).catch((e) =>
-        status.set('fail', String(e)),
+        status.set('fail', formatAppError(e)),
       );
     });
   }
@@ -136,7 +137,9 @@ function SoundPage() {
     if (!cur) return;
     const muted = !cur.muted;
     patchVolume(kind, { ...cur, muted });
-    void setMuteFor[kind](muted).catch((e) => status.set('fail', String(e)));
+    void setMuteFor[kind](muted).catch((e) =>
+      status.set('fail', formatAppError(e)),
+    );
   }
 
   function onSelectDevice(kind: Kind, id: string) {
@@ -158,7 +161,7 @@ function SoundPage() {
     return <PageSpinner />;
   }
 
-  const queryError = soundQuery.isError ? String(soundQuery.error) : '';
+  const queryError = soundQuery.isError ? formatAppError(soundQuery.error) : '';
   const scanStatus = status.message
     ? status.status
     : queryError

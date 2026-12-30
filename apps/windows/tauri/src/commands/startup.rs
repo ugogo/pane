@@ -1,3 +1,4 @@
+use pane_core::{Error, Result};
 use serde::Serialize;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -17,7 +18,7 @@ fn format_run_value(exe: &std::path::Path) -> String {
 }
 
 #[tauri::command]
-pub fn set_run_at_startup(enabled: bool) -> Result<StartupResult, String> {
+pub fn set_run_at_startup(enabled: bool) -> Result<StartupResult> {
     apply(enabled)?;
     Ok(StartupResult {
         enabled,
@@ -30,21 +31,21 @@ pub fn set_run_at_startup(enabled: bool) -> Result<StartupResult, String> {
 }
 
 #[tauri::command]
-pub fn get_run_at_startup() -> Result<bool, String> {
+pub fn get_run_at_startup() -> Result<bool> {
     is_enabled()
 }
 
 #[cfg(windows)]
-fn apply(enabled: bool) -> Result<(), String> {
+fn apply(enabled: bool) -> Result<()> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (key, _) = hkcu.create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
+    let (key, _) = hkcu.create_subkey(RUN_KEY).map_err(Error::failed)?;
 
     if enabled {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = std::env::current_exe().map_err(Error::failed)?;
         key.set_value(RUN_VALUE_NAME, &format_run_value(&exe))
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::failed)?;
     } else {
         // Ignore "not found" — deleting a non-existent value is a no-op.
         let _ = key.delete_value(RUN_VALUE_NAME);
@@ -54,21 +55,21 @@ fn apply(enabled: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn is_enabled() -> Result<bool, String> {
+fn is_enabled() -> Result<bool> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let key = hkcu.open_subkey(RUN_KEY).map_err(|e| e.to_string())?;
+    let key = hkcu.open_subkey(RUN_KEY).map_err(Error::failed)?;
     Ok(key.get_value::<String, _>(RUN_VALUE_NAME).is_ok())
 }
 
 #[cfg(not(windows))]
-fn apply(_enabled: bool) -> Result<(), String> {
+fn apply(_enabled: bool) -> Result<()> {
     Err("Startup registry probe is only implemented on Windows.".into())
 }
 
 #[cfg(not(windows))]
-fn is_enabled() -> Result<bool, String> {
+fn is_enabled() -> Result<bool> {
     Err("Startup registry probe is only implemented on Windows.".into())
 }
 

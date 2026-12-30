@@ -16,6 +16,7 @@
 //! device path contains "mi_00" (case-insensitive), falling back to the
 //! first match otherwise.
 
+use pane_core::{Error, ErrorCode, Result};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use hidapi::HidApi;
@@ -105,7 +106,7 @@ fn zones_payload(colors: &[(u8, u8, u8)]) -> Vec<u8> {
 /// handle alive for the duration of the loop instead of re-enumerating HID on
 /// every frame. Note: the returned handle is only valid while the `HidApi`
 /// passed in stays alive, so callers must keep `api` in scope.
-pub(crate) fn open_device(api: &HidApi) -> Result<hidapi::HidDevice, String> {
+pub(crate) fn open_device(api: &HidApi) -> Result<hidapi::HidDevice> {
     let mut candidate: Option<&hidapi::DeviceInfo> = None;
     let mut preferred: Option<&hidapi::DeviceInfo> = None;
     for d in api.device_list() {
@@ -120,17 +121,18 @@ pub(crate) fn open_device(api: &HidApi) -> Result<hidapi::HidDevice, String> {
             }
         }
     }
-    let dev = preferred
-        .or(candidate)
-        .ok_or_else(|| format!("DX Light strip not found ({:04X}:{:04X}).", VID, PID))?;
+    let dev = preferred.or(candidate).ok_or_else(|| {
+        let message = format!("DX Light strip not found ({VID:04X}:{PID:04X}).");
+        Error::new(ErrorCode::NotConnected, message)
+    })?;
     api.open_path(dev.path())
-        .map_err(|e| format!("Failed to open DX Light HID path: {e}"))
+        .map_err(|e| format!("Failed to open DX Light HID path: {e}").into())
 }
 
 /// Write a protocol packet as HID OUTPUT reports (not feature reports).
 /// hidapi's `write` prepends report id 0x00 when the first byte is 0, so we
 /// pre-pend it explicitly and let hidapi pass the buffer through unchanged.
-fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<(), String> {
+fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<()> {
     // Most Robobloq packets fit comfortably under 64 bytes (their max
     // section payload is ~16 bytes). We pad to 65 (report id + 64) which is
     // the standard HID full-speed interrupt-out report size.
@@ -141,7 +143,8 @@ fn write_packet(handle: &hidapi::HidDevice, packet: &[u8]) -> Result<(), String>
             "DX Light packet too large for HID report ({} > {} bytes).",
             packet.len(),
             REPORT_SIZE - 1
-        ));
+        )
+        .into());
     }
     buf[1..1 + packet.len()].copy_from_slice(packet);
     handle
@@ -162,8 +165,8 @@ pub struct DxLightPresence {
     pub product_id: u16,
 }
 
-pub(crate) fn find_dx_light() -> Result<DxLightPresence, String> {
-    let api = HidApi::new().map_err(|e| e.to_string())?;
+pub(crate) fn find_dx_light() -> Result<DxLightPresence> {
+    let api = HidApi::new().map_err(Error::failed)?;
     let present = api
         .device_list()
         .any(|d| d.vendor_id() == VID && d.product_id() == PID);
@@ -175,7 +178,7 @@ pub(crate) fn find_dx_light() -> Result<DxLightPresence, String> {
 }
 
 #[tauri::command]
-pub async fn detect_dx_light() -> Result<DxLightPresence, String> {
+pub async fn detect_dx_light() -> Result<DxLightPresence> {
     LIGHTS.run(find_dx_light).await
 }
 
@@ -183,14 +186,14 @@ pub async fn detect_dx_light() -> Result<DxLightPresence, String> {
 /// Brightness is sent as a separate `SetBrightness` packet (Robobloq has a
 /// real brightness register), then color goes via `SetSectionLed`.
 #[tauri::command]
-pub async fn apply_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+pub async fn apply_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
     LIGHTS
         .run(move || apply_dx_light_inner(r, g, b, brightness))
         .await
 }
 
 /// Hardware write + state record, for jobs and background threads.
-pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
     write_dx_light(r, g, b, brightness)?;
     crate::commands::light_state::record(
         "dxlight",
@@ -206,8 +209,8 @@ pub(crate) fn apply_dx_light_inner(r: u8, g: u8, b: u8, brightness: f64) -> Resu
     Ok(())
 }
 
-pub(crate) fn write_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
-    let api = HidApi::new().map_err(|e| e.to_string())?;
+pub(crate) fn write_dx_light(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
+    let api = HidApi::new().map_err(Error::failed)?;
     let handle = open_device(&api)?;
     write_color(&handle, r, g, b, brightness)
 }
@@ -222,7 +225,7 @@ pub(crate) fn write_color(
     g: u8,
     b: u8,
     brightness: f64,
-) -> Result<(), String> {
+) -> Result<()> {
     write_brightness(handle, brightness)?;
     write_zones(handle, &[(r, g, b)])
 }
@@ -230,7 +233,7 @@ pub(crate) fn write_color(
 /// Set just the brightness register on an already-open handle. The ambient loop
 /// keeps this separate from the color write so it can resend brightness only
 /// when the slider actually moves, halving HID traffic at high frame rates.
-pub(crate) fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> Result<(), String> {
+pub(crate) fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> Result<()> {
     let scale = brightness.clamp(0.0, 1.0);
     // Map 0..1 -> 5..255 so the device never receives below-minimum values
     // (firmware treats those as off).
@@ -244,27 +247,24 @@ pub(crate) fn write_brightness(handle: &hidapi::HidDevice, brightness: f64) -> R
 
 /// Paint the strip with one segment per color (left → right), in a single
 /// `SetSectionLed` packet. One color fills the whole strip.
-pub(crate) fn write_zones(
-    handle: &hidapi::HidDevice,
-    colors: &[(u8, u8, u8)],
-) -> Result<(), String> {
+pub(crate) fn write_zones(handle: &hidapi::HidDevice, colors: &[(u8, u8, u8)]) -> Result<()> {
     let packet = build_packet(ACTION_SET_SECTION_LED, &zones_payload(colors));
     write_packet(handle, &packet)
 }
 
 #[tauri::command]
-pub async fn dx_light_off() -> Result<(), String> {
+pub async fn dx_light_off() -> Result<()> {
     LIGHTS.run(dx_light_off_inner).await
 }
 
-pub(crate) fn dx_light_off_inner() -> Result<(), String> {
+pub(crate) fn dx_light_off_inner() -> Result<()> {
     write_dx_light_off()?;
     crate::commands::light_state::record_off("dxlight");
     Ok(())
 }
 
-pub(crate) fn write_dx_light_off() -> Result<(), String> {
-    let api = HidApi::new().map_err(|e| e.to_string())?;
+pub(crate) fn write_dx_light_off() -> Result<()> {
+    let api = HidApi::new().map_err(Error::failed)?;
     let handle = open_device(&api)?;
     let packet = build_packet(ACTION_TURN_OFF_LIGHT, &[]);
     write_packet(&handle, &packet)?;

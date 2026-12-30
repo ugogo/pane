@@ -12,6 +12,7 @@
 //! Storage: `lights.json`, see [`pane_core::settings`].
 
 use pane_core::lights::{LightState, LightStates};
+use pane_core::Result;
 use std::collections::HashSet;
 
 use crate::hardware::LIGHTS;
@@ -43,7 +44,7 @@ pub fn snapshot() -> LightStates {
 /// Each apply is best-effort: a device that's disconnected at restore time
 /// just logs an error and we move on. A subsequent manual Apply or another
 /// wake cycle will retry.
-pub async fn restore_all() -> Vec<(String, Result<(), String>)> {
+pub async fn restore_all() -> Vec<(String, Result<()>)> {
     use crate::commands::{dx_light, dynamic_lighting, lighting};
 
     let states = snapshot();
@@ -69,7 +70,7 @@ pub async fn restore_all() -> Vec<(String, Result<(), String>)> {
                 dx_light::dx_light_off_inner()
             }
         } else {
-            Err(format!("Unknown light kind for key '{key}'"))
+            Err(format!("Unknown light kind for key '{key}'").into())
         };
 
         results.push((key, outcome));
@@ -80,7 +81,7 @@ pub async fn restore_all() -> Vec<(String, Result<(), String>)> {
 
 /// Temporarily turn off all known lights before system sleep without changing
 /// persisted user intent. Wake restore uses the saved state to bring them back.
-pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
+pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<()>)> {
     use crate::commands::{dx_light, dynamic_lighting, lighting};
 
     let mut keys: HashSet<String> = snapshot().keys().cloned().collect();
@@ -126,7 +127,7 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
         } else if key == "dxlight" {
             dx_light::write_dx_light_off()
         } else {
-            Err(format!("Unknown light kind for key '{key}'"))
+            Err(format!("Unknown light kind for key '{key}'").into())
         };
 
         results.push((key, outcome));
@@ -138,27 +139,27 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
 // ── Tauri commands ────────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn get_light_states() -> Result<LightStates, String> {
+pub async fn get_light_states() -> Result<LightStates> {
     LIGHTS.run(|| Ok(snapshot())).await
 }
 
 /// Manual restore — useful for a "Restore" button or for debugging the
 /// wake-from-sleep path without actually sleeping the machine.
 #[tauri::command]
-pub async fn restore_all_lights() -> Result<Vec<(String, Option<String>)>, String> {
+pub async fn restore_all_lights() -> Result<Vec<(String, Option<String>)>> {
     Ok(restore_all()
         .await
         .into_iter()
-        .map(|(k, r)| (k, r.err()))
+        .map(|(k, r)| (k, r.err().map(|e| e.message)))
         .collect())
 }
 
 /// Manual probe for the suspend path without putting the machine to sleep.
 #[tauri::command]
-pub async fn turn_all_lights_off_for_sleep() -> Result<Vec<(String, Option<String>)>, String> {
+pub async fn turn_all_lights_off_for_sleep() -> Result<Vec<(String, Option<String>)>> {
     Ok(turn_all_off_for_sleep()
         .await
         .into_iter()
-        .map(|(k, r)| (k, r.err()))
+        .map(|(k, r)| (k, r.err().map(|e| e.message)))
         .collect())
 }

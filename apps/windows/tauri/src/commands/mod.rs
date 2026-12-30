@@ -1,3 +1,4 @@
+use pane_core::{Error, ErrorCode};
 use tauri::ipc::Invoke;
 use tauri::Wry;
 
@@ -64,7 +65,9 @@ pub fn restrict_to_owner(
         }
 
         let error = format!("Command '{command}' is not permitted from window '{window}'.");
-        invoke.resolver.reject(error);
+        invoke
+            .resolver
+            .reject(Error::new(ErrorCode::NotAllowed, error));
         true
     }
 }

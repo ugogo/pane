@@ -12,6 +12,7 @@
 //! capture API, so it reads black here too — an acceptable limit for an ambient
 //! light.
 
+use pane_core::Result;
 use windows::core::Interface;
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
@@ -54,7 +55,7 @@ pub enum Frame {
 
 impl DesktopDuplicator {
     /// Open a duplication session for the primary monitor.
-    pub fn new() -> Result<Self, String> {
+    pub fn new() -> Result<Self> {
         unsafe {
             let mut device: Option<ID3D11Device> = None;
             let mut context: Option<ID3D11DeviceContext> = None;
@@ -97,7 +98,7 @@ impl DesktopDuplicator {
         &mut self,
         timeout_ms: u32,
         f: impl FnOnce(&[u8], u32, u32, u32),
-    ) -> Result<Frame, String> {
+    ) -> Result<Frame> {
         unsafe {
             // Release the previous frame before acquiring the next.
             if self.holding_frame {
@@ -114,7 +115,7 @@ impl DesktopDuplicator {
                 Ok(()) => {}
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(Frame::Unchanged),
                 Err(e) if e.code() == DXGI_ERROR_ACCESS_LOST => {
-                    return Err(format!("duplication access lost: {e}"))
+                    return Err(format!("duplication access lost: {e}").into())
                 }
                 // A GPU reset (TDR timeout, driver update, sleep/resume, hybrid-GPU
                 // switch) removes the device with 0x887A0005 / 0x887A0007. It's
@@ -126,9 +127,9 @@ impl DesktopDuplicator {
                         || e.code() == DXGI_ERROR_DEVICE_RESET =>
                 {
                     let reason = self.device.GetDeviceRemovedReason();
-                    return Err(format!("GPU device removed ({e}); reason: {reason:?}"));
+                    return Err(format!("GPU device removed ({e}); reason: {reason:?}").into());
                 }
-                Err(e) => return Err(format!("AcquireNextFrame failed: {e}")),
+                Err(e) => return Err(format!("AcquireNextFrame failed: {e}").into()),
             }
             self.holding_frame = true;
 
@@ -141,7 +142,7 @@ impl DesktopDuplicator {
             if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
                 // HDR outputs hand back a float format; bail so the caller can
                 // fall back to xcap rather than misread the pixels.
-                return Err(format!("unsupported capture format {:?}", desc.Format));
+                return Err(format!("unsupported capture format {:?}", desc.Format).into());
             }
 
             self.ensure_staging(desc.Width, desc.Height)?;
@@ -164,7 +165,7 @@ impl DesktopDuplicator {
     }
 
     /// Ensure the staging texture matches the frame's dimensions.
-    fn ensure_staging(&mut self, width: u32, height: u32) -> Result<(), String> {
+    fn ensure_staging(&mut self, width: u32, height: u32) -> Result<()> {
         if let Some((_, w, h)) = &self.staging {
             if *w == width && *h == height {
                 return Ok(());
@@ -209,7 +210,7 @@ impl Drop for DesktopDuplicator {
 
 /// Find the DXGI output (`IDXGIOutput1`) for the primary monitor on the same
 /// adapter as `device`, so the duplication shares the device.
-fn primary_output(device: &ID3D11Device) -> Result<IDXGIOutput1, String> {
+fn primary_output(device: &ID3D11Device) -> Result<IDXGIOutput1> {
     unsafe {
         let primary = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
         let dxgi_device: IDXGIDevice = device
@@ -235,6 +236,6 @@ fn primary_output(device: &ID3D11Device) -> Result<IDXGIOutput1, String> {
         }
         // Primary wasn't on this adapter (e.g. a hybrid-GPU laptop); fall back to
         // the adapter's first output rather than failing outright.
-        first.ok_or_else(|| "no DXGI outputs found on the primary adapter".to_string())
+        first.ok_or_else(|| "no DXGI outputs found on the primary adapter".into())
     }
 }

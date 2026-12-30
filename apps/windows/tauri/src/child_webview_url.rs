@@ -7,6 +7,7 @@
 //! route only run on `/`. Inheriting `/capture` + `?view=…` opens the dashboard
 //! shell in the child window.
 
+use pane_core::{Error, Result};
 use tauri::{AppHandle, Manager, WebviewUrl};
 
 /// Frontend paths for secondary child windows. Keep in sync with the route files
@@ -28,11 +29,11 @@ fn normalize_route_path(route_path: &str) -> String {
 }
 
 /// Base URL of the main webview with `route_path` as the pathname and no query.
-pub fn route_url(app: &AppHandle, route_path: &str) -> Result<tauri::Url, String> {
+pub fn route_url(app: &AppHandle, route_path: &str) -> Result<tauri::Url> {
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window missing.".to_string())?;
-    let mut url = main.url().map_err(|e| e.to_string())?;
+    let mut url = main.url().map_err(Error::failed)?;
     url.set_path(&normalize_route_path(route_path));
     url.set_query(None);
     Ok(url)
@@ -43,7 +44,7 @@ pub fn route_url_with_query(
     app: &AppHandle,
     route_path: &str,
     query: &[(&str, &str)],
-) -> Result<tauri::Url, String> {
+) -> Result<tauri::Url> {
     let mut url = route_url(app, route_path)?;
     if query.is_empty() {
         return Ok(url);
@@ -59,6 +60,6 @@ pub fn route_url_with_query(
 }
 
 /// [`route_url`] wrapped for [`WebviewWindowBuilder::new`].
-pub fn webview_url(app: &AppHandle, route_path: &str) -> Result<WebviewUrl, String> {
+pub fn webview_url(app: &AppHandle, route_path: &str) -> Result<WebviewUrl> {
     route_url(app, route_path).map(WebviewUrl::External)
 }

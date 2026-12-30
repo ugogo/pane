@@ -1,4 +1,5 @@
 use pane_core::lights::LightState;
+use pane_core::{Error, Result};
 use serde::Serialize;
 use windows::core::HSTRING;
 use windows::Devices::Enumeration::DeviceInformation;
@@ -98,7 +99,7 @@ fn fmt_purposes(p: LampPurposes) -> String {
 }
 
 #[cfg(windows)]
-fn current_package_full_name() -> Result<Option<String>, String> {
+fn current_package_full_name() -> Result<Option<String>> {
     use windows_sys::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
     use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 
@@ -108,17 +109,15 @@ fn current_package_full_name() -> Result<Option<String>, String> {
         return Ok(None);
     }
     if len == 0 {
-        return Err(format!(
-            "GetCurrentPackageFullName returned {first} with empty length."
-        ));
+        return Err(
+            format!("GetCurrentPackageFullName returned {first} with empty length.").into(),
+        );
     }
 
     let mut buf = vec![0u16; len as usize];
     let second = unsafe { GetCurrentPackageFullName(&mut len, buf.as_mut_ptr()) };
     if second != 0 {
-        return Err(format!(
-            "GetCurrentPackageFullName failed with code {second}."
-        ));
+        return Err(format!("GetCurrentPackageFullName failed with code {second}.").into());
     }
 
     let text_len = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
@@ -126,7 +125,7 @@ fn current_package_full_name() -> Result<Option<String>, String> {
 }
 
 #[cfg(not(windows))]
-fn current_package_full_name() -> Result<Option<String>, String> {
+fn current_package_full_name() -> Result<Option<String>> {
     Ok(None)
 }
 
@@ -148,23 +147,23 @@ pub fn get_dynamic_lighting_status() -> DynamicLightingStatus {
         Err(e) => DynamicLightingStatus {
             can_control: false,
             has_package_identity: false,
-            reason: Some(e),
+            reason: Some(e.message),
         },
     }
 }
 
 #[tauri::command]
-pub async fn list_dynamic_lighting_devices() -> Result<Vec<DynamicLightingDevice>, String> {
-    let selector = LampArray::GetDeviceSelector().map_err(|e| e.to_string())?;
+pub async fn list_dynamic_lighting_devices() -> Result<Vec<DynamicLightingDevice>> {
+    let selector = LampArray::GetDeviceSelector().map_err(Error::failed)?;
     let devices = DeviceInformation::FindAllAsyncAqsFilter(&selector)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .join()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
     let mut out = Vec::new();
     for dev in devices {
-        let id = dev.Id().map_err(|e| e.to_string())?.to_string();
-        let name = dev.Name().map_err(|e| e.to_string())?.to_string();
+        let id = dev.Id().map_err(Error::failed)?.to_string();
+        let name = dev.Name().map_err(Error::failed)?.to_string();
         out.push(DynamicLightingDevice { id, name });
     }
 
@@ -173,26 +172,21 @@ pub async fn list_dynamic_lighting_devices() -> Result<Vec<DynamicLightingDevice
 }
 
 #[tauri::command]
-pub async fn get_dynamic_lighting_info(
-    device_id: String,
-) -> Result<DynamicLightingDeviceInfo, String> {
+pub async fn get_dynamic_lighting_info(device_id: String) -> Result<DynamicLightingDeviceInfo> {
     let device_id = HSTRING::from(device_id);
     let lamp_array = LampArray::FromIdAsync(&device_id)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .join()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
-    let is_available = lamp_array.IsAvailable().map_err(|e| e.to_string())?;
-    let is_enabled = lamp_array.IsEnabled().map_err(|e| e.to_string())?;
-    let is_connected = lamp_array.IsConnected().map_err(|e| e.to_string())?;
-    let brightness = lamp_array.BrightnessLevel().map_err(|e| e.to_string())?;
-    let lamp_count = lamp_array.LampCount().map_err(|e| e.to_string())?;
-    let kind = format!(
-        "{:?}",
-        lamp_array.LampArrayKind().map_err(|e| e.to_string())?
-    );
-    let hardware_vendor_id = lamp_array.HardwareVendorId().map_err(|e| e.to_string())?;
-    let hardware_product_id = lamp_array.HardwareProductId().map_err(|e| e.to_string())?;
+    let is_available = lamp_array.IsAvailable().map_err(Error::failed)?;
+    let is_enabled = lamp_array.IsEnabled().map_err(Error::failed)?;
+    let is_connected = lamp_array.IsConnected().map_err(Error::failed)?;
+    let brightness = lamp_array.BrightnessLevel().map_err(Error::failed)?;
+    let lamp_count = lamp_array.LampCount().map_err(Error::failed)?;
+    let kind = format!("{:?}", lamp_array.LampArrayKind().map_err(Error::failed)?);
+    let hardware_vendor_id = lamp_array.HardwareVendorId().map_err(Error::failed)?;
+    let hardware_product_id = lamp_array.HardwareProductId().map_err(Error::failed)?;
 
     Ok(DynamicLightingDeviceInfo {
         is_available,
@@ -207,27 +201,22 @@ pub async fn get_dynamic_lighting_info(
 }
 
 #[tauri::command]
-pub async fn diagnose_dynamic_lighting(
-    device_id: String,
-) -> Result<DynamicLightingDiagnostics, String> {
+pub async fn diagnose_dynamic_lighting(device_id: String) -> Result<DynamicLightingDiagnostics> {
     let device_id = HSTRING::from(device_id);
     let lamp_array = LampArray::FromIdAsync(&device_id)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .join()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
-    let is_available = lamp_array.IsAvailable().map_err(|e| e.to_string())?;
-    let is_enabled = lamp_array.IsEnabled().map_err(|e| e.to_string())?;
-    let is_connected = lamp_array.IsConnected().map_err(|e| e.to_string())?;
-    let brightness = lamp_array.BrightnessLevel().map_err(|e| e.to_string())?;
-    let lamp_count = lamp_array.LampCount().map_err(|e| e.to_string())?;
-    let kind = format!(
-        "{:?}",
-        lamp_array.LampArrayKind().map_err(|e| e.to_string())?
-    );
-    let hardware_vendor_id = lamp_array.HardwareVendorId().map_err(|e| e.to_string())?;
-    let hardware_product_id = lamp_array.HardwareProductId().map_err(|e| e.to_string())?;
-    let min_update_interval = lamp_array.MinUpdateInterval().map_err(|e| e.to_string())?;
+    let is_available = lamp_array.IsAvailable().map_err(Error::failed)?;
+    let is_enabled = lamp_array.IsEnabled().map_err(Error::failed)?;
+    let is_connected = lamp_array.IsConnected().map_err(Error::failed)?;
+    let brightness = lamp_array.BrightnessLevel().map_err(Error::failed)?;
+    let lamp_count = lamp_array.LampCount().map_err(Error::failed)?;
+    let kind = format!("{:?}", lamp_array.LampArrayKind().map_err(Error::failed)?);
+    let hardware_vendor_id = lamp_array.HardwareVendorId().map_err(Error::failed)?;
+    let hardware_product_id = lamp_array.HardwareProductId().map_err(Error::failed)?;
+    let min_update_interval = lamp_array.MinUpdateInterval().map_err(Error::failed)?;
     let min_update_interval_ms = std::time::Duration::from(min_update_interval).as_millis() as i64;
 
     let mut lamps = Vec::new();
@@ -239,8 +228,8 @@ pub async fn diagnose_dynamic_lighting(
     };
 
     for i in 0..lamp_count {
-        let info = lamp_array.GetLampInfo(i).map_err(|e| e.to_string())?;
-        let purposes = info.Purposes().map_err(|e| e.to_string())?;
+        let info = lamp_array.GetLampInfo(i).map_err(Error::failed)?;
+        let purposes = info.Purposes().map_err(Error::failed)?;
         let fixed_color = match info.FixedColor() {
             Ok(reference) => reference.Value().map(fmt_rgb).ok(),
             Err(_) => None,
@@ -253,10 +242,10 @@ pub async fn diagnose_dynamic_lighting(
             purposes: fmt_purposes(purposes),
             fixed_color,
             nearest_supported_color_for_white,
-            red_levels: info.RedLevelCount().map_err(|e| e.to_string())?,
-            green_levels: info.GreenLevelCount().map_err(|e| e.to_string())?,
-            blue_levels: info.BlueLevelCount().map_err(|e| e.to_string())?,
-            gain_levels: info.GainLevelCount().map_err(|e| e.to_string())?,
+            red_levels: info.RedLevelCount().map_err(Error::failed)?,
+            green_levels: info.GreenLevelCount().map_err(Error::failed)?,
+            blue_levels: info.BlueLevelCount().map_err(Error::failed)?,
+            gain_levels: info.GainLevelCount().map_err(Error::failed)?,
         });
     }
 
@@ -281,7 +270,7 @@ pub async fn apply_dynamic_lighting(
     g: u8,
     b: u8,
     brightness: f64,
-) -> Result<DynamicLightingApplyResult, String> {
+) -> Result<DynamicLightingApplyResult> {
     apply_dynamic_lighting_inner(device_id, r, g, b, brightness, true).await
 }
 
@@ -292,7 +281,7 @@ pub(crate) async fn apply_dynamic_lighting_persist(
     g: u8,
     b: u8,
     brightness: f64,
-) -> Result<DynamicLightingApplyResult, String> {
+) -> Result<DynamicLightingApplyResult> {
     apply_dynamic_lighting_inner(device_id, r, g, b, brightness, true).await
 }
 
@@ -302,7 +291,7 @@ pub(crate) async fn write_dynamic_lighting(
     g: u8,
     b: u8,
     brightness: f64,
-) -> Result<DynamicLightingApplyResult, String> {
+) -> Result<DynamicLightingApplyResult> {
     apply_dynamic_lighting_inner(device_id, r, g, b, brightness, false).await
 }
 
@@ -313,20 +302,20 @@ async fn apply_dynamic_lighting_inner(
     b: u8,
     brightness: f64,
     persist: bool,
-) -> Result<DynamicLightingApplyResult, String> {
+) -> Result<DynamicLightingApplyResult> {
     let device_key = format!("dynamic:{device_id}");
     let device_id = HSTRING::from(device_id);
     let lamp_array = LampArray::FromIdAsync(&device_id)
-        .map_err(|e| e.to_string())?
+        .map_err(Error::failed)?
         .join()
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::failed)?;
 
-    if !lamp_array.IsEnabled().map_err(|e| e.to_string())? {
+    if !lamp_array.IsEnabled().map_err(Error::failed)? {
         let _ = lamp_array.SetIsEnabled(true);
     }
 
     let brightness = brightness.clamp(0.0, 1.0);
-    let lamp_count = lamp_array.LampCount().map_err(|e| e.to_string())?;
+    let lamp_count = lamp_array.LampCount().map_err(Error::failed)?;
     let _ = lamp_array.SetBrightnessLevel(brightness);
     let color = Color {
         A: 255,
@@ -392,7 +381,7 @@ async fn apply_dynamic_lighting_inner(
         Err(e) => steps.push(format!("SetColorsForPurposes err: {e} ({:#x})", e.code().0)),
     }
 
-    let is_available_after = lamp_array.IsAvailable().map_err(|e| e.to_string())?;
+    let is_available_after = lamp_array.IsAvailable().map_err(Error::failed)?;
 
     if persist {
         if brightness <= f64::EPSILON {
@@ -437,7 +426,7 @@ async fn apply_dynamic_lighting_inner(
             "{} (available={}, connected={}, lamps={})",
             detail,
             is_available_after,
-            lamp_array.IsConnected().map_err(|e| e.to_string())?,
+            lamp_array.IsConnected().map_err(Error::failed)?,
             lamp_count,
         )
     } else {

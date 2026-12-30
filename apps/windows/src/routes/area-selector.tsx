@@ -9,6 +9,7 @@ import {
   hideAreaSelector,
 } from '@/lib/commands';
 import { overlayControl } from '@/lib/overlay-control';
+import { formatAppError } from '@/lib/format-app-error';
 
 interface Rect {
   x: number;
@@ -90,7 +91,7 @@ function AreaSelectorPage() {
       const { x, y, w, h } = toScreen(rect, await areaSelectorOrigin());
       await commitRegionCapture(x, y, w, h);
     } catch (err) {
-      setError(String(err));
+      setError(formatAppError(err));
       submitting.current = false;
     }
   }

@@ -1,4 +1,5 @@
 use pane_core::lights::LightState;
+use pane_core::{Error, ErrorCode, Result};
 use serde::Serialize;
 
 use crate::hardware::LIGHTS;
@@ -19,8 +20,8 @@ pub struct MsiLightingPresence {
 /// Quick probe — is the MSI Mystic Light HID endpoint reachable right now?
 /// Returns `present=false` if HID enumeration succeeds but the device is
 /// absent. Returns an `Err` only if hidapi itself fails to initialize.
-pub(crate) fn find_msi_lighting() -> Result<MsiLightingPresence, String> {
-    let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
+pub(crate) fn find_msi_lighting() -> Result<MsiLightingPresence> {
+    let api = hidapi::HidApi::new().map_err(Error::failed)?;
     let present = api
         .device_list()
         .any(|d| d.vendor_id() == MSI_VID && d.product_id() == MSI_MYSTIC_LIGHT_PID);
@@ -32,7 +33,7 @@ pub(crate) fn find_msi_lighting() -> Result<MsiLightingPresence, String> {
 }
 
 #[tauri::command]
-pub async fn detect_msi_lighting() -> Result<MsiLightingPresence, String> {
+pub async fn detect_msi_lighting() -> Result<MsiLightingPresence> {
     LIGHTS.run(find_msi_lighting).await
 }
 
@@ -40,14 +41,14 @@ pub async fn detect_msi_lighting() -> Result<MsiLightingPresence, String> {
 /// Brightness is applied by pre-scaling the RGB values (MSI's direct-mode
 /// firmware has no separate brightness register).
 #[tauri::command]
-pub async fn apply_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+pub async fn apply_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
     LIGHTS
         .run(move || apply_msi_lighting_inner(r, g, b, brightness))
         .await
 }
 
 /// Hardware write + state record, for jobs and background threads.
-pub(crate) fn apply_msi_lighting_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+pub(crate) fn apply_msi_lighting_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
     write_msi_lighting(r, g, b, brightness)?;
     // Treat brightness 0 as an explicit off so wake-restore matches intent.
     if brightness <= f64::EPSILON {
@@ -67,7 +68,7 @@ pub(crate) fn apply_msi_lighting_inner(r: u8, g: u8, b: u8, brightness: f64) -> 
     Ok(())
 }
 
-pub(crate) fn write_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+pub(crate) fn write_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result<()> {
     let scale = brightness.clamp(0.0, 1.0);
     let scaled = (
         ((r as f64) * scale).round() as u8,
@@ -77,7 +78,7 @@ pub(crate) fn write_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result
     send_msi_mystic_light_packets(scaled)
 }
 
-fn send_msi_mystic_light_packets(rgb: (u8, u8, u8)) -> Result<(), String> {
+fn send_msi_mystic_light_packets(rgb: (u8, u8, u8)) -> Result<()> {
     // Packet format mirrored from OpenRGB's MSI Mystic Light 761-byte controller.
     // (FeaturePacket_PerLED_761) — report_id 0x51, 240 LEDs, 720 RGB bytes.
     const REPORT_ID: u8 = 0x51;
@@ -105,11 +106,14 @@ fn send_msi_mystic_light_packets(rgb: (u8, u8, u8)) -> Result<(), String> {
         buf
     }
 
-    let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
+    let api = hidapi::HidApi::new().map_err(Error::failed)?;
     let dev = api
         .device_list()
         .find(|d| d.vendor_id() == MSI_VID && d.product_id() == MSI_MYSTIC_LIGHT_PID)
-        .ok_or_else(|| "MSI Mystic Light device not found (0DB0:0076).".to_string())?;
+        .ok_or_else(|| {
+            let message = "MSI Mystic Light device not found (0DB0:0076).";
+            Error::new(ErrorCode::NotConnected, message)
+        })?;
 
     let handle = api
         .open_path(dev.path())

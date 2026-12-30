@@ -1,14 +1,16 @@
 //! Lists of presets that the user saves under a name. Names ignore case.
 
+use crate::{Error, ErrorCode, Result};
+
 pub trait Named {
     fn name(&self) -> &str;
 }
 
-pub fn find<'a, T: Named>(presets: &'a [T], name: &str) -> Result<&'a T, String> {
+pub fn find<'a, T: Named>(presets: &'a [T], name: &str) -> Result<&'a T> {
     presets
         .iter()
         .find(|preset| is_named(*preset, name))
-        .ok_or_else(|| format!("preset '{name}' not found"))
+        .ok_or_else(|| Error::new(ErrorCode::NotFound, format!("preset '{name}' not found")))
 }
 
 /// Replace the preset with the same name, or add a new one at the end.
@@ -27,9 +29,12 @@ pub fn remove<T: Named>(presets: &mut Vec<T>, name: &str) {
 }
 
 /// The name without surrounding spaces, or an error when nothing is left.
-pub fn clean_name(name: &str) -> Result<String, String> {
+pub fn clean_name(name: &str) -> Result<String> {
     match name.trim() {
-        "" => Err("preset name cannot be empty".into()),
+        "" => Err(Error::new(
+            ErrorCode::InvalidInput,
+            "preset name cannot be empty",
+        )),
         name => Ok(name.into()),
     }
 }
@@ -73,8 +78,8 @@ mod tests {
 
         assert_eq!(presets, [Preset("Day", 1)]);
         assert_eq!(
-            find(&presets, "Night"),
-            Err("preset 'Night' not found".into())
+            find(&presets, "Night").unwrap_err().code,
+            ErrorCode::NotFound
         );
     }
 

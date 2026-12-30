@@ -15,6 +15,7 @@
 //! the UI without tearing the loop down. The MSI / Dynamic Lighting targets
 //! remain out of scope here — see the follow-up plan.
 
+use pane_core::{Error, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -138,7 +139,7 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
         // wait itself paces a static screen instead of busy-spinning.
         let timeout_ms = (frame.as_millis() as u32).max(1);
         let mut new_colors: Option<Vec<(u8, u8, u8)>> = None;
-        let mut lost: Option<String> = None;
+        let mut lost: Option<Error> = None;
         match &mut source {
             CaptureSource::Dupl(d) => {
                 if let Err(e) = d.next_frame(timeout_ms, |data, w, h, pitch| {
@@ -169,7 +170,7 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<Settings>>) {
                         now.zones,
                     ));
                 }
-                Err(e) => lost = Some(e.to_string()),
+                Err(e) => lost = Some(Error::failed(e)),
             },
         }
 
@@ -281,7 +282,7 @@ pub async fn start_ambient_sync(
     warmth: Option<f64>,
     zones: Option<usize>,
     fps: Option<u32>,
-) -> Result<(), String> {
+) -> Result<()> {
     let default = Settings::default();
 
     let settings = Settings {
@@ -298,7 +299,7 @@ pub async fn start_ambient_sync(
 }
 
 /// Start the loop. Does nothing if one is already live.
-fn start_with(state: &AmbientSync, settings: Settings) -> Result<(), String> {
+fn start_with(state: &AmbientSync, settings: Settings) -> Result<()> {
     let mut guard = state.0.lock().unwrap();
     // Reap a previous loop that exited on its own (device unplugged, capture
     // error) before deciding whether one is already live.
@@ -336,7 +337,7 @@ fn start_with(state: &AmbientSync, settings: Settings) -> Result<(), String> {
 /// Restart the loop from the persisted settings. Used by the wake handler to
 /// bring screen-sync back after it was stopped for sleep. No-op if a loop is
 /// somehow already live.
-pub(crate) fn restart_from_persisted(state: &AmbientSync) -> Result<(), String> {
+pub(crate) fn restart_from_persisted(state: &AmbientSync) -> Result<()> {
     start_with(state, current_settings())
 }
 
@@ -348,43 +349,37 @@ fn retune(state: &AmbientSync, change: impl FnOnce(&mut Settings)) {
 }
 
 #[tauri::command]
-pub fn set_ambient_brightness(
-    state: tauri::State<'_, AmbientSync>,
-    brightness: f64,
-) -> Result<(), String> {
+pub fn set_ambient_brightness(state: tauri::State<'_, AmbientSync>, brightness: f64) -> Result<()> {
     retune(&state, |settings| settings.brightness = brightness);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_ambient_saturation(
-    state: tauri::State<'_, AmbientSync>,
-    saturation: f64,
-) -> Result<(), String> {
+pub fn set_ambient_saturation(state: tauri::State<'_, AmbientSync>, saturation: f64) -> Result<()> {
     retune(&state, |settings| settings.saturation = saturation);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_ambient_warmth(state: tauri::State<'_, AmbientSync>, warmth: f64) -> Result<(), String> {
+pub fn set_ambient_warmth(state: tauri::State<'_, AmbientSync>, warmth: f64) -> Result<()> {
     retune(&state, |settings| settings.warmth = warmth);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_ambient_zones(state: tauri::State<'_, AmbientSync>, zones: usize) -> Result<(), String> {
+pub fn set_ambient_zones(state: tauri::State<'_, AmbientSync>, zones: usize) -> Result<()> {
     retune(&state, |settings| settings.zones = zones);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_ambient_fps(state: tauri::State<'_, AmbientSync>, fps: u32) -> Result<(), String> {
+pub fn set_ambient_fps(state: tauri::State<'_, AmbientSync>, fps: u32) -> Result<()> {
     retune(&state, |settings| settings.fps = fps);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn stop_ambient_sync(app: AppHandle) -> Result<(), String> {
+pub async fn stop_ambient_sync(app: AppHandle) -> Result<()> {
     LIGHTS
         .run(move || {
             stop(&app.state::<AmbientSync>());
@@ -420,7 +415,7 @@ pub fn get_ambient_settings() -> Settings {
 /// move, so the tuning survives restarts. Independent of whether a loop is
 /// running — the live `set_ambient_*` commands handle retuning an active loop.
 #[tauri::command]
-pub async fn save_ambient_settings(settings: Settings) -> Result<(), String> {
+pub async fn save_ambient_settings(settings: Settings) -> Result<()> {
     let new = settings.sanitized();
 
     LIGHTS

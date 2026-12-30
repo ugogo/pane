@@ -62,7 +62,7 @@ Rust, TanStack Query, and the strict lint rules.
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders. Fixed: one `Settings` struct opens them all from the Roaming folder.  |
 | S2  | Lights are dispatched on strings (`msi`, `dxlight`, `dynamic:…`) in five places. A new device means editing all of them.                                                                         |
-| S3  | Every Rust error is a `String`, so the UI can only print it.                                                                                                                                     |
+| S3  | Every Rust error is a `String`, so the UI can only print it. Fixed: errors carry a code.                                                                                                         |
 | S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset. Window placement is repeated four times. Images cross IPC as base64 text. |
 | S5  | The image editor's types, reducer, geometry, drawing, gestures and views share one file.                                                                                                         |
 | S6  | The preset bar and its handlers are duplicated between lights and display; the module list is duplicated between the shell and the router.                                                       |
@@ -128,7 +128,8 @@ _Done when:_ B1, B2, B3, B4 and B6 are closed.
 2. ~~One store for every settings file, migrating existing files without loss.~~
    Done: `Settings` in `pane-core`, one folder. File formats are unchanged, so
    they need no version number yet.
-3. A typed error with a stable code.
+3. ~~A typed error with a stable code.~~ Done: `pane_core::Error`, which reaches the
+   UI as a `CommandError`.
 4. A `LightDevice` trait and typed ids to replace the string dispatch.
 5. Services for monitors, lights and audio, on top of the existing queues.
 

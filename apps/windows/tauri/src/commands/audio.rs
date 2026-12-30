@@ -12,6 +12,7 @@
 //! queue runs jobs on a thread pool — we can't assume a prior init on the
 //! calling thread. Commands are otherwise stateless, mirroring the rest of the app.
 
+use pane_core::Result;
 use serde::Serialize;
 
 use crate::hardware::AUDIO;
@@ -47,6 +48,7 @@ mod imp {
 
     use super::{AudioDevice, VolumeInfo};
     use core::ffi::c_void;
+    use pane_core::{Error, Result};
     use windows::core::{
         interface, IUnknown, IUnknown_Vtbl, GUID, HRESULT, HSTRING, PCWSTR, PWSTR,
     };
@@ -89,10 +91,6 @@ mod imp {
         unsafe fn SetEndpointVisibility(&self) -> HRESULT;
     }
 
-    fn e2s(e: windows::core::Error) -> String {
-        e.to_string()
-    }
-
     fn init_com() {
         // S_FALSE (already initialised) and RPC_E_CHANGED_MODE (initialised in a
         // different apartment) are both fine for our purposes — ignore the result.
@@ -132,11 +130,11 @@ mod imp {
         propvariant_string(&prop)
     }
 
-    pub fn enumerate(flow: EDataFlow) -> Result<Vec<AudioDevice>, String> {
+    pub fn enumerate(flow: EDataFlow) -> Result<Vec<AudioDevice>> {
         init_com();
         unsafe {
             let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e2s)?;
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(Error::failed)?;
 
             // No default endpoint (e.g. no devices) is not an error — just means
             // nothing is marked as default.
@@ -149,13 +147,13 @@ mod imp {
 
             let collection = enumerator
                 .EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)
-                .map_err(e2s)?;
-            let count = collection.GetCount().map_err(e2s)?;
+                .map_err(Error::failed)?;
+            let count = collection.GetCount().map_err(Error::failed)?;
 
             let mut out = Vec::with_capacity(count as usize);
             for i in 0..count {
-                let device = collection.Item(i).map_err(e2s)?;
-                let id = pwstr_into_string(device.GetId().map_err(e2s)?);
+                let device = collection.Item(i).map_err(Error::failed)?;
+                let id = pwstr_into_string(device.GetId().map_err(Error::failed)?);
                 let name = friendly_name(&device).unwrap_or_else(|| id.clone());
                 let is_default = !default_id.is_empty() && id == default_id;
                 out.push(AudioDevice {
@@ -168,58 +166,64 @@ mod imp {
         }
     }
 
-    pub fn set_default(device_id: &str) -> Result<(), String> {
+    pub fn set_default(device_id: &str) -> Result<()> {
         init_com();
         unsafe {
             let config: IPolicyConfig =
-                CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL).map_err(e2s)?;
+                CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)
+                    .map_err(Error::failed)?;
             // HSTRING is a null-terminated UTF-16 buffer; keep it alive for the calls.
             let wide = HSTRING::from(device_id);
             let id = PCWSTR(wide.as_ptr());
             // Move all three roles so comms apps follow too.
             for role in [eConsole, eMultimedia, eCommunications] {
-                config.SetDefaultEndpoint(id, role).ok().map_err(e2s)?;
+                config
+                    .SetDefaultEndpoint(id, role)
+                    .ok()
+                    .map_err(Error::failed)?;
             }
             Ok(())
         }
     }
 
-    fn endpoint_volume(flow: EDataFlow) -> Result<IAudioEndpointVolume, String> {
+    fn endpoint_volume(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
         init_com();
         unsafe {
             let enumerator: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e2s)?;
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(Error::failed)?;
             let device = enumerator
                 .GetDefaultAudioEndpoint(flow, eConsole)
-                .map_err(e2s)?;
-            let vol: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).map_err(e2s)?;
+                .map_err(Error::failed)?;
+            let vol: IAudioEndpointVolume =
+                device.Activate(CLSCTX_ALL, None).map_err(Error::failed)?;
             Ok(vol)
         }
     }
 
-    pub fn read_volume(flow: EDataFlow) -> Result<VolumeInfo, String> {
+    pub fn read_volume(flow: EDataFlow) -> Result<VolumeInfo> {
         let vol = endpoint_volume(flow)?;
         unsafe {
-            let volume = vol.GetMasterVolumeLevelScalar().map_err(e2s)? as f64;
-            let muted = vol.GetMute().map_err(e2s)?.as_bool();
+            let volume = vol.GetMasterVolumeLevelScalar().map_err(Error::failed)? as f64;
+            let muted = vol.GetMute().map_err(Error::failed)?.as_bool();
             Ok(VolumeInfo { volume, muted })
         }
     }
 
-    pub fn write_volume(flow: EDataFlow, value: f64) -> Result<(), String> {
+    pub fn write_volume(flow: EDataFlow, value: f64) -> Result<()> {
         let vol = endpoint_volume(flow)?;
         let level = value.clamp(0.0, 1.0) as f32;
         unsafe {
             vol.SetMasterVolumeLevelScalar(level, std::ptr::null())
-                .map_err(e2s)?;
+                .map_err(Error::failed)?;
         }
         Ok(())
     }
 
-    pub fn write_mute(flow: EDataFlow, muted: bool) -> Result<(), String> {
+    pub fn write_mute(flow: EDataFlow, muted: bool) -> Result<()> {
         let vol = endpoint_volume(flow)?;
         unsafe {
-            vol.SetMute(muted, std::ptr::null()).map_err(e2s)?;
+            vol.SetMute(muted, std::ptr::null())
+                .map_err(Error::failed)?;
         }
         Ok(())
     }
@@ -462,7 +466,7 @@ mod watch {
 macro_rules! audio_command {
     ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty => $body:expr) => {
         #[tauri::command]
-        pub async fn $name($($arg: $ty),*) -> Result<$ret, String> {
+        pub async fn $name($($arg: $ty),*) -> Result<$ret> {
             AUDIO
                 .run(move || {
                     #[cfg(windows)]
