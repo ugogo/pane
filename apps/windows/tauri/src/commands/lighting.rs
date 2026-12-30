@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use crate::hardware::LIGHTS;
+
 const MSI_VID: u16 = 0x0DB0;
 const MSI_MYSTIC_LIGHT_PID: u16 = 0x0076;
 
@@ -16,8 +18,7 @@ pub struct MsiLightingPresence {
 /// Quick probe — is the MSI Mystic Light HID endpoint reachable right now?
 /// Returns `present=false` if HID enumeration succeeds but the device is
 /// absent. Returns an `Err` only if hidapi itself fails to initialize.
-#[tauri::command]
-pub fn detect_msi_lighting() -> Result<MsiLightingPresence, String> {
+pub(crate) fn find_msi_lighting() -> Result<MsiLightingPresence, String> {
     let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
     let present = api
         .device_list()
@@ -29,23 +30,22 @@ pub fn detect_msi_lighting() -> Result<MsiLightingPresence, String> {
     })
 }
 
+#[tauri::command]
+pub async fn detect_msi_lighting() -> Result<MsiLightingPresence, String> {
+    LIGHTS.run(find_msi_lighting).await
+}
+
 /// Push a solid color to all MSI Mystic Light zones (motherboard ARGB headers).
 /// Brightness is applied by pre-scaling the RGB values (MSI's direct-mode
 /// firmware has no separate brightness register).
 #[tauri::command]
-pub fn apply_msi_lighting(
-    window: tauri::WebviewWindow,
-    r: u8,
-    g: u8,
-    b: u8,
-    brightness: f64,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    apply_msi_lighting_inner(r, g, b, brightness)
+pub async fn apply_msi_lighting(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
+    LIGHTS
+        .run(move || apply_msi_lighting_inner(r, g, b, brightness))
+        .await
 }
 
-/// Hardware write + state record, callable internally (e.g. wake-restore)
-/// without a caller-window check.
+/// Hardware write + state record, for jobs and background threads.
 pub(crate) fn apply_msi_lighting_inner(r: u8, g: u8, b: u8, brightness: f64) -> Result<(), String> {
     write_msi_lighting(r, g, b, brightness)?;
     // Treat brightness 0 as an explicit off so wake-restore matches intent.

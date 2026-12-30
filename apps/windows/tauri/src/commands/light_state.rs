@@ -17,13 +17,15 @@
 //! unit tests) it falls back to the legacy `%LocalAppData%\Pane\lights.json`.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use once_cell::sync::{Lazy, OnceCell};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
+
+use crate::hardware::LIGHTS;
+use crate::store;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,20 +93,15 @@ fn state_path() -> Option<PathBuf> {
 }
 
 fn load_from_disk() -> Option<HashMap<String, LightState>> {
-    let path = state_path()?;
-    let data = fs::read_to_string(&path).ok()?;
-    serde_json::from_str(&data).ok()
+    store::load(&state_path()?)
 }
 
 fn save_to_disk(states: &HashMap<String, LightState>) {
     let Some(path) = state_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(states) {
-        let _ = fs::write(&path, json);
+    if let Err(e) = store::save(&path, states) {
+        eprintln!("[light_state] {e}");
     }
 }
 
@@ -195,7 +192,7 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
         Err(e) => results.push(("dynamic:scan".to_string(), Err(e))),
     }
 
-    match lighting::detect_msi_lighting() {
+    match lighting::find_msi_lighting() {
         Ok(presence) if presence.present => {
             keys.insert("msi".to_string());
         }
@@ -203,7 +200,7 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
         Err(e) => results.push(("msi:scan".to_string(), Err(e))),
     }
 
-    match dx_light::detect_dx_light() {
+    match dx_light::find_dx_light() {
         Ok(presence) if presence.present => {
             keys.insert("dxlight".to_string());
         }
@@ -236,17 +233,14 @@ pub async fn turn_all_off_for_sleep() -> Vec<(String, Result<(), String>)> {
 // ── Tauri commands ────────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn get_light_states() -> HashMap<String, LightState> {
-    snapshot()
+pub async fn get_light_states() -> Result<HashMap<String, LightState>, String> {
+    LIGHTS.run(|| Ok(snapshot())).await
 }
 
 /// Manual restore — useful for a "Restore" button or for debugging the
 /// wake-from-sleep path without actually sleeping the machine.
 #[tauri::command]
-pub async fn restore_all_lights(
-    window: tauri::WebviewWindow,
-) -> Result<Vec<(String, Option<String>)>, String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub async fn restore_all_lights() -> Result<Vec<(String, Option<String>)>, String> {
     Ok(restore_all()
         .await
         .into_iter()
@@ -256,10 +250,7 @@ pub async fn restore_all_lights(
 
 /// Manual probe for the suspend path without putting the machine to sleep.
 #[tauri::command]
-pub async fn turn_all_lights_off_for_sleep(
-    window: tauri::WebviewWindow,
-) -> Result<Vec<(String, Option<String>)>, String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub async fn turn_all_lights_off_for_sleep() -> Result<Vec<(String, Option<String>)>, String> {
     Ok(turn_all_off_for_sleep()
         .await
         .into_iter()

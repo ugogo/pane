@@ -113,6 +113,23 @@ Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection` in
 
 `async fn` is required for any command that creates, closes, or reconfigures a window. Sync commands run on the main thread; `WebviewWindowBuilder::build()` also needs the main thread — you get a silent deadlock, the window appears as `about:blank`, and all subsequent IPC hangs.
 
+### Slow work freezes every window
+
+A plain `fn` command runs on the main thread. A command that talks to a device, encodes an image or may wait must be an `async fn` that hands its work to a queue in `apps/windows/tauri/src/hardware.rs`:
+
+```rust
+#[tauri::command]
+pub async fn dx_light_off() -> Result<(), String> {
+    LIGHTS.run(dx_light_off_inner).await
+}
+```
+
+Keep the hotkey commands synchronous: they hold a lock that the shortcut handler, on the main thread, also takes.
+
+### Which window may call a command
+
+Each command belongs to one window, listed in `owner` in `apps/windows/tauri/src/commands/mod.rs`. Unlisted commands belong to the main window, so add a line there for a command that a popup calls.
+
 ### Child window URLs
 
 `WebviewUrl::App("index.html?view=preview".into())` drops the query string silently. Use `child_webview_url` (`apps/windows/tauri/src/child_webview_url.rs`) so every secondary webview gets a **direct frontend route path** from the main window's origin — never `?view=` on the main pathname (`/capture`):

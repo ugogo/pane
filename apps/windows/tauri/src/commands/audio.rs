@@ -8,11 +8,13 @@
 //! declare that interface by hand below; the only fragile part is matching the
 //! vtable slot order, so `SetDefaultEndpoint` lands at the right offset.
 //!
-//! COM is initialised per call (multithreaded apartment) because Tauri runs
-//! commands on a thread pool — we can't assume a prior init on the calling
-//! thread. Commands are otherwise stateless, mirroring the rest of the app.
+//! COM is initialised per call (multithreaded apartment) because the audio
+//! queue runs jobs on a thread pool — we can't assume a prior init on the
+//! calling thread. Commands are otherwise stateless, mirroring the rest of the app.
 
 use serde::Serialize;
+
+use crate::hardware::AUDIO;
 
 #[cfg(not(windows))]
 const NOT_WINDOWS: &str = "audio control is only implemented on Windows";
@@ -454,27 +456,26 @@ mod watch {
 
 // ── Tauri commands ────────────────────────────────────────────────────────────
 //
-// Every audio command is restricted to the main window, then delegates to
-// `imp::*`. The macro stamps out the window guard + the Windows/non-Windows
-// split so each command reads as a single line of intent.
+// The macro stamps out the queue hand-off + the Windows/non-Windows split so
+// each command reads as a single line of intent.
 
 macro_rules! audio_command {
     ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty => $body:expr) => {
         #[tauri::command]
-        pub fn $name(
-            window: tauri::WebviewWindow,
-            $($arg: $ty),*
-        ) -> Result<$ret, String> {
-            crate::commands::require_window(&window, &["main"])?;
-            #[cfg(windows)]
-            {
-                $body
-            }
-            #[cfg(not(windows))]
-            {
-                $(let _ = $arg;)*
-                Err(NOT_WINDOWS.into())
-            }
+        pub async fn $name($($arg: $ty),*) -> Result<$ret, String> {
+            AUDIO
+                .run(move || {
+                    #[cfg(windows)]
+                    {
+                        $body
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        $(let _ = $arg;)*
+                        Err(NOT_WINDOWS.into())
+                    }
+                })
+                .await
         }
     };
 }

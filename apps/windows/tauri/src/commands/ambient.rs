@@ -15,7 +15,6 @@
 //! the UI without tearing the loop down. The MSI / Dynamic Lighting targets
 //! remain out of scope here — see the follow-up plan.
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,6 +27,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::desktop_duplication::DesktopDuplicator;
 use crate::commands::{capture, dx_light, light_state};
+use crate::hardware::LIGHTS;
+use crate::store;
 
 /// Where ambient frames come from. Desktop Duplication is the fast persistent
 /// path; xcap is the fallback if duplication can't initialize (unusual GPU
@@ -193,22 +194,15 @@ fn settings_path() -> Option<PathBuf> {
 }
 
 fn load_settings() -> Option<AmbientSettings> {
-    let path = settings_path()?;
-    let data = fs::read_to_string(&path).ok()?;
-    serde_json::from_str::<AmbientSettings>(&data)
-        .ok()
-        .map(AmbientSettings::sanitized)
+    store::load(&settings_path()?).map(AmbientSettings::sanitized)
 }
 
 fn persist_settings(settings: &AmbientSettings) {
     let Some(path) = settings_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(settings) {
-        let _ = fs::write(&path, json);
+    if let Err(e) = store::save(&path, settings) {
+        eprintln!("[ambient] {e}");
     }
 }
 
@@ -612,19 +606,25 @@ fn restore_dxlight() {
 }
 
 // ── Tauri commands ────────────────────────────────────────────────────────────
+//
+// The live `set_ambient_*` setters only store a value for the loop to read, so
+// they stay synchronous: that keeps a fast slider drag in order.
 
 #[tauri::command]
-pub fn start_ambient_sync(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, AmbientSync>,
+pub async fn start_ambient_sync(
+    app: AppHandle,
     brightness: f64,
     saturation: Option<f64>,
     warmth: Option<f64>,
     zones: Option<usize>,
     fps: Option<u32>,
 ) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    start_with(&state, brightness, saturation, warmth, zones, fps)
+    LIGHTS
+        .run(move || {
+            let state = app.state::<AmbientSync>();
+            start_with(&state, brightness, saturation, warmth, zones, fps)
+        })
+        .await
 }
 
 /// Spin up the sync loop with explicit settings. Split out from the command so
@@ -720,11 +720,9 @@ pub(crate) fn restart_from_persisted(state: &AmbientSync) -> Result<(), String> 
 /// running.
 #[tauri::command]
 pub fn set_ambient_brightness(
-    window: tauri::WebviewWindow,
     state: tauri::State<'_, AmbientSync>,
     brightness: f64,
 ) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
         *worker.brightness.lock().unwrap() = brightness.clamp(0.0, 1.0);
     }
@@ -735,11 +733,9 @@ pub fn set_ambient_brightness(
 /// nothing is running.
 #[tauri::command]
 pub fn set_ambient_saturation(
-    window: tauri::WebviewWindow,
     state: tauri::State<'_, AmbientSync>,
     saturation: f64,
 ) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
         *worker.saturation.lock().unwrap() = saturation.max(0.0);
     }
@@ -749,12 +745,7 @@ pub fn set_ambient_saturation(
 /// Retune a live loop's white-balance warmth without restarting it. No-op if
 /// nothing is running.
 #[tauri::command]
-pub fn set_ambient_warmth(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, AmbientSync>,
-    warmth: f64,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub fn set_ambient_warmth(state: tauri::State<'_, AmbientSync>, warmth: f64) -> Result<(), String> {
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
         *worker.warmth.lock().unwrap() = warmth.clamp(0.0, WARMTH_MAX);
     }
@@ -764,12 +755,7 @@ pub fn set_ambient_warmth(
 /// Retune a live loop's zone count without restarting it. No-op if nothing is
 /// running.
 #[tauri::command]
-pub fn set_ambient_zones(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, AmbientSync>,
-    zones: usize,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub fn set_ambient_zones(state: tauri::State<'_, AmbientSync>, zones: usize) -> Result<(), String> {
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
         worker
             .zones
@@ -781,12 +767,7 @@ pub fn set_ambient_zones(
 /// Retune a live loop's frame rate without restarting it. No-op if nothing is
 /// running.
 #[tauri::command]
-pub fn set_ambient_fps(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, AmbientSync>,
-    fps: u32,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub fn set_ambient_fps(state: tauri::State<'_, AmbientSync>, fps: u32) -> Result<(), String> {
     if let Some(worker) = state.0.lock().unwrap().as_ref() {
         worker
             .fps
@@ -796,13 +777,13 @@ pub fn set_ambient_fps(
 }
 
 #[tauri::command]
-pub fn stop_ambient_sync(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, AmbientSync>,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    stop(&state);
-    Ok(())
+pub async fn stop_ambient_sync(app: AppHandle) -> Result<(), String> {
+    LIGHTS
+        .run(move || {
+            stop(&app.state::<AmbientSync>());
+            Ok(())
+        })
+        .await
 }
 
 /// Stop the loop and block until the worker thread has finished restoring the
@@ -832,14 +813,14 @@ pub fn get_ambient_settings() -> AmbientSettings {
 /// move, so the tuning survives restarts. Independent of whether a loop is
 /// running — the live `set_ambient_*` commands handle retuning an active loop.
 #[tauri::command]
-pub fn save_ambient_settings(
-    window: tauri::WebviewWindow,
-    settings: AmbientSettings,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
+pub async fn save_ambient_settings(settings: AmbientSettings) -> Result<(), String> {
     let settings = settings.sanitized();
-    let mut guard = SETTINGS.lock().unwrap();
-    *guard = settings;
-    persist_settings(&guard);
-    Ok(())
+
+    LIGHTS
+        .run(move || {
+            *SETTINGS.lock().unwrap() = settings;
+            persist_settings(&settings);
+            Ok(())
+        })
+        .await
 }

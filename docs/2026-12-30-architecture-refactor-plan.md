@@ -40,13 +40,13 @@ Rust, TanStack Query, and the strict lint rules.
 
 ### Bugs and risks to users
 
-| #   | Finding                                                                                                                                                                                                             | Confidence |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| B1  | **An unreadable settings file erases your data.** Files are overwritten in place. If one is cut short, it loads as empty, and the next save makes that permanent: presets, hotkeys, light state.                    | Read       |
-| B2  | **Setting a hotkey that is already taken loses the old one.** `set_capture_hotkey` unregisters the previous shortcut before trying the new one.                                                                     | Read       |
-| B3  | **Hardware calls can freeze the window.** 65 of the 85 commands are synchronous, so they run on the main thread. They include monitor reads that sleep between retries and captures that back off for up to 900 ms. | Read       |
-| B4  | **A slider change made just before leaving a page is lost.** `useDebouncedWrite` cancels pending writes on unmount instead of sending them.                                                                         | Read       |
-| B6  | **32 commands accept calls from any Pane window**, including full-screen capture and `accent_select`. The others check the caller with `require_window`.                                                            | Read       |
+| #   | Finding                                                                                                                                                                                                                                                                                                                         | Confidence |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| B1  | **An unreadable settings file erases your data.** Files are overwritten in place. If one is cut short, it loads as empty, and the next save makes that permanent: presets, hotkeys, light state. Fixed by `store.rs`.                                                                                                           | Read       |
+| B2  | **Setting a hotkey that is already taken loses the old one.** `set_capture_hotkey` unregisters the previous shortcut before trying the new one. A saved hotkey that another app holds when Pane starts is also dropped at the next hotkey change. Fixed: the old shortcut is released only once the new one works and is saved. | Read       |
+| B3  | **Hardware calls can freeze the window.** 65 of the 85 commands are synchronous, so they run on the main thread. They include monitor reads that sleep between retries and captures that back off for up to 900 ms. Fixed: slow commands run in one queue per device family (`hardware.rs`).                                    | Read       |
+| B4  | **A slider change made just before leaving a page is lost.** `useDebouncedWrite` cancels pending writes on unmount instead of sending them. Fixed, along with the same bug in the screen-sync settings.                                                                                                                         | Read       |
+| B6  | **32 commands accept calls from any Pane window**, including full-screen capture and `accent_select`. The others check the caller with `require_window`. Fixed: every command belongs to one window, the main one by default (`owner` in `commands/mod.rs`).                                                                    | Read       |
 
 ### Things that look on, but are off
 
@@ -60,7 +60,7 @@ Rust, TanStack Query, and the strict lint rules.
 
 | #   | Finding                                                                                                                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S1  | Load-and-save JSON is written again in about 7 modules, split between Local and Roaming folders.                                                                                                 |
+| S1  | Settings go through one `store.rs`, but six modules each work out their own path, split between Local and Roaming folders.                                                                       |
 | S2  | Lights are dispatched on strings (`msi`, `dxlight`, `dynamic:…`) in five places. A new device means editing all of them.                                                                         |
 | S3  | Every Rust error is a `String`, so the UI can only print it.                                                                                                                                     |
 | S4  | The capture flow exists twice: `commit_region_capture` copies `capture_region` but misses its retry after a GPU reset. Window placement is repeated four times. Images cross IPC as base64 text. |
@@ -116,10 +116,10 @@ red.
 
 ### Phase 1: Fix the bugs, in place
 
-One small pull request each, with a test where the code allows it: B1 (atomic
-write, keep the unreadable file as a backup, lock), B2, B4, B6.
+One small pull request each, with a test where the code allows it: ~~B1 (atomic
+write, keep the unreadable file as a backup, lock)~~, ~~B2~~, ~~B3~~, ~~B4~~, ~~B6~~. All done.
 
-_Done when:_ B1, B2, B4 and B6 are closed. B3 needs the structure of phase 2.
+_Done when:_ B1, B2, B3, B4 and B6 are closed.
 
 ### Phase 2: Rust core
 
@@ -127,8 +127,7 @@ _Done when:_ B1, B2, B4 and B6 are closed. B3 needs the structure of phase 2.
 2. One store for every settings file, migrating existing files without loss.
 3. A typed error with a stable code.
 4. A `LightDevice` trait and typed ids to replace the string dispatch.
-5. Services with workers for monitors, lights and audio; the commands become
-   async (closes B3).
+5. Services for monitors, lights and audio, on top of the existing queues.
 
 _Done when:_ `pane-core` tests run on Linux, and no hardware call runs on the main
 thread.

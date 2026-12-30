@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::hardware::LIGHTS;
+use crate::store;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LightPresetTarget {
@@ -84,18 +87,7 @@ fn normalize_preset(preset: LightPreset) -> Result<LightPreset, String> {
 }
 
 fn load_presets_at(path: &Path) -> Vec<LightPreset> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    serde_json::from_str(&text).unwrap_or_default()
-}
-
-fn store_presets_at(path: &Path, presets: &[LightPreset]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    store::load(path).unwrap_or_default()
 }
 
 fn save_preset_at(path: &Path, preset: LightPreset) -> Result<Vec<LightPreset>, String> {
@@ -110,14 +102,14 @@ fn save_preset_at(path: &Path, preset: LightPreset) -> Result<Vec<LightPreset>, 
         None => presets.push(preset),
     }
 
-    store_presets_at(path, &presets)?;
+    store::save(path, &presets)?;
     Ok(presets)
 }
 
 fn delete_preset_at(path: &Path, name: &str) -> Result<Vec<LightPreset>, String> {
     let mut presets = load_presets_at(path);
     presets.retain(|preset| !preset.name.eq_ignore_ascii_case(name));
-    store_presets_at(path, &presets)?;
+    store::save(path, &presets)?;
     Ok(presets)
 }
 
@@ -163,7 +155,7 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
             .map(|_| ())
         }
         TargetMatch::Msi => {
-            let presence = crate::commands::lighting::detect_msi_lighting()?;
+            let presence = crate::commands::lighting::find_msi_lighting()?;
             if !presence.present {
                 return Err("not connected".into());
             }
@@ -173,7 +165,7 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
             )
         }
         TargetMatch::DxLight => {
-            let presence = crate::commands::dx_light::detect_dx_light()?;
+            let presence = crate::commands::dx_light::find_dx_light()?;
             if !presence.present {
                 return Err("not connected".into());
             }
@@ -193,44 +185,34 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_light_presets(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    Ok(load_presets_at(&path))
+pub async fn get_light_presets(app: AppHandle) -> Result<Vec<LightPreset>, String> {
+    LIGHTS
+        .run(move || Ok(load_presets_at(&presets_path(&app)?)))
+        .await
 }
 
 #[tauri::command]
-pub fn save_light_preset(
-    window: tauri::WebviewWindow,
+pub async fn save_light_preset(
     app: AppHandle,
     preset: LightPreset,
 ) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    save_preset_at(&path, preset)
+    LIGHTS
+        .run(move || save_preset_at(&presets_path(&app)?, preset))
+        .await
 }
 
 #[tauri::command]
-pub fn delete_light_preset(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    delete_preset_at(&path, &name)
+pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>, String> {
+    LIGHTS
+        .run(move || delete_preset_at(&presets_path(&app)?, &name))
+        .await
 }
 
 #[tauri::command]
 pub async fn apply_light_preset(
-    window: tauri::WebviewWindow,
     app: AppHandle,
     name: String,
 ) -> Result<Vec<(String, Option<String>)>, String> {
-    crate::commands::require_window(&window, &["main"])?;
     let path = presets_path(&app)?;
     let preset = load_presets_at(&path)
         .into_iter()
@@ -297,6 +279,18 @@ mod tests {
         assert_eq!(saved[0].name, "night");
         assert_eq!(saved[0].targets[0].key, "msi");
         assert_eq!(saved[0].targets[0].brightness, 1.0);
+    }
+
+    #[test]
+    fn saving_keeps_an_unreadable_preset_file() {
+        let path = temp_path("unreadable");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"[{"name":"Night""#).unwrap();
+
+        save_preset_at(&path, preset("Day", "msi", 1.0)).unwrap();
+
+        let backup = path.with_file_name("light-presets.json.unreadable-1");
+        assert_eq!(fs::read_to_string(backup).unwrap(), r#"[{"name":"Night""#);
     }
 
     #[test]
