@@ -13,6 +13,7 @@
     "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/stop.ps1",
     "build": "pnpm --filter @pane/windows build",
     "typecheck": "pnpm --filter @pane/windows typecheck",
+    "test": "pnpm run build && pnpm --filter @pane/windows test",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "format": "prettier --write .",

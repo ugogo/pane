@@ -73,13 +73,31 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
   `cargo fmt --check`, clippy, `cargo test`, and `tauri:gen:check`.
   A pull request skips the Rust steps when nothing under
   `apps/windows/tauri/` changed, and runs only `format:check` when only docs
-  changed; pushes to `main` run everything. If Rust starts to read files outside
+  changed; pushes to `main` run everything. The frontend tests always run, in
+  their own workflow (`frontend-tests.yml`). If Rust starts to read files outside
   its folder, add their path to "Detect Rust changes" in `ci.yml`.
 - **React Compiler** is enabled (`babel-plugin-react-compiler` in Babel), so components are auto-memoized — don't hand-add
   `useMemo`/`useCallback` (the `react-compiler-no-manual-memoization` rule
   enforces this). Effects that need the latest props/state without re-subscribing
   use `useEffectEvent`; data fetched in an effect sets state from a deferred
   `.then`/`.catch` callback so it doesn't trip `set-state-in-effect`.
+
+## Frontend tests
+
+`pnpm run test` builds the frontend and runs Playwright (`apps/windows/tests/`)
+against it, with a fake Rust backend. Run
+`pnpm --filter @pane/windows exec playwright install chromium` once first.
+
+- `views.spec.ts` compares every view with an image in `tests/screenshots/`.
+  Images are compared on Linux only, because fonts render differently elsewhere.
+- After an intended visual change, download `playwright-report` from the failed
+  CI run and replace the image with the new one. On Linux, run
+  `pnpm --filter @pane/windows test --update-snapshots`. Look at the image before
+  committing it.
+- A test also fails on any console error, and on a call that the real backend
+  would refuse: a command that is missing from `lib.rs` or belongs to another
+  window.
+- Add a reply to `tests/fake-data.ts` for a new command that returns data.
 
 ## UI Guidelines
 
