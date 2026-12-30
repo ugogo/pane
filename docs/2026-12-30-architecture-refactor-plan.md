@@ -177,17 +177,10 @@ Remove the leftovers in S7 and bring `AGENTS.md` up to date.
 
 ## 6. Decisions
 
-### Settled
-
-| #   | Question                                 | Decision                                                                                                                                                   |
-| --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | What is the refactor for?                | Making new modules cheap and safe to add. Every phase stays in, although no new module is planned yet. Behaviour stays frozen, apart from the listed bugs. |
-| D4  | Is the iPhone companion still a product? | No. The app, its server in Pane and the shared packages are removed.                                                                                       |
-
-### Open
-
-| #   | Question                                  | Recommendation                                                                                      |
-| --- | ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| D2  | A separate `pane-core` crate, or modules? | A crate: the compiler then enforces the boundary, and its tests run on Linux.                       |
-| D3  | Which generator for the TypeScript types? | `tauri-specta` if it has a stable Tauri 2 release when phase 3 starts, else `ts-rs` for types only. |
-| D5  | Capture on several monitors?              | A feature, not a refactor. Do it after phase 5, which makes it easier.                              |
+| #   | Question                                  | Decision                                                                                                                                                   |
+| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | What is the refactor for?                 | Making new modules cheap and safe to add. Every phase stays in, although no new module is planned yet. Behaviour stays frozen, apart from the listed bugs. |
+| D2  | A separate `pane-core` crate, or modules? | A crate: the compiler enforces the boundary, and its tests run on Linux.                                                                                   |
+| D3  | Which generator for the TypeScript types? | `tauri-specta` if its Tauri 2 version is stable when phase 3 starts, else `ts-rs` for types only. In December 2026 it was still a release candidate.       |
+| D4  | Is the iPhone companion still a product?  | No. The app, its server in Pane and the shared packages are removed.                                                                                       |
+| D5  | Capture on several monitors?              | Not in this refactor: Pane captures the primary monitor only, and behaviour is frozen. Phase 5 makes it easier to add later.                               |
