@@ -35,18 +35,24 @@ jobs:
               run: 'clippy --all-targets -- -D warnings',
               linker: rust-lld,
             }
+          - {
+              name: test-fresh-toolchain,
+              home: 'D:\cargo',
+              rustup: 'D:\rustup',
+              run: test,
+              linker: rust-lld,
+            }
     env:
+      RUSTUP_HOME: ${{ matrix.rustup || 'C:\Users\runneradmin\.rustup' }}
       CARGO_HOME: ${{ matrix.home }}
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: ${{ matrix.linker }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Preinstalled tools
-        run: |
-          rustc -V; cargo clippy -V; cargo fmt --version; node -v
-          Get-PSDrive -PSProvider FileSystem | Format-Table
-          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled | Format-List
+      - name: Fresh toolchain on D
+        if: matrix.rustup
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
