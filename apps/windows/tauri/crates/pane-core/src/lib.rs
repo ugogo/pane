@@ -14,6 +14,7 @@ pub mod presets;
 pub mod screen_sync;
 pub mod settings;
 pub mod sleep;
+pub mod startup;
 pub mod store;
 pub mod strip;
 

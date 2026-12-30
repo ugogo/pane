@@ -230,6 +230,11 @@ export function setRunAtStartup(enabled: boolean) {
   return invoke<StartupResult>('set_run_at_startup', { enabled });
 }
 
+/** The page is ready. Shows the window, unless Windows started Pane at sign-in. */
+export function mainWindowReady() {
+  return invoke<void>('main_window_ready');
+}
+
 /** Windows returns from the sleep request only after the PC wakes up. */
 export function sleepComputer() {
   return invoke<void>('sleep_computer');

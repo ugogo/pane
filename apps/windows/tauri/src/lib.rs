@@ -59,6 +59,9 @@ pub fn run() {
                 let _ = window.set_theme(Some(tauri::Theme::Dark));
             }
             tray::create(app)?;
+            if let Err(e) = commands::startup::update_entry() {
+                eprintln!("Failed to update the startup entry: {e}");
+            }
             services::hotkeys::restore(app.handle());
             if let Err(e) = power_notify::register() {
                 eprintln!("Failed to register power notification: {e}");
@@ -92,6 +95,7 @@ pub fn run() {
             commands::metrics::get_process_metrics,
             commands::startup::get_run_at_startup,
             commands::startup::set_run_at_startup,
+            commands::startup::main_window_ready,
             commands::system::sleep_computer,
             commands::capture::take_latest_capture,
             commands::capture::take_latest_capture_full,

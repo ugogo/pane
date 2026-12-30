@@ -244,3 +244,10 @@ test('a failed update check shows the error', async ({ pane, page }) => {
 
   await expect(page.getByRole('alert')).toContainText('No network.');
 });
+
+test('Rust decides whether the window shows at the start', async ({ pane }) => {
+  await pane.open('capture');
+
+  await expect.poll(() => pane.calls('main_window_ready')).toHaveLength(1);
+  expect(pane.calls('plugin:window|show')).toEqual([]);
+});

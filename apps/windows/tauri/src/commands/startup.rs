@@ -1,5 +1,12 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use pane_core::startup::{old_run_command, run_command, starts_hidden};
 use pane_core::{Error, Result};
 use serde::Serialize;
+use tauri::AppHandle;
+
+use crate::settings::settings;
+use crate::tray;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE_NAME: &str = "Pane";
@@ -9,12 +16,6 @@ const RUN_VALUE_NAME: &str = "Pane";
 pub struct StartupResult {
     pub enabled: bool,
     pub detail: String,
-}
-
-/// Quote the executable path so a path containing spaces is parsed as a single
-/// program (and stays correct if launch arguments are ever appended).
-fn format_run_value(exe: &std::path::Path) -> String {
-    format!("\"{}\"", exe.display())
 }
 
 #[tauri::command]
@@ -35,6 +36,38 @@ pub fn get_run_at_startup() -> Result<bool> {
     is_enabled()
 }
 
+/// The page is ready. Shows the window, unless Windows started Pane at sign-in.
+#[tauri::command]
+pub async fn main_window_ready(app: AppHandle) -> Result<()> {
+    static IS_STARTED: AtomicBool = AtomicBool::new(false);
+
+    let version = app.package_info().version.to_string();
+    let is_first = !IS_STARTED.swap(true, Ordering::Relaxed);
+
+    if !is_first || !starts_hidden(std::env::args(), &version, &settings().last_run) {
+        tray::show_main_window(&app);
+    }
+
+    Ok(())
+}
+
+/// Lets Pane start hidden when an older version wrote the startup entry.
+pub fn update_entry() -> Result<()> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+
+    let exe = std::env::current_exe().map_err(Error::failed)?;
+
+    let entry = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(RUN_KEY)
+        .and_then(|key| key.get_value::<String, _>(RUN_VALUE_NAME));
+
+    if entry.is_ok_and(|entry| entry == old_run_command(&exe)) {
+        apply(true)?;
+    }
+
+    Ok(())
+}
+
 #[cfg(windows)]
 fn apply(enabled: bool) -> Result<()> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -44,7 +77,7 @@ fn apply(enabled: bool) -> Result<()> {
 
     if enabled {
         let exe = std::env::current_exe().map_err(Error::failed)?;
-        key.set_value(RUN_VALUE_NAME, &format_run_value(&exe))
+        key.set_value(RUN_VALUE_NAME, &run_command(&exe))
             .map_err(Error::failed)?;
     } else {
         // Ignore "not found" — deleting a non-existent value is a no-op.
@@ -71,22 +104,4 @@ fn apply(_enabled: bool) -> Result<()> {
 #[cfg(not(windows))]
 fn is_enabled() -> Result<bool> {
     Err("Startup registry probe is only implemented on Windows.".into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::format_run_value;
-    use std::path::Path;
-
-    #[test]
-    fn quotes_path_with_spaces() {
-        let value = format_run_value(Path::new(r"C:\Program Files\Pane\pane.exe"));
-        assert_eq!(value, r#""C:\Program Files\Pane\pane.exe""#);
-    }
-
-    #[test]
-    fn quotes_path_without_spaces() {
-        let value = format_run_value(Path::new(r"C:\Pane\pane.exe"));
-        assert_eq!(value, r#""C:\Pane\pane.exe""#);
-    }
 }
