@@ -140,6 +140,10 @@ cd apps/windows/tauri
 cargo test -p pane-core
 ```
 
+### Settings
+
+Every saved setting is a field of `Settings` in `pane-core`, one JSON file each. Read and change them through `settings()` from `apps/windows/tauri/src/settings.rs`; don't write files yourself. A new field in an existing file needs a default, so older files still load.
+
 ### Sync commands deadlock window creation
 
 `async fn` is required for any command that creates, closes, or reconfigures a window. Sync commands run on the main thread; `WebviewWindowBuilder::build()` also needs the main thread — you get a silent deadlock, the window appears as `about:blank`, and all subsequent IPC hangs.

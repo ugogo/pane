@@ -1,58 +1,12 @@
-use pane_core::store;
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::PathBuf;
+use pane_core::hotkeys::{CaptureAction, Settings};
+use serde::Serialize;
 use std::str::FromStr;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcut, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::commands::{capture, capture_sound, windows};
-
-/// The capture actions that can be bound to a global shortcut.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum CaptureAction {
-    Fullscreen,
-    Area,
-}
-
-impl CaptureAction {
-    const ALL: [Self; 2] = [Self::Fullscreen, Self::Area];
-
-    fn as_str(self) -> &'static str {
-        match self {
-            CaptureAction::Fullscreen => "fullscreen",
-            CaptureAction::Area => "area",
-        }
-    }
-}
-
-/// The shortcuts the user chose, as saved to disk.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HotkeySettings {
-    fullscreen: Option<String>,
-    area: Option<String>,
-}
-
-impl HotkeySettings {
-    fn get(&self, action: CaptureAction) -> Option<&str> {
-        let accelerator = match action {
-            CaptureAction::Fullscreen => &self.fullscreen,
-            CaptureAction::Area => &self.area,
-        };
-
-        accelerator.as_deref().filter(|a| !a.trim().is_empty())
-    }
-
-    fn set(&mut self, action: CaptureAction, accelerator: Option<String>) {
-        match action {
-            CaptureAction::Fullscreen => self.fullscreen = accelerator,
-            CaptureAction::Area => self.area = accelerator,
-        }
-    }
-}
+use crate::settings::settings;
 
 /// The system-wide shortcut registry; tests use a fake one.
 trait Registry {
@@ -71,7 +25,7 @@ impl Registry for GlobalShortcut<Wry> {
 }
 
 struct Bindings {
-    settings: HotkeySettings,
+    settings: Settings,
     /// Shortcuts Pane holds right now. A saved one is missing here when another
     /// app already had it.
     active: Vec<(CaptureAction, Shortcut)>,
@@ -80,7 +34,7 @@ struct Bindings {
 impl Bindings {
     const fn new() -> Self {
         Self {
-            settings: HotkeySettings {
+            settings: Settings {
                 fullscreen: None,
                 area: None,
             },
@@ -90,7 +44,7 @@ impl Bindings {
 
     /// Register the saved shortcuts. One that fails stays in the settings, so
     /// the next launch tries it again.
-    fn restore(&mut self, registry: &impl Registry, settings: HotkeySettings) {
+    fn restore(&mut self, registry: &impl Registry, settings: Settings) {
         self.settings = settings;
 
         for action in CaptureAction::ALL {
@@ -117,7 +71,7 @@ impl Bindings {
         registry: &impl Registry,
         action: CaptureAction,
         accelerator: Option<String>,
-        save: impl FnOnce(&HotkeySettings) -> Result<(), String>,
+        save: impl FnOnce(&Settings) -> Result<(), String>,
     ) -> Result<(), String> {
         let new = accelerator.as_deref().map(parse).transpose()?;
         let old = self.active_shortcut(action);
@@ -196,27 +150,11 @@ fn unregister(registry: &impl Registry, shortcut: Shortcut) {
     }
 }
 
-fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("capture-hotkeys.json"))
-}
-
-fn load_settings(app: &AppHandle) -> HotkeySettings {
-    let Ok(path) = settings_path(app) else {
-        return HotkeySettings::default();
-    };
-
-    store::load(&path).unwrap_or_default()
-}
-
 pub fn restore_capture_hotkeys(app: &AppHandle) {
-    let settings = load_settings(app);
-
     BINDINGS
         .lock()
         .unwrap()
-        .restore(app.global_shortcut(), settings);
+        .restore(app.global_shortcut(), settings().capture_hotkeys.get());
 }
 
 /// Call from the main thread only. Registering waits for the main thread, where
@@ -229,8 +167,9 @@ fn change_hotkey(
     BINDINGS
         .lock()
         .unwrap()
-        .change(app.global_shortcut(), action, accelerator, |settings| {
-            store::save(&settings_path(app)?, settings)
+        .change(app.global_shortcut(), action, accelerator, |new| {
+            let saved = &settings().capture_hotkeys;
+            saved.update(|saved| *saved = new.clone()).map(drop)
         })
 }
 
@@ -355,14 +294,14 @@ mod tests {
         }
     }
 
-    fn saved(fullscreen: Option<&str>, area: Option<&str>) -> HotkeySettings {
-        HotkeySettings {
+    fn saved(fullscreen: Option<&str>, area: Option<&str>) -> Settings {
+        Settings {
             fullscreen: fullscreen.map(Into::into),
             area: area.map(Into::into),
         }
     }
 
-    fn restored(registry: &FakeRegistry, settings: HotkeySettings) -> Bindings {
+    fn restored(registry: &FakeRegistry, settings: Settings) -> Bindings {
         let mut bindings = Bindings::new();
         bindings.restore(registry, settings);
         bindings
