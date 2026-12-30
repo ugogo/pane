@@ -12,14 +12,14 @@
   "devDependencies": {
     "@tamagui/babel-plugin": "^1.135.0",
     "@tamagui/core": "^1.144.4",
-    "@types/react": "~19.2.17",
+    "@types/react": "~19.3.4",
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "@react-native-community/slider": "5.0.1",
+    "@react-native-community/slider": "5.2.1",
     "@tamagui/config": "^1.135.0",
-    "react-native-qrcode-svg": "^6.3.15",
-    "react-native-svg": "15.12.1",
+    "react-native-qrcode-svg": "^6.3.60",
+    "react-native-svg": "15.16.0",
     "tamagui": "^1.135.0"
   },
   "peerDependencies": {

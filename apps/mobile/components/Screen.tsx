@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { usePathname } from 'expo-router';
@@ -13,12 +12,10 @@ export function Screen({
   children,
   center = false,
   safeArea = true,
-  style,
 }: {
   children: ReactNode;
   center?: boolean;
   safeArea?: boolean;
-  style?: ViewStyle;
 }) {
   const pathname = usePathname();
   const content = (
@@ -34,9 +31,7 @@ export function Screen({
 
   if (safeArea) {
     return (
-      <SafeAreaView
-        style={[{ flex: 1, backgroundColor: colors.background }, style]}
-      >
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
         <StatusBar style="light" />
         {content}
       </SafeAreaView>
@@ -44,7 +39,7 @@ export function Screen({
   }
 
   return (
-    <View flex={1} backgroundColor="$background" style={style}>
+    <View flex={1} backgroundColor="$background">
       <StatusBar style="light" />
       {content}
     </View>

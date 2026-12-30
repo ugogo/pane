@@ -16,6 +16,6 @@
     "react": "*"
   },
   "devDependencies": {
-    "@types/react": "~19.2.17"
+    "@types/react": "~19.3.4"
   }
 }
