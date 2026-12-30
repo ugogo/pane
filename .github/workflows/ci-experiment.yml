@@ -1,0 +1,71 @@
+name: CI experiment (temporary)
+
+# Temporary: measures variants of the Windows job side by side. Removed before
+# this pull request is ready.
+on:
+  push:
+    branches: [claude/faster-ci]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  windows:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: test-c,
+              home: 'C:\Users\runneradmin\.cargo',
+              run: test,
+              linker: rust-lld,
+            }
+          - { name: test-d, home: 'D:\cargo', run: test, linker: rust-lld }
+          - { name: test-d-link, home: 'D:\cargo', run: test, linker: link.exe }
+          - {
+              name: clippy-d,
+              home: 'D:\cargo',
+              run: 'clippy --all-targets -- -D warnings',
+              linker: rust-lld,
+            }
+    env:
+      CARGO_HOME: ${{ matrix.home }}
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: ${{ matrix.linker }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Preinstalled tools
+        run: |
+          rustc -V; cargo clippy -V; cargo fmt --version; node -v
+          Get-PSDrive -PSProvider FileSystem | Format-Table
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled | Format-List
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/windows/tauri
+          shared-key: exp1-${{ matrix.name }}
+
+      - name: Placeholders
+        run: |
+          New-Item -ItemType Directory -Force apps/windows/dist, apps/windows/tauri/resources/identity | Out-Null
+          New-Item -ItemType File -Force apps/windows/dist/index.html, apps/windows/tauri/resources/identity/Pane-identity.msix, apps/windows/tauri/resources/identity/pane-codesign.cer | Out-Null
+
+      - name: cargo fetch
+        working-directory: apps/windows/tauri
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc
+
+      - name: cargo ${{ matrix.run }}
+        working-directory: apps/windows/tauri
+        run: cargo ${{ matrix.run }}
+
+      - name: Schemas
+        run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
