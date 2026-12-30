@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useEffectEvent } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   CheckIcon,
@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { Badge } from '@pickle-ui/react/badge';
 import { Button } from '@pickle-ui/react/button';
-import { useEffectEvent } from '@/lib/use-effect-event';
 import { listen } from '@tauri-apps/api/event';
 import {
   copyLatestCaptureToClipboard,
