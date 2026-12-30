@@ -36,6 +36,12 @@ pub fn is_command() -> bool {
         .any(|key| unsafe { GetAsyncKeyState(key.0.into()) } < 0)
 }
 
+/// Whether this letter, in upper case, is down.
+pub fn is_letter_down(letter: char) -> bool {
+    // SAFETY: this only reads the state of a key, whose code is that of ASCII.
+    unsafe { GetAsyncKeyState(letter as i32) < 0 }
+}
+
 /// Deletes the last letter and types this one.
 pub fn replace_letter(ch: char) {
     send_backspace();

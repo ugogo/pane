@@ -17,6 +17,7 @@ Every doc carries YAML frontmatter:
 
 ## Index (newest first)
 
+- 2026-12-30 — [Architecture Review](2026-12-30-architecture-review-plan.md) · shipped
 - 2026-12-30 — [Architecture Analysis & Refactor Plan](2026-12-30-architecture-refactor-plan.md) · shipped
 - 2026-06-28 — [Windows Expo and React Native Removal](2026-06-28-windows-remove-expo-react-native-plan.md) · shipped
 - 2026-06-06 — [Capture Annotation Plan](2026-06-06-capture-annotation-plan.md) · in-progress

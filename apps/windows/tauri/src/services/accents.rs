@@ -121,7 +121,17 @@ fn run_timer() {
             None => thread::park(),
         }
 
-        let accents = long_press().open(Instant::now());
+        let accents = {
+            let mut long_press = long_press();
+
+            // Windows does not report every release, for example when an app that
+            // runs as administrator takes the focus.
+            if let Some(letter) = long_press.held().filter(|l| !typing::is_letter_down(*l)) {
+                long_press.release(Key::Letter(letter));
+            }
+
+            long_press.open(Instant::now())
+        };
 
         if let (Some(accents), Some(app)) = (accents, APP.get()) {
             let caret = typing::caret_position();

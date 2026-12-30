@@ -198,6 +198,17 @@ impl LongPress {
         }
     }
 
+    /// The letter that may open the popup, if one is held.
+    pub fn held(&self) -> Option<char> {
+        match self.phase {
+            Phase::Held {
+                key: Key::Letter(letter),
+                ..
+            } => Some(letter),
+            _ => None,
+        }
+    }
+
     /// How long until the held letter opens the popup, if one is held.
     pub fn opens_in(&self, now: Instant) -> Option<Duration> {
         match self.phase {
@@ -365,6 +376,7 @@ mod tests {
         assert_eq!(typist.long_press.opens_in(typist.now), None);
         assert_eq!(typist.wait(500), None);
         assert_eq!(typist.press(E, LOWER), PASS);
+        assert_eq!(typist.long_press.held(), Some('E'));
     }
 
     #[test]
