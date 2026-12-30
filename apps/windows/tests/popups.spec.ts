@@ -172,6 +172,11 @@ test('the preview shows why a capture failed', async ({ pane, page }) => {
 
   await expect(page.getByText('The screen could not be read.')).toBeVisible();
   await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  // Not the one from before, which would look like the new capture.
+  await expect(page.getByRole('img', { name: 'Capture preview' })).toHaveCount(
+    0,
+  );
 });
 
 test('Escape closes the enlarged preview', async ({ pane, page }) => {

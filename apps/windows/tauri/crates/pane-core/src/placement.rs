@@ -1,5 +1,6 @@
 //! Where Pane's popup windows go. Everything is in logical pixels of the main
-//! screen, which starts at (0, 0).
+//! screen, which starts at (0, 0). Only the accents also open on another monitor:
+//! see [`Display`].
 
 /// The size of the preview card, which `preview-page.tsx` draws.
 const CARD: (f64, f64) = (250.0, 200.0);
@@ -101,6 +102,49 @@ impl Screen {
     }
 }
 
+/// One of the monitors. Its place is in physical pixels, because each monitor can
+/// have its own scale.
+#[derive(Clone, Copy, Debug)]
+pub struct Display {
+    pub origin: (i32, i32),
+    pub scale: f64,
+    pub screen: Screen,
+}
+
+/// A place in physical pixels, on any monitor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PhysicalPlacement {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Display {
+    /// The caret is in physical pixels too, and lies on this monitor.
+    pub fn accents(&self, caret: (i32, i32), count: usize) -> PhysicalPlacement {
+        let Self {
+            origin: (left, top),
+            scale,
+            screen,
+        } = *self;
+
+        let caret = (
+            f64::from(caret.0 - left) / scale,
+            f64::from(caret.1 - top) / scale,
+        );
+
+        let place = screen.accents(caret, count);
+
+        PhysicalPlacement {
+            x: left + (place.x * scale).round() as i32,
+            y: top + (place.y * scale).round() as i32,
+            width: (place.width * scale).round() as u32,
+            height: (place.height * scale).round() as u32,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +225,30 @@ mod tests {
         assert_eq!(SCREEN.accents((5.0, 10.0), 7).x, 0.0);
         assert_eq!(SCREEN.accents((5.0, 10.0), 7).y, 0.0);
         assert_eq!(SCREEN.accents((1999.0, 500.0), 7).x, 1680.0);
+    }
+
+    #[test]
+    fn the_accents_open_on_the_monitor_of_the_caret() {
+        // 3000 × 1500 physical pixels, to the left of the main screen and higher.
+        let left = Display {
+            origin: (-3000, -200),
+            scale: 1.5,
+            screen: SCREEN,
+        };
+
+        assert_eq!(
+            left.accents((-1500, 550), 7),
+            PhysicalPlacement {
+                x: -1740,
+                y: 454,
+                width: 480,
+                height: 78,
+            }
+        );
+
+        // Not on the main screen, however close the caret is.
+        assert_eq!(left.accents((-1, 550), 7).x, -480);
+        assert_eq!(left.accents((-2999, -190), 7).x, -3000);
+        assert_eq!(left.accents((-2999, -190), 7).y, -200);
     }
 }

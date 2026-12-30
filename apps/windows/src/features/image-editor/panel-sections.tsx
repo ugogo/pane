@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@pickle-ui/react/button';
 import { InputGroup } from '@pickle-ui/react/input-group';
 import { Text } from '@pickle-ui/react/text';
@@ -7,8 +7,10 @@ import {
   selectedAnnotation,
   widthOf,
   type Dispatch,
+  type Edit,
   type EditorState,
 } from './editor-state';
+import type { Rect } from './geometry';
 import { gradientCss, gradients } from './gradients';
 
 const COLORS = ['#f43f5e', '#38bdf8', '#facc15', '#22c55e', '#f8fafc'];
@@ -94,8 +96,6 @@ export function BackgroundSection({ state, dispatch }: SectionProps) {
 }
 
 export function CropSection({ state, dispatch }: SectionProps) {
-  const { crop } = state.edit;
-
   return (
     <>
       <SectionTitle>Crop</SectionTitle>
@@ -108,34 +108,76 @@ export function CropSection({ state, dispatch }: SectionProps) {
             ['h', 'Height'],
           ] as const
         ).map(([side, label]) => (
-          <label
+          <CropField
             key={side}
-            className="flex min-w-0 flex-col items-stretch gap-1"
-          >
-            <Text as="span" variant="small" weight="bold" tone="muted">
-              {label}
-            </Text>
-            <InputGroup>
-              <InputGroup.Input
-                type="number"
-                min={side === 'x' || side === 'y' ? 0 : 1}
-                value={crop[side]}
-                disabled={!state.capture}
-                onChange={({ currentTarget }) =>
-                  dispatch({
-                    type: 'set-crop',
-                    crop: { ...crop, [side]: currentTarget.valueAsNumber },
-                  })
-                }
-              />
-              <InputGroup.Addon align="inline-end">
-                <InputGroup.Text>px</InputGroup.Text>
-              </InputGroup.Addon>
-            </InputGroup>
-          </label>
+            side={side}
+            label={label}
+            state={state}
+            dispatch={dispatch}
+          />
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * The crop follows what is typed, but the field keeps the text until it is left:
+ * otherwise it would correct a number that is only half typed.
+ */
+function CropField({
+  side,
+  label,
+  state,
+  dispatch,
+}: SectionProps & { side: keyof Rect; label: string }) {
+  const { edit } = state;
+  const [text, setText] = useState<string | null>(null);
+  /** The edit when typing started: undo goes back to it. */
+  const before = useRef<Edit>(null);
+
+  function type({ value, valueAsNumber }: HTMLInputElement) {
+    const start = before.current ?? edit;
+    before.current = start;
+    setText(value);
+    if (Number.isNaN(valueAsNumber)) return;
+
+    dispatch({
+      type: 'set-crop',
+      // From the start, because a number on the way can cut the other sides.
+      crop: { ...start.crop, [side]: valueAsNumber },
+    });
+  }
+
+  function finish() {
+    if (before.current) dispatch({ type: 'commit', before: before.current });
+    before.current = null;
+    setText(null);
+  }
+
+  return (
+    <label className="flex min-w-0 flex-col items-stretch gap-1">
+      <Text as="span" variant="small" weight="bold" tone="muted">
+        {label}
+      </Text>
+      <InputGroup>
+        <InputGroup.Input
+          type="number"
+          min={side === 'x' || side === 'y' ? 0 : 1}
+          value={text ?? edit.crop[side]}
+          disabled={!state.capture}
+          onBlur={finish}
+          onChange={({ currentTarget }) => type(currentTarget)}
+          onKeyDown={({ ctrlKey, key, metaKey }) => {
+            // Ctrl+Z then takes back what was typed.
+            if (key === 'Enter' || ctrlKey || metaKey) finish();
+          }}
+        />
+        <InputGroup.Addon align="inline-end">
+          <InputGroup.Text>px</InputGroup.Text>
+        </InputGroup.Addon>
+      </InputGroup>
+    </label>
   );
 }
 

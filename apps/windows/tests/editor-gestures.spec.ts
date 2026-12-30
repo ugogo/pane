@@ -96,7 +96,9 @@ test('a handle resizes the crop', async ({ page }) => {
 });
 
 test('a crop can be typed, within the capture', async ({ page }) => {
-  await page.getByRole('spinbutton', { name: 'Width' }).fill('5000');
+  const width = page.getByRole('spinbutton', { name: 'Width' });
+  await width.fill('5000');
+  await width.press('Enter');
   await expect.poll(() => crop(page)).toBe('160 90 1120 500');
 
   // A letter typed here is not a shortcut for a tool.
@@ -107,6 +109,31 @@ test('a crop can be typed, within the capture', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect.poll(() => crop(page)).toBe('0 0 1280 720');
+});
+
+test('a typed crop keeps what is typed, and can be undone', async ({
+  page,
+}) => {
+  const left = page.getByRole('spinbutton', { name: /^X/ });
+  await left.click();
+
+  // Half typed, it is nothing yet and must not jump back to a number.
+  await left.fill('');
+  await expect.poll(() => crop(page)).toBe(' 90 900 500');
+
+  // 900 leaves less room than the width, and 90 enough again.
+  await left.pressSequentially('900');
+  await expect.poll(() => crop(page)).toBe('900 90 380 500');
+  await left.press('Backspace');
+  await expect.poll(() => crop(page)).toBe('90 90 900 500');
+
+  await page.getByRole('spinbutton', { name: 'Height' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => crop(page)).toBe('160 90 900 500');
+
+  await left.fill('40');
+  await left.press('Control+z');
+  await expect.poll(() => crop(page)).toBe('160 90 900 500');
 });
 
 test('annotations are drawn and saved in the image', async ({ pane, page }) => {
