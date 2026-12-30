@@ -2,10 +2,6 @@
 
 import { invoke } from '@/lib/invoke';
 
-export interface AccentPayload {
-  accents: string[];
-}
-
 /**
  * Screen-sync tuning, persisted so it survives restarts. Units match the
  * loop's internal ones: `brightness` and `warmth`/`saturation` are factors

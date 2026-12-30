@@ -1,0 +1,183 @@
+import {
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+  type AnimationEvent,
+} from 'react';
+import { ClipboardIcon, DownloadIcon, PenIcon, XIcon } from 'lucide-react';
+import { Badge } from '@pickle-ui/react/badge';
+import { afterPaint } from '@/lib/after-paint';
+import { cn } from '@/lib/cn';
+import {
+  copyLatestCaptureToClipboard,
+  hideCapturePreview,
+  previewReady,
+  saveLatestCaptureToDesktop,
+  showImageEditor,
+  takeLatestCapture,
+  toggleCaptureZoom,
+} from '@/lib/commands';
+import { formatAppError } from '@/lib/format-app-error';
+import { overlayControl } from '@/lib/overlay-control';
+import { useTauriEvent } from '@/lib/use-tauri-event';
+import { useTransparentPage } from '@/lib/use-transparent-page';
+import { ActionButton, CornerButton, onHover } from './preview-buttons';
+import { initialState, previewReducer } from './preview-state';
+import '@/styles/capture-preview.css';
+
+/** After a copy or a save, in milliseconds. */
+const CLOSE_DELAY = 2200;
+
+/** The latest capture in a small window that slides in over the desktop. */
+export function PreviewPage() {
+  const [state, dispatch] = useReducer(previewReducer, initialState);
+  const { capture, error, phase } = state;
+  const latestRequest = useRef(0);
+  const closeTimer = useRef<number>(undefined);
+
+  function showError(e: unknown) {
+    dispatch({ type: 'fail', error: formatAppError(e) });
+  }
+
+  function load() {
+    window.clearTimeout(closeTimer.current);
+    latestRequest.current += 1;
+    const id = latestRequest.current;
+
+    takeLatestCapture()
+      .then((latest) => {
+        if (id !== latestRequest.current) return;
+        if (latest) dispatch({ type: 'show', capture: { ...latest, id } });
+        // An empty window would only be in the way of the desktop.
+        else return hideCapturePreview();
+      })
+      .catch(showError);
+  }
+
+  const loadFirst = useEffectEvent(load);
+  useEffect(() => loadFirst(), []);
+
+  // Rust sends this each time it shows the window or changes the capture.
+  useTauriEvent('refresh-capture', load);
+  useTransparentPage();
+
+  const slideIn = useEffectEvent(() => {
+    previewReady().then(() => dispatch({ type: 'painted' }), showError);
+  });
+
+  // Windows would show an empty window if the animation started any sooner.
+  useEffect(() => {
+    if (phase !== 'painting') return;
+    const cancel = afterPaint(() => slideIn());
+
+    return () => cancel();
+  }, [phase, capture]);
+
+  const toggleZoom = useEffectEvent(() => {
+    if (capture) toggleCaptureZoom().catch(showError);
+  });
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.code !== 'Space') return;
+      event.preventDefault();
+      toggleZoom();
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  function onAnimationEnd(event: AnimationEvent) {
+    if (event.target !== event.currentTarget) return;
+    if (phase === 'closing') hideCapturePreview().catch(showError);
+    dispatch({ type: 'animation-end' });
+  }
+
+  function close() {
+    window.clearTimeout(closeTimer.current);
+    dispatch({ type: 'close' });
+  }
+
+  function closeSoon() {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(close, CLOSE_DELAY);
+  }
+
+  return (
+    <div className="fixed inset-0 overflow-hidden" data-tauri-drag-region>
+      <div
+        className="capture-preview group absolute bottom-0 left-0 h-[200px] w-[250px] overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-[0_8px_24px_var(--app-shadow-strong)]"
+        data-phase={phase}
+        data-tauri-drag-region
+        onAnimationEnd={onAnimationEnd}
+      >
+        {capture ? (
+          <>
+            <img
+              alt="Capture preview"
+              className="pointer-events-none size-full object-contain outline -outline-offset-1 outline-white/10"
+              draggable={false}
+              src={capture.dataUrl}
+            />
+            <div
+              key={capture.id}
+              className={cn(
+                'absolute inset-0 flex items-center justify-center gap-2 bg-[var(--app-preview-overlay)] backdrop-blur-[1px]',
+                onHover,
+              )}
+            >
+              <ActionButton
+                icon={ClipboardIcon}
+                label="Copy"
+                doneLabel="Copied"
+                run={copyLatestCaptureToClipboard}
+                onDone={closeSoon}
+                onError={showError}
+              />
+              <ActionButton
+                icon={DownloadIcon}
+                label="Save"
+                doneLabel="Saved"
+                run={saveLatestCaptureToDesktop}
+                onDone={closeSoon}
+                onError={showError}
+              />
+            </div>
+            <CornerButton
+              className="left-1.5"
+              icon={PenIcon}
+              label="Edit capture"
+              onClick={() => void showImageEditor().catch(showError)}
+            />
+            <Badge
+              className={cn(
+                'pointer-events-none absolute bottom-1.5 left-1.5 font-mono',
+                overlayControl,
+                onHover,
+              )}
+              variant="outline"
+            >
+              {capture.width} x {capture.height}
+            </Badge>
+          </>
+        ) : null}
+
+        {error ? (
+          <p className="absolute inset-0 flex items-center justify-center bg-card p-3 text-center text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+
+        <CornerButton
+          className="right-1.5"
+          icon={XIcon}
+          label="Close preview"
+          onClick={close}
+        />
+      </div>
+    </div>
+  );
+}

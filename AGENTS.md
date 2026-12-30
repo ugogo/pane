@@ -201,7 +201,7 @@ Each command belongs to one window, listed in `owner` in `apps/windows/tauri/src
 
 ### Child window URLs
 
-`WebviewUrl::App("index.html?view=preview".into())` drops the query string silently. Use `child_webview_url` (`apps/windows/tauri/src/child_webview_url.rs`) so every secondary webview gets a **direct frontend route path** from the main window's origin — never `?view=` on the main pathname (`/capture`):
+`WebviewUrl::App("index.html?view=preview".into())` drops the query string silently. Use `child_webview_url` (`apps/windows/tauri/src/child_webview_url.rs`) so every secondary webview gets a **direct frontend route path** from the main window's origin:
 
 ```rust
 use crate::child_webview_url::{self, routes};
@@ -211,7 +211,7 @@ let url = child_webview_url::webview_url(app, routes::CAPTURE_PREVIEW)?;
 let url = child_webview_url::route_url_with_query(app, routes::ACCENT_POPUP, &[("chars", "à,â,ä")])?;
 ```
 
-Add new popup routes to `child_webview_url::routes` and `apps/windows/src/routes/` together. The root index route's `?view=` redirects are legacy only.
+Add new popup routes to `child_webview_url::routes` and `apps/windows/src/routes/` together.
 
 ### Multi-step flows that destroy windows
 

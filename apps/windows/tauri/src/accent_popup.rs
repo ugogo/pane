@@ -35,9 +35,8 @@ mod imp {
 
     use once_cell::sync::Lazy;
     use once_cell::sync::OnceCell;
-    use serde::Serialize;
     use tauri::{
-        webview::Color, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl,
+        webview::Color, AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl,
         WebviewWindowBuilder,
     };
 
@@ -470,7 +469,6 @@ mod imp {
         let window = match app.get_webview_window(POPUP_LABEL) {
             Some(w) => {
                 if !POPUP_READY.load(Ordering::Acquire) {
-                    POPUP_READY.store(false, Ordering::Release);
                     let _ = w.navigate(target.clone());
                 }
                 w
@@ -527,7 +525,6 @@ mod imp {
         // windows fine). Selection and dismissal are driven by the hook, not by
         // webview key events, so the popup never needs keyboard focus.
         let _ = window.show();
-        let _ = app.emit_to(POPUP_LABEL, "show-accent-popup", AccentPayload { accents });
     }
 
     /// Adds `WS_EX_NOACTIVATE` to the popup so showing it does not pull
@@ -563,11 +560,6 @@ mod imp {
                 let _ = w.hide();
             }
         }
-    }
-
-    #[derive(Serialize, Clone)]
-    struct AccentPayload {
-        accents: Vec<String>,
     }
 
     // ── Caret position ────────────────────────────────────────────────────────

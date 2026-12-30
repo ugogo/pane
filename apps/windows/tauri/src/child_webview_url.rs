@@ -2,10 +2,7 @@
 //!
 //! Child windows must load **direct frontend route paths** (`/area-selector`, …)
 //! built from the main window's origin (dev server or `tauri://localhost`).
-//! Do not append `?view=` to whatever path the main window is on: the main app
-//! boots to `/capture`, while legacy `?view=` redirects in the frontend index
-//! route only run on `/`. Inheriting `/capture` + `?view=…` opens the dashboard
-//! shell in the child window.
+//! The main window's own path would open the dashboard in the child window.
 
 use pane_core::{Error, Result};
 use tauri::{AppHandle, Manager, WebviewUrl};

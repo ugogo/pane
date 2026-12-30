@@ -1,4 +1,11 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './pane';
+
+/** A capture that differs from the one in the preview. */
+async function otherCapture(page: Page) {
+  const src = await page.getByRole('img').getAttribute('src');
+  return { dataUrl: `${src}#2`, width: 640, height: 480 };
+}
 
 test('the preview copies, saves, edits, enlarges and closes', async ({
   pane,
@@ -24,6 +31,75 @@ test('the preview copies, saves, edits, enlarges and closes', async ({
   ]) {
     await expect.poll(() => pane.calls(command), command).toHaveLength(1);
   }
+});
+
+test('the preview shows again after it was closed', async ({ pane, page }) => {
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  await page.getByRole('button', { name: 'Close preview' }).click();
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+
+  // The same capture again.
+  await pane.emit('refresh-capture');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+});
+
+test('the preview works without motion', async ({ pane, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  pane.reply('take_latest_capture', await otherCapture(page));
+  await pane.emit('refresh-capture');
+  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  await page.getByRole('button', { name: 'Close preview' }).click();
+  await expect(card).toHaveAttribute('data-phase', 'hidden');
+});
+
+test('a new capture replaces the one in the preview', async ({
+  pane,
+  page,
+}) => {
+  await page.clock.install();
+  await pane.open('preview');
+  const card = page.locator('.capture-preview');
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+  pane.reply('take_latest_capture', await otherCapture(page));
+  await pane.emit('refresh-capture');
+  await expect(page.getByText('640 x 480')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeAttached();
+
+  // The copy of the previous one would have closed the preview by now.
+  await page.clock.fastForward(3000);
+  await expect(card).toHaveAttribute('data-phase', 'shown');
+  expect(pane.calls('hide_capture_preview')).toEqual([]);
+});
+
+test('the preview closes after a copy', async ({ pane, page }) => {
+  await page.clock.install();
+  await pane.open('preview');
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copied' }).waitFor();
+  await page.clock.fastForward(3000);
+
+  await expect.poll(() => pane.calls('hide_capture_preview')).toHaveLength(1);
+});
+
+test('the preview shows why an action failed', async ({ pane, page }) => {
+  pane.fail('save_latest_capture_to_desktop', 'The disk is full.');
+  await pane.open('preview');
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page.getByText('The disk is full.')).toBeVisible();
 });
 
 test('Escape closes the enlarged preview', async ({ pane, page }) => {
