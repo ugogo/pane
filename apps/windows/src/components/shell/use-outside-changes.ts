@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Toast } from '@pickle-ui/react/toast';
 import { withValues } from '@/features/display/monitor-values';
 import type { SoundQueryData } from '@/features/sound/sound-query';
 import { toPercent } from '@/features/sound/volume';
 import type { MonitorInfo, VolumeChange } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
+import { useNotify } from '@/lib/use-notify';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
 /**
@@ -14,7 +14,7 @@ import { useTauriEvent } from '@/lib/use-tauri-event';
  */
 export function useOutsideChanges() {
   const queryClient = useQueryClient();
-  const toasts = Toast.useToast();
+  const { notify } = useNotify();
 
   /** The tray menu applied a preset, or turned the lights off. */
   useTauriEvent<MonitorInfo[]>('monitors-changed', ({ payload }) => {
@@ -65,8 +65,7 @@ export function useOutsideChanges() {
   });
 
   /** An action of the tray menu did not work, or only in part. */
-  useTauriEvent<string>(
-    'tray-notice',
-    ({ payload }) => void toasts.add({ type: 'error', title: payload }),
+  useTauriEvent<string>('tray-notice', ({ payload }) =>
+    notify({ status: 'fail', message: payload }),
   );
 }

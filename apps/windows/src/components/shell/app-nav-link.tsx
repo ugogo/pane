@@ -19,13 +19,13 @@ export function AppNavLink({
       to={to}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm no-underline transition-[background-color,color] duration-120 ease-in-out max-md:min-w-max md:min-w-0',
+        'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm no-underline max-md:scroll-mx-10 max-md:min-w-max md:min-w-0',
         active
           ? 'bg-foreground/10 text-foreground'
-          : 'text-foreground/62 hover:bg-foreground/8 hover:text-foreground',
+          : 'text-foreground/62 hover:bg-foreground/8 hover:text-foreground active:bg-foreground/12',
       )}
     >
-      <Icon aria-hidden size={16} />
+      <Icon aria-hidden className="shrink-0" size={16} />
       <Text as="span">{label}</Text>
     </Link>
   );

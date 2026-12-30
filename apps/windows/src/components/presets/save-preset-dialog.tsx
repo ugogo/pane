@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
+import { PlusIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
 import { Dialog } from '@pickle-ui/react/dialog';
 import { Input } from '@pickle-ui/react/input';
@@ -30,7 +31,8 @@ export function SavePresetDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <Dialog.Trigger render={<Button disabled={disabled} variant="ghost" />}>
-        + Save preset
+        <Button.Icon icon={PlusIcon} />
+        Save preset
       </Dialog.Trigger>
       <Dialog.Content size="sm">
         <form className="contents" onSubmit={submit}>
@@ -45,6 +47,7 @@ export function SavePresetDialog({
             <Input
               aria-label="Preset name"
               autoComplete="off"
+              maxLength={60}
               placeholder="Name"
               value={text}
               onValueChange={setText}

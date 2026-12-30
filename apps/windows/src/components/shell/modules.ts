@@ -13,7 +13,7 @@ export const modules = [
   {
     path: '/capture',
     title: 'Capture',
-    description: 'Fullscreen and area capture with global shortcuts.',
+    description: 'Full screen and area capture with global shortcuts.',
     icon: CameraIcon,
   },
   {

@@ -14,6 +14,8 @@ import { queryKeys } from '@/lib/query-keys';
 import { formatAppError } from '@/lib/format-app-error';
 
 function fmtMb(mb: number) {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+
   return mb < 1 ? `${Math.round(mb * 1024)} KB` : `${mb.toFixed(1)} MB`;
 }
 
@@ -46,11 +48,7 @@ export function DiagnosticsPage() {
       <PageStatus status="fail">{error}</PageStatus>
 
       <XStack align="center" gap={3} wrap="wrap">
-        <Button
-          variant="outline"
-          disabled={metricsQuery.isFetching}
-          onClick={() => void metricsQuery.refetch()}
-        >
+        <Button variant="outline" onClick={() => void metricsQuery.refetch()}>
           Refresh
         </Button>
         <Switch

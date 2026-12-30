@@ -12,6 +12,17 @@ import { useUpdates } from '@/lib/updates';
 
 /** Tells on every page about an update that needs something from the user. */
 export function UpdateNotice() {
+  const notice = useNotice();
+  if (!notice) return null;
+
+  return (
+    <div className="border-t border-border transition-[opacity,translate] duration-(--duration-long) ease-out-strong starting:opacity-0 motion-safe:starting:translate-y-4">
+      <div className="mx-auto w-full max-w-190 px-8 py-4">{notice}</div>
+    </div>
+  );
+}
+
+function useNotice() {
   const { state, install } = useUpdates();
 
   switch (state.status) {

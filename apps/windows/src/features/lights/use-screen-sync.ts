@@ -9,10 +9,9 @@ import {
   stopAmbientSync,
   type AmbientSettings,
 } from '@/lib/commands';
-import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
-import { useActionStatus } from '@/lib/use-action-status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
+import { useNotify } from '@/lib/use-notify';
 
 /** Percentages, except for the counts `zones` and `fps`. */
 export type SyncSliders = AmbientSettings;
@@ -35,21 +34,24 @@ function fromSliders(sliders: SyncSliders): AmbientSettings {
   };
 }
 
-/** Whether the strip follows the screen, and how. */
-export function useScreenSync() {
-  const queryClient = useQueryClient();
-  const { schedule } = useDebouncedWrite({ delayMs: 500 });
-  const [busy, setBusy] = useState(false);
-  const result = useActionStatus();
-
-  const statusQuery = useQuery({
+/** Whether the strip follows the screen now. */
+export function useSyncStatus() {
+  return useQuery({
     queryKey: queryKeys.ambientSync,
     queryFn: ambientSyncStatus,
     // It can stop by itself, for example when the strip is unplugged.
     refetchInterval: ({ state }) => (state.data ? 2000 : false),
   });
+}
 
-  const running = statusQuery.data ?? false;
+/** Whether the strip follows the screen, and how. */
+export function useScreenSync() {
+  const queryClient = useQueryClient();
+  const { schedule } = useDebouncedWrite({ delayMs: 500 });
+  const [busy, setBusy] = useState(false);
+  const { notifyError } = useNotify();
+
+  const running = useSyncStatus().data ?? false;
 
   const settingsQuery = useQuery({
     queryKey: queryKeys.ambientSettings,
@@ -86,36 +88,27 @@ export function useScreenSync() {
     if (running) void retuneAmbientSync(settings);
 
     schedule('settings', () => {
-      void saveAmbientSettings(settings).catch((e) =>
-        result.set('fail', formatAppError(e)),
-      );
+      void saveAmbientSettings(settings).catch(notifyError);
     });
   }
 
   async function toggle() {
-    const { zones, fps } = sliders;
-    const zoneCount = `${zones} zone${zones === 1 ? '' : 's'}`;
     setBusy(true);
 
     try {
       if (running) {
         await stopAmbientSync();
-        result.set('pass', 'Screen sync off.');
       } else {
         await startAmbientSync(fromSliders(sliders));
-        result.set(
-          'pass',
-          `Syncing the strip to your screen — ${zoneCount} at ${fps} fps.`,
-        );
       }
 
       await queryClient.invalidateQueries({ queryKey: queryKeys.ambientSync });
     } catch (e) {
-      result.set('fail', formatAppError(e));
+      notifyError(e);
     }
 
     setBusy(false);
   }
 
-  return { busy, change, result, running, sliders, toggle };
+  return { busy, change, running, sliders, toggle };
 }

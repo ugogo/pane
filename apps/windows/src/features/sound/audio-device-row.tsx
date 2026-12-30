@@ -29,28 +29,30 @@ export function AudioDeviceRow({
     >
       <Button
         variant="ghost"
-        className="min-w-0 flex-1 justify-start truncate"
+        className="min-w-0 flex-1 justify-start"
         disabled={busy}
+        title={device.name}
         type="button"
         onClick={onSelect}
       >
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          {device.isDefault ? (
+            <CheckIcon aria-hidden className="size-full text-primary" />
+          ) : (
+            <span className="size-1.5 rounded-full bg-current opacity-40" />
+          )}
+        </span>
+        <span className="truncate">{device.name}</span>
         {device.isDefault ? (
-          <CheckIcon
-            aria-hidden
-            className="mr-2 size-3.5 shrink-0 text-primary"
-          />
-        ) : (
-          <span className="mr-2 inline-block size-1.5 shrink-0 rounded-full bg-current opacity-40" />
-        )}
-        {device.name}
-        {device.isDefault ? (
-          <Badge variant="outline" className="ml-2 shrink-0">
+          <Badge variant="outline" className="shrink-0">
             Default
           </Badge>
         ) : null}
       </Button>
       <Button
-        aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
+        aria-label={`Favorite ${device.name}`}
+        aria-pressed={isFavorite}
+        title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
         size="icon"
         disabled={busy}
         variant="ghost"

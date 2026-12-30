@@ -138,7 +138,7 @@ test('a kind of light that cannot be listed does not hide the others', async ({
 test('saving a preset needs a name', async ({ pane, page }) => {
   pane.reply('save_light_preset', [{ name: 'Film', targets: [] }]);
   await pane.open('lights');
-  await page.getByRole('button', { name: '+ Save preset' }).click();
+  await page.getByRole('button', { name: 'Save preset' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Save preset' });
   const save = dialog.getByRole('button', { name: 'Save' });
@@ -148,7 +148,9 @@ test('saving a preset needs a name', async ({ pane, page }) => {
   await save.click();
   await expect(dialog).toBeHidden();
 
-  await expect(page.getByText('Saved "Film".')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Film preset options' }),
+  ).toBeVisible();
   expect(pane.calls('save_light_preset')).toEqual([{ name: 'Film' }]);
 });
 

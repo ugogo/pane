@@ -1,8 +1,8 @@
 import { Outlet } from '@tanstack/react-router';
-import { Spinner } from '@pickle-ui/react/spinner';
 import { Toast } from '@pickle-ui/react/toast';
 import { AppBootFailure } from '@/components/app-boot-failure';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
+import { LateSpinner } from '@/components/late-spinner';
 import { PaneQueryProvider } from '@/lib/query-provider';
 import { useAppBoot } from '@/lib/use-app-boot';
 import { UpdatesContext, useUpdateState } from '@/lib/updates';
@@ -21,7 +21,7 @@ export function MainLayout() {
       <div className="flex h-screen flex-col overflow-hidden">
         <AppTitlebar />
         <div className="flex flex-1 items-center justify-center bg-background">
-          <Spinner aria-label="Starting Pane" />
+          <LateSpinner label="Starting Pane" />
         </div>
       </div>
     );

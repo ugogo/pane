@@ -27,16 +27,17 @@ import {
   type LightsQueryData,
 } from './lights-query';
 import { ScreenSyncCard } from './screen-sync-card';
+import { useSyncStatus } from './use-screen-sync';
 
 export function LightsPage() {
   const queryClient = useQueryClient();
   const writes = useDebouncedWrite({ live: true });
-  /** The result of the last action, shown instead of the state of the page. */
-  const [result, setResult] = useState<StatusMessage | null>(null);
   /** How often a preset set each light. */
   const [presetRuns, setPresetRuns] = useState<Record<string, number>>({});
   const query = useQuery({ queryKey: queryKeys.lights, queryFn: fetchLights });
   const lights = query.data?.lights ?? [];
+  /** The switch of its card would jump to its place otherwise. */
+  const sync = useSyncStatus();
 
   const presets = usePresets({
     queryKey: queryKeys.lightPresets,
@@ -53,7 +54,6 @@ export function LightsPage() {
       showPreset(results);
       return describePresetResults(name, results);
     },
-    onStatus: setResult,
   });
 
   /** Start the cards of these lights again, without what was picked on them. */
@@ -90,22 +90,19 @@ export function LightsPage() {
     );
   }
 
-  if (query.isPending) {
+  if (query.isPending || presets.pending || sync.isPending) {
     return <PageSpinner />;
   }
 
-  const { status, message } = result ?? pageStatus();
+  const { status, message } = pageStatus();
 
   return (
     <YStack gap={4}>
       <PresetBar
         presets={presets}
-        busy={presets.busy || presets.loading || query.isFetching}
+        busy={presets.busy || query.isFetching}
         hasDevices={lights.length > 0}
-        onRefresh={() => {
-          setResult(null);
-          void query.refetch();
-        }}
+        onRefresh={() => void query.refetch()}
       />
 
       <PageStatus status={status}>{message}</PageStatus>

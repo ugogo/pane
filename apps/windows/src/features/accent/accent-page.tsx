@@ -7,7 +7,7 @@ import { PageStatus } from '@/components/page-status';
 import { SettingCard } from '@/components/setting-card';
 import { getAccentPopupEnabled, setAccentPopupEnabled } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
-import { useActionStatus } from '@/lib/use-action-status';
+import { useNotify } from '@/lib/use-notify';
 import { formatAppError } from '@/lib/format-app-error';
 
 export function AccentPage() {
@@ -20,29 +20,27 @@ export function AccentPage() {
   const enabledError = enabledQuery.isError
     ? `Could not load accent preference: ${formatAppError(enabledQuery.error)}`
     : '';
-  const status = useActionStatus();
+  const { notifyError } = useNotify();
 
   const toggle = useMutation({
     mutationFn: setAccentPopupEnabled,
     onMutate: (next: boolean) => {
-      status.clear();
       const prev = enabledQuery.data;
       queryClient.setQueryData(queryKeys.accentEnabled, next);
       return { prev };
     },
     onError: (err, _next, ctx) => {
       queryClient.setQueryData(queryKeys.accentEnabled, ctx?.prev);
-      status.set('fail', formatAppError(err));
+      notifyError(err);
     },
   });
 
-  if (enabledQuery.isPending && enabled === null && !status.message) {
+  if (enabledQuery.isPending) {
     return <PageSpinner />;
   }
 
   return (
     <YStack gap={4}>
-      <PageStatus status={status.status}>{status.message}</PageStatus>
       <PageStatus status="fail">{enabledError}</PageStatus>
 
       <div className="rounded-lg border border-border bg-muted p-4">
@@ -61,7 +59,7 @@ export function AccentPage() {
       </div>
 
       <SettingCard
-        title="Enabled"
+        title="Accent popup"
         description="Turn the accent popup on or off system-wide."
         control={
           <Switch

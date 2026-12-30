@@ -14,36 +14,29 @@ import {
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { queryKeys } from '@/lib/query-keys';
-import { useActionStatus } from '@/lib/use-action-status';
+import { useNotify } from '@/lib/use-notify';
 import { UpdatesCard } from './updates-card';
 
 export function SystemPage() {
   const queryClient = useQueryClient();
-  const result = useActionStatus();
+  const { notifyError } = useNotify();
 
   const startup = useQuery({
     queryKey: queryKeys.runAtStartup,
     queryFn: getRunAtStartup,
   });
 
-  function showError(error: unknown) {
-    result.set('fail', formatAppError(error));
-  }
-
   const changeStartup = useMutation({
     mutationFn: setRunAtStartup,
-    onMutate: () => result.clear(),
     onSuccess({ enabled }) {
       queryClient.setQueryData(queryKeys.runAtStartup, enabled);
-      result.set('pass', 'Startup preference saved.');
     },
-    onError: showError,
+    onError: notifyError,
   });
 
   const sleep = useMutation({
     mutationFn: sleepComputer,
-    onMutate: () => result.clear(),
-    onError: showError,
+    onError: notifyError,
   });
 
   if (startup.isPending) {
@@ -52,7 +45,6 @@ export function SystemPage() {
 
   return (
     <YStack gap={4}>
-      <PageStatus status={result.status}>{result.message}</PageStatus>
       <PageStatus status="fail">
         {startup.isError
           ? `Could not load startup preference: ${formatAppError(startup.error)}`

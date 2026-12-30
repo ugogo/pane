@@ -26,3 +26,8 @@ function registerPaneFonts() {
 }
 
 registerPaneFonts();
+
+/** Text that is drawn before its font has loaded changes its width later. */
+export const fontsSettled = Promise.allSettled(
+  [...document.fonts].map((font) => font.load()),
+);

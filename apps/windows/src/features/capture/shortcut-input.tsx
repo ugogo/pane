@@ -50,20 +50,25 @@ export function ShortcutInput({
     event.currentTarget.blur();
   }
 
+  const shown = keyLabels(held ? held.join('+') : value).join('+');
+
   return (
     <Button
       variant="outline"
       aria-label={label}
       aria-pressed={held ? true : undefined}
       className="w-full justify-start"
+      title={shown}
       onFocus={() => setHeld([])}
       onBlur={() => setHeld(null)}
       onKeyDown={press}
       onKeyUp={(event) => setHeld((keys) => keys && heldModifiers(event))}
     >
-      {held
-        ? keyLabels(held.join('+')).join('+') || 'Press a chord…'
-        : keyLabels(value).join('+') || 'Click and press a chord'}
+      <span className="truncate">
+        {held
+          ? shown || 'Press the keys, or Backspace to clear'
+          : shown || 'Click, then press the keys'}
+      </span>
     </Button>
   );
 }

@@ -15,7 +15,7 @@ import {
   type LightState,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
-import { useActionStatus } from '@/lib/use-action-status';
+import type { StatusMessage } from '@/lib/status';
 import type { Writes } from '@/lib/use-debounced-write';
 import {
   cardValues,
@@ -48,8 +48,7 @@ export function LightCard({
   const [seenLook, setSeenLook] = useState(look);
   /** What this card itself asked for last. */
   const [ownLook, setOwnLook] = useState(look);
-  const result = useActionStatus();
-  const disabled = Boolean(disabledReason);
+  const [result, setResult] = useState<StatusMessage | null>(null);
   const { brightness, color, on } = choice;
 
   if (look !== seenLook) {
@@ -65,7 +64,7 @@ export function LightCard({
   function show(sent: Choice, { state, warning }: LightChange) {
     setOwnLook(lookOf(state));
     onChanged(state);
-    result.set('warn', warning ?? '');
+    setResult(warning ? { status: 'warn', message: warning } : null);
 
     // Some lights are off at brightness 0.
     setChoice((latest) =>
@@ -76,7 +75,7 @@ export function LightCard({
   function send(next: Choice) {
     return setChosen(id, next).then(
       (change) => show(next, change),
-      (e: unknown) => result.set('fail', formatAppError(e)),
+      (e: unknown) => setResult({ status: 'fail', message: formatAppError(e) }),
     );
   }
 
@@ -102,69 +101,67 @@ export function LightCard({
     <Card>
       <Card.Content>
         <XStack align="center" gap={3} wrap="wrap">
-          <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-muted">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
             <LightIcon light={light} />
           </div>
           <div className="min-w-0 flex-1">
-            <Text weight="bold" truncate>
+            <Text title={name} weight="bold" truncate>
               {name}
             </Text>
             <Text tone="muted" truncate>
               {light.description}
             </Text>
           </div>
-          {disabled ? (
+          {disabledReason ? (
             <StatusBadge status="disabled" />
           ) : (
             <Switch aria-label={name} checked={on} onCheckedChange={toggle} />
           )}
         </XStack>
 
-        <div className="mt-3">
-          <XStack align="center" gap={3} wrap="wrap">
-            <ColorPicker
-              disabled={disabled}
-              value={color}
-              onValueChange={(color) => pick({ color })}
-            >
-              <ColorPicker.Trigger
-                aria-label={`Color for ${name}`}
-                variant="outline"
-                size="icon"
-                className="p-0"
-              >
-                <ColorPicker.Swatch className="size-full rounded-[calc(var(--radius-lg)-2px)]" />
-              </ColorPicker.Trigger>
-              <ColorPicker.Content>
-                <ColorPicker.Area />
-                <ColorPicker.HueSlider />
-                <div className="flex items-center gap-2">
-                  <ColorPicker.EyeDropper />
-                  <ColorPicker.Input />
-                </div>
-              </ColorPicker.Content>
-            </ColorPicker>
-            <div className="min-w-40 flex-1">
-              <LabeledSlider
-                label="Brightness"
-                min={0}
-                max={100}
-                step={1}
-                value={brightness}
-                disabled={disabled}
-                onValueChange={(brightness) => pick({ brightness })}
-              />
-            </div>
-          </XStack>
-        </div>
-
         {disabledReason ? (
-          <div className="mt-3 rounded-lg border border-border bg-muted p-3">
+          <div className="mt-3 rounded-lg border border-border bg-muted p-3 wrap-anywhere">
             <Text tone="muted">{disabledReason}</Text>
           </div>
-        ) : null}
+        ) : (
+          <div className="mt-3">
+            <XStack align="center" gap={3} wrap="wrap">
+              <ColorPicker
+                value={color}
+                onValueChange={(color) => pick({ color })}
+              >
+                <ColorPicker.Trigger
+                  aria-label={`Color for ${name}`}
+                  variant="outline"
+                  size="icon"
+                  className="p-0"
+                >
+                  <ColorPicker.Swatch className="size-full rounded-[calc(var(--radius-lg)-2px)]" />
+                </ColorPicker.Trigger>
+                <ColorPicker.Content>
+                  <ColorPicker.Area />
+                  <ColorPicker.HueSlider />
+                  <div className="flex items-center gap-2">
+                    <ColorPicker.EyeDropper />
+                    <ColorPicker.Input />
+                  </div>
+                </ColorPicker.Content>
+              </ColorPicker>
+              <div className="min-w-40 flex-1">
+                <LabeledSlider
+                  label="Brightness"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={brightness}
+                  onValueChange={(brightness) => pick({ brightness })}
+                />
+              </div>
+            </XStack>
+          </div>
+        )}
 
-        {result.message ? (
+        {result ? (
           <StatusText status={result.status}>{result.message}</StatusText>
         ) : null}
       </Card.Content>

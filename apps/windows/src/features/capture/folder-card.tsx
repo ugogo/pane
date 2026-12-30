@@ -1,33 +1,31 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@pickle-ui/react/button';
 import { SettingCard } from '@/components/setting-card';
 import {
   chooseCaptureFolder,
-  getCaptureFolder,
   saveCapturesToDesktop,
   type CaptureFolder,
 } from '@/lib/commands';
 import { queryKeys } from '@/lib/query-keys';
+import { useNotify } from '@/lib/use-notify';
+import { useCaptureFolder } from './use-capture-folder';
 
-/** Where the preview saves a capture. */
-export function FolderCard({ onError }: { onError: (error: unknown) => void }) {
+export function FolderCard() {
   const queryClient = useQueryClient();
-  const { data: folder } = useQuery({
-    queryKey: queryKeys.captureFolder,
-    queryFn: getCaptureFolder,
-  });
+  const { notifyError } = useNotify();
+  const { data: folder } = useCaptureFolder();
 
   const change = useMutation({
     mutationFn: (choose: () => Promise<CaptureFolder>) => choose(),
     onSuccess: (folder) =>
       queryClient.setQueryData(queryKeys.captureFolder, folder),
-    onError,
+    onError: notifyError,
   });
 
   return (
     <SettingCard
       title="Save folder"
-      description={folder?.path ?? 'Desktop'}
+      description={<FolderPath path={folder?.path ?? 'Desktop'} />}
       control={
         <div className="flex gap-2">
           {folder && !folder.isDesktop ? (
@@ -49,5 +47,21 @@ export function FolderCard({ onError }: { onError: (error: unknown) => void }) {
         </div>
       }
     />
+  );
+}
+
+/** Cuts a long path in the middle: its end says which folder it is. */
+function FolderPath({ path }: { path: string }) {
+  const end = path.lastIndexOf('\\');
+
+  return (
+    <span className="flex" title={path}>
+      <span className="min-w-12 truncate">
+        {path.slice(0, Math.max(end, 0))}
+      </span>
+      <span className="max-w-3/4 shrink-0 truncate">
+        {path.slice(Math.max(end, 0))}
+      </span>
+    </span>
   );
 }

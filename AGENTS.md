@@ -108,7 +108,11 @@ against it, with a fake Rust backend. Run
 - Windows enables TanStack Router `autoCodeSplitting` in `apps/windows/vite.config.ts`
   so route components ship as lazy chunks without hand-written `.lazy.tsx`
   route files.
-- Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`.
+- Keep composites DOM-native. Motion uses CSS and must respect `prefers-reduced-motion`: keep the fade, drop the movement.
+- Motion uses the durations and `ease-out-strong` of Pickle, and transitions instead of keyframes for what the user can turn around halfway. Nothing moves because of a key, such as closing the preview with Esc or moving through the accents.
+- How an action went belongs in a toast, through `useNotify` from `src/lib/use-notify.ts`. Say nothing when the page already shows it. `PageStatus` is only for what is wrong with what the page shows.
+- Nothing may move by itself after a page appears. Wait for all of its data behind `PageSpinner`, or keep the space free.
+- Long text gets `truncate` with a `title`, or wraps with `wrap-anywhere`. `tests/worst-case.spec.ts` opens every page with awkward data and small windows, and fails when something sticks out or moves.
 - `app-boot-failure.tsx` shows when Pane cannot start. It uses no Pickle, Tailwind or tokens, because those may be what is broken.
 - Optimize the main window for the default 800–900 px width.
 - Icons: `lucide-react` in the Windows app with the `Icon` suffix (`PenIcon`, not `Pen`). Do not add other icon libraries.
@@ -127,8 +131,9 @@ Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `ap
 | Popup overlays (transparent webviews) | `bg-preview-overlay`, `bg-selection-dim`, `shadow-popup`. `bg-muted` is translucent, so use `bg-popover` or `bg-card` |
 
 Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection`, `SettingCard` in
-`apps/windows/src/components/`. Button variant rules live in
-`page-status.tsx`.
+`apps/windows/src/components/`.
+
+Button variants: `default` for the one main action of a card, `outline` for the others (Refresh, Change), `ghost` for list rows and quiet actions (a device, Save preset), `secondary` for what stays pressed (`aria-pressed`) and preset names.
 
 ### Folders
 

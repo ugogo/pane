@@ -55,7 +55,7 @@ export function SoundCard({
             <Text tone="muted">No devices.</Text>
           </div>
         ) : (
-          <div className="mt-3 max-h-40 overflow-y-auto rounded-lg border border-border">
+          <div className="mt-3 max-h-43 overflow-y-auto rounded-lg border border-border">
             {orderDevices(devices, favorites).map((device, index) => (
               <AudioDeviceRow
                 key={device.id}

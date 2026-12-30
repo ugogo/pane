@@ -28,11 +28,13 @@ export function PresetBar({
       {presets.names.map((name) => (
         <Group key={name} aria-label={`${name} preset`}>
           <Button
+            className="max-w-70"
             disabled={busy || !hasDevices}
+            title={name}
             variant="secondary"
             onClick={() => presets.apply(name)}
           >
-            {name}
+            <span className="truncate">{name}</span>
           </Button>
           <Group.Separator />
           <Menu>
@@ -51,7 +53,7 @@ export function PresetBar({
             <Menu.Content align="end">
               <Menu.Item
                 disabled={!hasDevices}
-                onClick={() => presets.update(name)}
+                onClick={() => presets.save(name)}
               >
                 <Menu.Icon icon={SaveIcon} />
                 Replace with current settings

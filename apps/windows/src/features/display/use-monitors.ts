@@ -25,9 +25,7 @@ export function useMonitors(onWriteError: (error: unknown) => void) {
     queryKey,
     queryFn: listMonitors,
     refetchInterval: ({ state }) => {
-      const waiting = state.data?.some(({ ready }) => !ready);
-
-      return waiting && state.dataUpdateCount < READ_ATTEMPTS
+      return isWaiting(state.data) && state.dataUpdateCount < READ_ATTEMPTS
         ? READ_INTERVAL_MS
         : false;
     },
@@ -45,7 +43,18 @@ export function useMonitors(onWriteError: (error: unknown) => void) {
     schedule(`${id}:${controls}`, () => write(id, values).catch(onWriteError));
   }
 
-  return { ...query, monitors: query.data ?? [], change, flush };
+  return {
+    ...query,
+    monitors: query.data ?? [],
+    waiting: isWaiting(query.data),
+    change,
+    flush,
+  };
+}
+
+/** Whether a monitor has not answered yet. */
+function isWaiting(monitors: MonitorInfo[] = []) {
+  return monitors.some(({ ready }) => !ready);
 }
 
 async function write(

@@ -24,6 +24,8 @@ test('leaving Sound sends the last volume change', async ({ pane }) => {
 test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
   await pane.open('lights');
   await page.getByRole('button', { name: 'Adjust' }).click();
+  // A hidden slider takes no keys.
+  await expect(pane.slider('Brightness')).toBeVisible();
   await pane.slider('Brightness').press('ArrowRight');
   await pane.goTo('Sound');
 
@@ -95,7 +97,7 @@ test('muting and choosing a device act on the right side', async ({
 }) => {
   await pane.open('sound');
   await page.getByRole('button', { name: 'Toggle input mute' }).click();
-  await page.getByRole('button', { name: 'Headphones' }).click();
+  await page.getByRole('button', { name: 'Headphones', exact: true }).click();
 
   await expect
     .poll(() => pane.calls('set_mute'))
@@ -122,10 +124,12 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   pane.reply('save_monitor_preset', saved);
   await pane.open('display');
 
-  await page.getByRole('button', { name: '+ Save preset' }).click();
+  await page.getByRole('button', { name: 'Save preset' }).click();
   await page.getByLabel('Preset name').fill('Film');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Saved "Film".')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Film', exact: true }),
+  ).toBeVisible();
 
   const options = page.getByRole('button', { name: 'Night preset options' });
   await options.click();
@@ -135,7 +139,9 @@ test('a display preset can be saved, updated, applied and deleted', async ({
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Night', exact: true }).click();
-  await expect(page.getByText('Applied "Night".')).toBeVisible();
+  await expect
+    .poll(() => pane.calls('apply_monitor_preset'))
+    .toEqual([{ name: 'Night' }]);
 
   pane.reply('delete_monitor_preset', [saved[0], saved[2]]);
   await options.click();
@@ -202,7 +208,8 @@ test('a capture shortcut can be recorded and cleared', async ({
 
   await shortcut.click();
   await page.keyboard.press('Backspace');
-  await expect(page.getByText('Area shortcut cleared.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcut).toHaveText('Click, then press the keys');
 
   expect(pane.calls('set_capture_hotkey')).toEqual([
     { action: 'area', accelerator: 'CmdOrCtrl+Shift+Up' },

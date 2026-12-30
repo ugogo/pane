@@ -62,10 +62,7 @@ export function describePresetResults(
   const errors = results.filter(({ error }) => error !== null);
 
   if (errors.length === 0) {
-    return {
-      status: 'pass',
-      message: `Applied "${name}" to ${results.length} light${results.length === 1 ? '' : 's'}.`,
-    };
+    return { status: 'pass', message: '' };
   }
 
   const failed = errors.map(({ id, error }) => `${id} (${error})`).join(', ');
