@@ -19,7 +19,9 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
     // Draw text the same way on every Linux machine.
-    launchOptions: { args: ['--font-render-hinting=none'] },
+    launchOptions: {
+      args: ['--font-render-hinting=none', '--disable-lcd-text'],
+    },
   },
   webServer: {
     command: `pnpm run preview --port ${port} --strictPort`,
