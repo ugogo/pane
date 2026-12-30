@@ -70,8 +70,8 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
 - **Pre-commit**: husky + lint-staged run Prettier + ESLint `--fix` on staged
   JS/TS and rustfmt on staged Rust; clippy runs when any Rust file is staged.
 - **CI** re-checks `typecheck`, `lint`, `format:check`, the frontend build,
-  `cargo fmt --check`, clippy, `cargo test`, and that the generated Tauri
-  schemas are committed. A pull request skips the Rust steps when nothing under
+  `cargo fmt --check`, clippy, `cargo test`, and `tauri:gen:check`.
+  A pull request skips the Rust steps when nothing under
   `apps/windows/tauri/` changed, and runs only `format:check` when only docs
   changed; pushes to `main` run everything. If Rust starts to read files outside
   its folder, add their path to "Detect Rust changes" in `ci.yml`.
@@ -167,7 +167,7 @@ pnpm run tauri:gen
 git add apps/windows/tauri/gen/schemas/
 ```
 
-`pnpm run tauri:gen` runs `cargo build`, which invokes `tauri_build` and refreshes `capabilities.json`, `acl-manifests.json`, and the desktop/windows schema JSON under `apps/windows/tauri/gen/schemas/`. Pre-commit runs this automatically when a staged diff touches `apps/windows/tauri/capabilities/`; CI fails when `cargo test` leaves that folder changed (`pnpm run tauri:gen:check` is the same check, locally).
+`pnpm run tauri:gen` runs `cargo build`, which invokes `tauri_build` and refreshes `capabilities.json`, `acl-manifests.json`, and the desktop/windows schema JSON under `apps/windows/tauri/gen/schemas/`. Pre-commit runs this automatically when a staged diff touches `apps/windows/tauri/capabilities/`; CI enforces a clean tree via `pnpm run tauri:gen:check`.
 
 ### Common dev signals
 

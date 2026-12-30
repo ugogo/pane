@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- \
-            apps/windows/tauri .cargo 'rust-toolchain*' .gitattributes .github/workflows/ci.yml ':(exclude,glob)**/*.md'; then
+            apps/windows/tauri scripts/sync-tauri-gen.ts .cargo 'rust-toolchain*' .gitattributes .github/workflows/ci.yml ':(exclude,glob)**/*.md'; then
             echo 'rust=false' >> "$GITHUB_OUTPUT"
           else
             echo 'rust=true' >> "$GITHUB_OUTPUT"
@@ -142,8 +142,8 @@ jobs:
         working-directory: apps/windows/tauri
         run: cargo test
 
-      # Same check as `pnpm run tauri:gen:check`, minus its `cargo build`: the
-      # build script that writes the schemas has just run for `cargo test`.
+      # Also the only step that links the real pane.exe. Uses the runner's own
+      # Node: the script needs no packages.
       - name: Check Tauri generated schemas match capabilities
         if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
-        run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
+        run: node scripts/sync-tauri-gen.ts --check
