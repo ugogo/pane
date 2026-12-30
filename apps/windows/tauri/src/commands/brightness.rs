@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::hardware::MONITORS;
 use crate::store;
 
 #[cfg(windows)]
@@ -412,162 +413,14 @@ fn store_presets(app: &AppHandle, presets: &[Preset]) -> Result<(), String> {
     store::save(&presets_path(app)?, presets)
 }
 
-// ── Commands ────────────────────────────────────────────────────────────────
-
-#[tauri::command]
-pub fn list_monitors(window: tauri::WebviewWindow) -> Result<Vec<MonitorInfo>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        Ok(read_seed())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn refresh_monitors(window: tauri::WebviewWindow) -> Result<Vec<MonitorInfo>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        Ok(read_seed())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn set_monitor_brightness(
-    window: tauri::WebviewWindow,
-    id: String,
-    value: u16,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        set_feature(&id, Which::Brightness, value)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (id, value);
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn set_monitor_contrast(
-    window: tauri::WebviewWindow,
-    id: String,
-    value: u16,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        set_feature(&id, Which::Contrast, value)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (id, value);
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn set_monitor_red_gain(
-    window: tauri::WebviewWindow,
-    id: String,
-    value: u16,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        set_feature(&id, Which::RedGain, value)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (id, value);
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn set_monitor_green_gain(
-    window: tauri::WebviewWindow,
-    id: String,
-    value: u16,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        set_feature(&id, Which::GreenGain, value)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (id, value);
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn set_monitor_blue_gain(
-    window: tauri::WebviewWindow,
-    id: String,
-    value: u16,
-) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        set_feature(&id, Which::BlueGain, value)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (id, value);
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn adjust_all_brightness(
-    window: tauri::WebviewWindow,
-    delta: i32,
-) -> Result<Vec<MonitorInfo>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    #[cfg(windows)]
-    {
-        Ok(adjust_all(delta))
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = delta;
-        Err("brightness control is only implemented on Windows".into())
-    }
-}
-
-#[tauri::command]
-pub fn get_monitor_presets(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-) -> Result<Vec<Preset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    Ok(load_presets(&app))
-}
-
-#[tauri::command]
-pub fn save_monitor_preset(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    preset: Preset,
-) -> Result<Vec<Preset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
+fn save_preset(app: &AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
     let name = preset.name.trim().to_string();
     if name.is_empty() {
         return Err("preset name cannot be empty".into());
     }
-    let mut presets = load_presets(&app);
+
+    let mut presets = load_presets(app);
+
     let preset = Preset {
         name: name.clone(),
         brightness_pct: preset.brightness_pct.min(100),
@@ -576,6 +429,7 @@ pub fn save_monitor_preset(
         green_gain_pct: preset.green_gain_pct.min(100),
         blue_gain_pct: preset.blue_gain_pct.min(100),
     };
+
     // Upsert by name (case-insensitive) so re-saving overwrites in place.
     match presets
         .iter_mut()
@@ -584,48 +438,78 @@ pub fn save_monitor_preset(
         Some(existing) => *existing = preset,
         None => presets.push(preset),
     }
-    store_presets(&app, &presets)?;
+
+    store_presets(app, &presets)?;
     Ok(presets)
 }
 
-#[tauri::command]
-pub fn delete_monitor_preset(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<Preset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let mut presets = load_presets(&app);
-    presets.retain(|p| !p.name.eq_ignore_ascii_case(&name));
-    store_presets(&app, &presets)?;
-    Ok(presets)
-}
-
-#[tauri::command]
-pub fn apply_monitor_preset(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<MonitorInfo>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let presets = load_presets(&app);
-    let preset = presets
+#[cfg(windows)]
+fn apply_preset(app: &AppHandle, name: &str) -> Result<Vec<MonitorInfo>, String> {
+    let preset = load_presets(app)
         .into_iter()
-        .find(|p| p.name.eq_ignore_ascii_case(&name))
+        .find(|p| p.name.eq_ignore_ascii_case(name))
         .ok_or_else(|| format!("preset '{name}' not found"))?;
-    #[cfg(windows)]
-    {
-        Ok(apply_pcts(
-            preset.brightness_pct,
-            preset.contrast_pct,
-            preset.red_gain_pct,
-            preset.green_gain_pct,
-            preset.blue_gain_pct,
-        ))
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = preset;
-        Err("brightness control is only implemented on Windows".into())
-    }
+
+    Ok(apply_pcts(
+        preset.brightness_pct,
+        preset.contrast_pct,
+        preset.red_gain_pct,
+        preset.green_gain_pct,
+        preset.blue_gain_pct,
+    ))
+}
+
+// ── Commands ────────────────────────────────────────────────────────────────
+
+macro_rules! monitor_command {
+    ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty => $body:expr) => {
+        #[tauri::command]
+        pub async fn $name($($arg: $ty),*) -> Result<$ret, String> {
+            MONITORS
+                .run(move || {
+                    #[cfg(windows)]
+                    {
+                        $body
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        $(let _ = $arg;)*
+                        Err("brightness control is only implemented on Windows".into())
+                    }
+                })
+                .await
+        }
+    };
+}
+
+monitor_command!(list_monitors() -> Vec<MonitorInfo> => Ok(read_seed()));
+monitor_command!(refresh_monitors() -> Vec<MonitorInfo> => Ok(read_seed()));
+monitor_command!(set_monitor_brightness(id: String, value: u16) -> () => set_feature(&id, Which::Brightness, value));
+monitor_command!(set_monitor_contrast(id: String, value: u16) -> () => set_feature(&id, Which::Contrast, value));
+monitor_command!(set_monitor_red_gain(id: String, value: u16) -> () => set_feature(&id, Which::RedGain, value));
+monitor_command!(set_monitor_green_gain(id: String, value: u16) -> () => set_feature(&id, Which::GreenGain, value));
+monitor_command!(set_monitor_blue_gain(id: String, value: u16) -> () => set_feature(&id, Which::BlueGain, value));
+monitor_command!(adjust_all_brightness(delta: i32) -> Vec<MonitorInfo> => Ok(adjust_all(delta)));
+monitor_command!(apply_monitor_preset(app: AppHandle, name: String) -> Vec<MonitorInfo> => apply_preset(&app, &name));
+
+#[tauri::command]
+pub async fn get_monitor_presets(app: AppHandle) -> Result<Vec<Preset>, String> {
+    MONITORS.run(move || Ok(load_presets(&app))).await
+}
+
+#[tauri::command]
+pub async fn save_monitor_preset(app: AppHandle, preset: Preset) -> Result<Vec<Preset>, String> {
+    MONITORS.run(move || save_preset(&app, preset)).await
+}
+
+#[tauri::command]
+pub async fn delete_monitor_preset(app: AppHandle, name: String) -> Result<Vec<Preset>, String> {
+    MONITORS
+        .run(move || {
+            let mut presets = load_presets(&app);
+            presets.retain(|p| !p.name.eq_ignore_ascii_case(&name));
+            store_presets(&app, &presets)?;
+            Ok(presets)
+        })
+        .await
 }

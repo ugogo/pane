@@ -49,6 +49,7 @@ import { fetchLights, lightKey, type Light } from '@/lib/lights-query';
 import { queryKeys } from '@/lib/query-keys';
 import type { Status } from '@/lib/status';
 import { useActionStatus } from '@/lib/use-action-status';
+import { useDebouncedWrite } from '@/lib/use-debounced-write';
 
 function lightTitle(l: Light) {
   switch (l.kind) {
@@ -364,24 +365,25 @@ function AmbientSyncCard() {
   }, [settingsQuery.data]);
 
   // Persist tuning, debounced so dragging a slider doesn't hammer the disk.
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    },
-    [],
-  );
+  const schedule = useDebouncedWrite(500);
+
   function persist(next: typeof settings) {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void saveAmbientSettings({
-        brightness: next.brightness / 100,
-        saturation: next.saturation / 100,
-        warmth: next.warmth / 100,
-        zones: next.zones,
-        fps: next.fps,
-      });
-    }, 500);
+    const saved = {
+      brightness: next.brightness / 100,
+      saturation: next.saturation / 100,
+      warmth: next.warmth / 100,
+      zones: next.zones,
+      fps: next.fps,
+    };
+
+    // The query seeds the sliders on the next visit, and it never goes stale.
+    queryClient.setQueryData(queryKeys.ambientSettings, saved);
+
+    schedule('settings', () => {
+      void saveAmbientSettings(saved).catch((e) =>
+        result.set('fail', String(e)),
+      );
+    });
   }
 
   async function toggle() {

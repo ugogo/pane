@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::hardware::LIGHTS;
 use crate::store;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,7 +155,7 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
             .map(|_| ())
         }
         TargetMatch::Msi => {
-            let presence = crate::commands::lighting::detect_msi_lighting()?;
+            let presence = crate::commands::lighting::find_msi_lighting()?;
             if !presence.present {
                 return Err("not connected".into());
             }
@@ -164,7 +165,7 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
             )
         }
         TargetMatch::DxLight => {
-            let presence = crate::commands::dx_light::detect_dx_light()?;
+            let presence = crate::commands::dx_light::find_dx_light()?;
             if !presence.present {
                 return Err("not connected".into());
             }
@@ -184,44 +185,34 @@ async fn apply_target(target: LightPresetTarget) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_light_presets(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    Ok(load_presets_at(&path))
+pub async fn get_light_presets(app: AppHandle) -> Result<Vec<LightPreset>, String> {
+    LIGHTS
+        .run(move || Ok(load_presets_at(&presets_path(&app)?)))
+        .await
 }
 
 #[tauri::command]
-pub fn save_light_preset(
-    window: tauri::WebviewWindow,
+pub async fn save_light_preset(
     app: AppHandle,
     preset: LightPreset,
 ) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    save_preset_at(&path, preset)
+    LIGHTS
+        .run(move || save_preset_at(&presets_path(&app)?, preset))
+        .await
 }
 
 #[tauri::command]
-pub fn delete_light_preset(
-    window: tauri::WebviewWindow,
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<LightPreset>, String> {
-    crate::commands::require_window(&window, &["main"])?;
-    let path = presets_path(&app)?;
-    delete_preset_at(&path, &name)
+pub async fn delete_light_preset(app: AppHandle, name: String) -> Result<Vec<LightPreset>, String> {
+    LIGHTS
+        .run(move || delete_preset_at(&presets_path(&app)?, &name))
+        .await
 }
 
 #[tauri::command]
 pub async fn apply_light_preset(
-    window: tauri::WebviewWindow,
     app: AppHandle,
     name: String,
 ) -> Result<Vec<(String, Option<String>)>, String> {
-    crate::commands::require_window(&window, &["main"])?;
     let path = presets_path(&app)?;
     let preset = load_presets_at(&path)
         .into_iter()

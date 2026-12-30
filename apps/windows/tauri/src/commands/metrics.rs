@@ -3,6 +3,8 @@ use std::time::Instant;
 use sysinfo::{Pid, ProcessesToUpdate, System};
 use tauri::State;
 
+use crate::hardware::SYSTEM;
+
 /// Captured at the very top of `run()` in lib.rs — before the Tauri builder
 /// starts — so `startup_elapsed_ms` covers Rust init, plugin setup, WebView2
 /// spin-up, and the first IPC round-trip.
@@ -26,8 +28,15 @@ pub struct ProcessMetrics {
 }
 
 #[tauri::command]
-pub fn get_process_metrics(start_time: State<'_, StartTime>) -> Result<ProcessMetrics, String> {
+pub async fn get_process_metrics(
+    start_time: State<'_, StartTime>,
+) -> Result<ProcessMetrics, String> {
     let elapsed_ms = start_time.0.elapsed().as_millis() as u64;
+
+    SYSTEM.run(move || read_process_metrics(elapsed_ms)).await
+}
+
+fn read_process_metrics(elapsed_ms: u64) -> Result<ProcessMetrics, String> {
     let pid = std::process::id();
 
     let mut sys = System::new().map_err(|e| e.to_string())?;

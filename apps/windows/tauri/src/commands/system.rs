@@ -1,7 +1,9 @@
+use crate::hardware::SYSTEM;
+
+/// Windows returns from the sleep request only after the PC wakes up.
 #[tauri::command]
-pub fn sleep_computer(window: tauri::WebviewWindow) -> Result<(), String> {
-    crate::commands::require_window(&window, &["main"])?;
-    request_sleep()
+pub async fn sleep_computer() -> Result<(), String> {
+    SYSTEM.run(request_sleep).await
 }
 
 #[cfg(windows)]

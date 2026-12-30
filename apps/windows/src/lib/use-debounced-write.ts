@@ -7,27 +7,43 @@ import { useEffect, useRef } from 'react';
  */
 export const WRITE_DEBOUNCE_MS = 120;
 
+interface PendingWrite {
+  timer: ReturnType<typeof setTimeout>;
+  run: () => void;
+}
+
 /**
  * Returns `schedule(key, run)` that debounces `run` **per key**, so dragging one
  * control never cancels another control's pending write (the bug a single shared
- * timer caused). Outstanding timers are cleared on unmount.
+ * timer caused). Pending writes run at once on unmount, so a change made just
+ * before leaving the page still reaches the device.
  */
 export function useDebouncedWrite(delayMs = WRITE_DEBOUNCE_MS) {
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pending = useRef(new Map<string, PendingWrite>());
 
   useEffect(() => {
-    const pending = timers.current;
+    const writes = pending.current;
+
     return () => {
-      for (const id of Object.values(pending)) clearTimeout(id);
+      const unsent = [...writes.values()];
+      writes.clear();
+
+      for (const { timer, run } of unsent) {
+        clearTimeout(timer);
+        run();
+      }
     };
   }, []);
 
   return (key: string, run: () => void) => {
-    const existing = timers.current[key];
-    if (existing) clearTimeout(existing);
-    timers.current[key] = setTimeout(() => {
-      delete timers.current[key];
+    const writes = pending.current;
+    clearTimeout(writes.get(key)?.timer);
+
+    const timer = setTimeout(() => {
+      writes.delete(key);
       run();
     }, delayMs);
+
+    writes.set(key, { timer, run });
   };
 }
