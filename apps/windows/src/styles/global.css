@@ -46,13 +46,17 @@
   --app-white-09: color-mix(in srgb, var(--foreground) 9%, transparent);
   --app-white-10: color-mix(in srgb, var(--foreground) 10%, transparent);
   --app-white-12: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --app-black-16: color-mix(in srgb, var(--shadow-color) 16%, transparent);
-  --app-black-20: color-mix(in srgb, var(--shadow-color) 20%, transparent);
-  --app-shadow: color-mix(in srgb, var(--shadow-color) 30%, transparent);
-  --app-shadow-strong: color-mix(in srgb, var(--shadow-color) 35%, transparent);
+  --app-black-16: color-mix(in srgb, black 16%, transparent);
+  --app-black-20: color-mix(in srgb, black 20%, transparent);
+  --app-shadow: color-mix(in srgb, black 30%, transparent);
+  --app-shadow-strong: color-mix(in srgb, black 35%, transparent);
   /* Popup windows (capture preview/zoom) have a transparent webview — avoid
      color-mix(..., transparent) here or controls wash out over the desktop. */
   --app-preview-overlay: rgb(24 23 19 / 0.72);
+  /* Pickle's outline controls use a translucent dark fill, which disappears on a
+     light capture or desktop, so controls in popup windows get an opaque one. */
+  --app-overlay-control: rgb(31 31 31);
+  --app-overlay-control-hover: rgb(48 48 48);
   --app-selection-dim: rgb(24 23 19 / 0.58);
   --app-selection-outline: rgb(255 254 250 / 0.55);
   --app-area-pill: color-mix(in srgb, var(--muted) 90%, transparent);

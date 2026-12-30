@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Card, Switch, Text, XStack, YStack } from 'pickle-ui';
+import { Card } from '@pickle-ui/react/card';
+import { Switch } from '@pickle-ui/react/switch';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { PageStatus } from '@/components/page-status';
 import { getAccentPopupEnabled, setAccentPopupEnabled } from '@/lib/commands';

@@ -10,15 +10,13 @@ import {
   RotateCcwIcon,
   Trash2Icon,
 } from 'lucide-react';
-import {
-  Button,
-  Card,
-  ColorPicker,
-  Switch,
-  Text,
-  XStack,
-  YStack,
-} from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { ColorPicker } from '@pickle-ui/react/color-picker';
+import { Switch } from '@pickle-ui/react/switch';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { StatusBadge, StatusText } from '@/components/features/status-ui';
 import { LabeledSlider } from '@/components/labeled-slider';
@@ -263,10 +261,10 @@ function LightRow({
               <ColorPicker.Trigger
                 aria-label={`Color for ${lightTitle(light)}`}
                 variant="outline"
-                size="sm"
-                className="size-8 p-0"
+                size="icon"
+                className="p-0"
               >
-                <ColorPicker.Swatch className="size-full rounded-[calc(var(--radius)-2px)]" />
+                <ColorPicker.Swatch className="size-full rounded-[calc(var(--radius-lg)-2px)]" />
               </ColorPicker.Trigger>
               <ColorPicker.Content>
                 <ColorPicker.Area />
@@ -467,9 +465,9 @@ function AmbientSyncCard() {
         <div className="mt-2">
           <Button variant="ghost" onClick={() => setExpanded((v) => !v)}>
             {expanded ? (
-              <ChevronDownIcon aria-hidden size={14} />
+              <Button.Icon icon={ChevronDownIcon} />
             ) : (
-              <ChevronRightIcon aria-hidden size={14} />
+              <Button.Icon icon={ChevronRightIcon} />
             )}
             Adjust
           </Button>
@@ -761,19 +759,21 @@ function PresetBar({
           </Button>
           <Button
             aria-label={`Update ${preset.name} preset`}
+            size="icon"
             disabled={busy || !hasLights}
             variant="ghost"
             onClick={() => onUpdate(preset.name)}
           >
-            <RotateCcwIcon aria-hidden size={12} />
+            <Button.Icon icon={RotateCcwIcon} />
           </Button>
           <Button
             aria-label={`Delete ${preset.name} preset`}
+            size="icon"
             disabled={busy}
             variant="ghost"
             onClick={() => onDelete(preset.name)}
           >
-            <Trash2Icon aria-hidden size={12} />
+            <Button.Icon icon={Trash2Icon} />
           </Button>
         </XStack>
       ))}

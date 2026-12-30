@@ -7,7 +7,8 @@ import {
   PenIcon,
   XIcon,
 } from 'lucide-react';
-import { Badge, Button } from 'pickle-ui';
+import { Badge } from '@pickle-ui/react/badge';
+import { Button } from '@pickle-ui/react/button';
 import { useEffectEvent } from '@/lib/use-effect-event';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -21,6 +22,7 @@ import {
   type CaptureResult,
 } from '@/lib/commands';
 import { cn } from '@/lib/cn';
+import { overlayControl } from '@/lib/overlay-control';
 
 export const Route = createFileRoute('/preview')({
   component: PreviewPage,
@@ -364,7 +366,10 @@ function PreviewPage() {
         {capture && (
           <Badge
             variant="outline"
-            className="pointer-events-none absolute bottom-1.5 left-1.5 font-mono opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+            className={cn(
+              'pointer-events-none absolute bottom-1.5 left-1.5 font-mono opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100',
+              overlayControl,
+            )}
           >
             {capture.width} x {capture.height}
           </Badge>
@@ -388,16 +393,17 @@ function PreviewChromeButton({
   return (
     <Button
       aria-label={label}
-      size="sm"
+      size="icon-sm"
       variant="outline"
       className={cn(
         'absolute top-1.5 z-[2] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100',
         side === 'left' ? 'left-1.5' : 'right-1.5',
+        overlayControl,
       )}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onClick}
     >
-      <Icon aria-hidden size={14} />
+      <Button.Icon icon={Icon} />
     </Button>
   );
 }
@@ -417,10 +423,11 @@ function ActionButton({
     <Button
       disabled={busy}
       variant="outline"
+      className={overlayControl}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onClick}
     >
-      <Icon aria-hidden size={14} />
+      <Button.Icon icon={Icon} />
       {label}
     </Button>
   );

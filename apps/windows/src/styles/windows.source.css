@@ -1,10 +1,29 @@
 /* Pane's Tailwind entrypoint. Pickle owns its component sources, theme,
  * variants, and shared utilities through its exported stylesheet. */
 @import 'tailwindcss';
-@import 'pickle-ui/styles.css';
+@import '@pickle-ui/react/styles.css';
 
 @source '..';
 @source '../../index.html';
+
+/* Pickle maps its font tokens onto these and expects the app to declare them.
+ * The faces themselves are registered in `lib/register-pane-fonts.ts`. */
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    @apply font-sans;
+  }
+
+  /* Keeps Pickle's popups, which render at the end of `body`, above any z-index in the app. */
+  #root {
+    @apply isolate;
+  }
+}
 
 @keyframes area-selector-fade-in {
   from {

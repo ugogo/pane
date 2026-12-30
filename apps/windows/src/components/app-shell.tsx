@@ -15,7 +15,9 @@ import {
   SmartphoneIcon,
   Volume2Icon,
 } from 'lucide-react';
-import { Button, Card, Text } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Text } from '@pickle-ui/react/text';
 import { AppBootFailure } from '@/components/app-boot-failure';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
 import { AppNavLink } from '@/components/shell/app-nav-link';
@@ -252,7 +254,7 @@ function UpdateNotice({
         description="Restart when ready."
       >
         <Button onClick={onRestart}>
-          <RotateCcwIcon aria-hidden size={16} />
+          <Button.Icon icon={RotateCcwIcon} />
           Restart
         </Button>
       </NoticeCard>
@@ -292,9 +294,9 @@ function UpdateNotice({
           </div>
           <Button disabled={isInstalling} onClick={onInstall}>
             {isInstalling ? (
-              <Loader2Icon aria-hidden className="animate-spin" size={16} />
+              <Button.Icon icon={Loader2Icon} className="animate-spin" />
             ) : (
-              <DownloadIcon aria-hidden size={16} />
+              <Button.Icon icon={DownloadIcon} />
             )}
             {isInstalling ? 'Installing' : 'Update'}
           </Button>

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { Badge, Text, type BadgeProps } from 'pickle-ui';
+import { Badge, type BadgeProps } from '@pickle-ui/react/badge';
+import { Text } from '@pickle-ui/react/text';
 import type { Status } from '@/lib/status';
 
 function badgeVariant(status: Status): BadgeProps['variant'] {
-  if (status === 'fail') return 'failed';
+  if (status === 'fail') return 'error';
   if (status === 'pass') return 'success';
   if (status === 'disabled') return 'secondary';
   return 'outline';

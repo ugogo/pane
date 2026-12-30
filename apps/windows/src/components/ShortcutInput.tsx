@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
 
 const MOD_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
 

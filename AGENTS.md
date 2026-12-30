@@ -78,7 +78,9 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
 
 ## UI Guidelines
 
-- Windows uses pinned `pickle-ui` primitives through `pickle-ui/styles.css`, compiled by Vite through `apps/windows/src/styles/windows.source.css` after Tailwind as documented by Pickle.
+- Windows uses pinned `@pickle-ui/react` primitives through `@pickle-ui/react/styles.css`, compiled by Vite through `apps/windows/src/styles/windows.source.css` after Tailwind as documented by Pickle. Import each component from its subpath (`@pickle-ui/react/button`).
+- Before building Windows UI, read `apps/windows/node_modules/@pickle-ui/react/skills/pickle-ui-react/SKILL.md`: it documents the installed version.
+- Icons inside a Pickle button go through `<Button.Icon icon={XIcon} />`, which sizes them; an icon-only button also takes an `icon*` size and an `aria-label`.
 - Windows enables TanStack Router `autoCodeSplitting` in `apps/windows/vite.config.ts`
   so route components ship as lazy chunks without hand-written `.lazy.tsx`
   route files.
@@ -94,13 +96,14 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
 
 Map layout to Pickle primitives and `--app-*` tokens in `apps/windows/src/styles/global.css`:
 
-| Surface                               | Implementation                                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Page background                       | `bg-background` on shell content                                                                     |
-| Cards                                 | Pickle `Card` / `Card.Content`                                                                       |
-| Inset panels, device lists            | `bg-muted` + `border-border`                                                                         |
-| Section separators on muted           | `border-[var(--app-border-medium)]`                                                                  |
-| Popup overlays (transparent webviews) | `--app-preview-overlay`, `--app-selection-dim` — use opaque rgb(), not `color-mix(..., transparent)` |
+| Surface                               | Implementation                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page background                       | `bg-background` on shell content                                                                                                                         |
+| Cards                                 | Pickle `Card` / `Card.Content`                                                                                                                           |
+| Inset panels, device lists            | `bg-muted` + `border-border`                                                                                                                             |
+| Section separators on muted           | `border-[var(--app-border-medium)]`                                                                                                                      |
+| Controls over a capture or desktop    | `overlayControl` from `apps/windows/src/lib/overlay-control.ts` — Pickle's outline fill is translucent                                                   |
+| Popup overlays (transparent webviews) | `--app-preview-overlay`, `--app-selection-dim` — use opaque rgb(), not `color-mix(..., transparent)`; `bg-muted` is translucent too, so use `bg-popover` |
 
 Shared Windows composites: `LabeledSlider`, `PageStatus`, `PageSection` in
 `apps/windows/src/components/`. Button variant rules live in

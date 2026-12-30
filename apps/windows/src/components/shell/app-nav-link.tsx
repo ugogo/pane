@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { Text } from 'pickle-ui';
+import { Text } from '@pickle-ui/react/text';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 

@@ -8,7 +8,11 @@ import {
   SunsetIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { Button, Card, Text, XStack, YStack } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { LabeledSlider } from '@/components/labeled-slider';
 import { PageStatus } from '@/components/page-status';
@@ -377,19 +381,21 @@ function PresetBar({
           </Button>
           <Button
             aria-label={`Update ${p.name} preset`}
+            size="icon"
             disabled={busy || !hasMonitors}
             variant="ghost"
             onClick={() => onUpdate(p.name)}
           >
-            <RotateCcwIcon aria-hidden size={12} />
+            <Button.Icon icon={RotateCcwIcon} />
           </Button>
           <Button
             aria-label={`Delete ${p.name} preset`}
+            size="icon"
             disabled={busy}
             variant="ghost"
             onClick={() => onDelete(p.name)}
           >
-            <Trash2Icon aria-hidden size={12} />
+            <Button.Icon icon={Trash2Icon} />
           </Button>
         </XStack>
       ))}

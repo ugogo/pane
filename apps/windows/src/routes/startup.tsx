@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Loader2Icon, MoonIcon, RefreshCwIcon } from 'lucide-react';
-import { Button, Card, Switch, Text, XStack, YStack } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Switch } from '@pickle-ui/react/switch';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { StatusText } from '@/components/features/status-ui';
 import { PageSection } from '@/components/page-section';
@@ -177,13 +182,9 @@ function StartupPage() {
                   onClick={() => void checkNow()}
                 >
                   {isChecking ? (
-                    <Loader2Icon
-                      aria-hidden
-                      className="animate-spin"
-                      size={16}
-                    />
+                    <Button.Icon icon={Loader2Icon} className="animate-spin" />
                   ) : (
-                    <RefreshCwIcon aria-hidden size={16} />
+                    <Button.Icon icon={RefreshCwIcon} />
                   )}
                   {isChecking ? 'Checking' : 'Check for updates'}
                 </Button>
@@ -210,7 +211,7 @@ function StartupPage() {
                 </YStack>
               </div>
               <Button variant="outline" onClick={() => sleep.mutate()}>
-                <MoonIcon aria-hidden size={16} />
+                <Button.Icon icon={MoonIcon} />
                 Sleep
               </Button>
             </XStack>

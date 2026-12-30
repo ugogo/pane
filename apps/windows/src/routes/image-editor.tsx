@@ -17,7 +17,9 @@ import {
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { Button, Input, InputGroup, Text } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { InputGroup } from '@pickle-ui/react/input-group';
+import { Text } from '@pickle-ui/react/text';
 import {
   commitLatestCaptureEdit,
   hideImageEditor,
@@ -1538,7 +1540,7 @@ function EditorPanel({
             aria-pressed={tool === id}
             onClick={() => onTool(id)}
           >
-            <Icon aria-hidden size={16} />
+            <Button.Icon icon={Icon} />
           </EditorToggleButton>
         ))}
       </div>
@@ -1551,7 +1553,7 @@ function EditorPanel({
           onClick={onUndo}
           disabled={undo.length === 0}
         >
-          <Undo2Icon aria-hidden size={15} />
+          <Button.Icon icon={Undo2Icon} />
         </EditorToggleButton>
         <EditorToggleButton
           size="icon"
@@ -1560,7 +1562,7 @@ function EditorPanel({
           onClick={onRedo}
           disabled={redo.length === 0}
         >
-          <Redo2Icon aria-hidden size={15} />
+          <Button.Icon icon={Redo2Icon} />
         </EditorToggleButton>
       </div>
 
@@ -1639,12 +1641,12 @@ function EditorPanel({
           onClick={onReset}
           disabled={!base || unchanged}
         >
-          <RotateCcwIcon aria-hidden size={14} />
+          <Button.Icon icon={RotateCcwIcon} />
           Reset
         </Button>
         <Button
           type="button"
-          variant="primary"
+          variant="default"
           className="flex-1"
           onClick={onSave}
           disabled={
@@ -1652,9 +1654,9 @@ function EditorPanel({
           }
         >
           {save === 'success' ? (
-            <CheckIcon aria-hidden size={14} />
+            <Button.Icon icon={CheckIcon} />
           ) : (
-            <SaveIcon aria-hidden size={14} />
+            <Button.Icon icon={SaveIcon} />
           )}
           {save === 'success'
             ? 'Saved'
@@ -1727,14 +1729,16 @@ function CropField({
         {label}
       </Text>
       <InputGroup>
-        <Input
+        <InputGroup.Input
           type="number"
           min={label === 'X' || label === 'Y' ? 0 : 1}
           value={Number.isFinite(value) ? value : ''}
           disabled={disabled}
           onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
         />
-        <InputGroup.Addon className="bg-background">px</InputGroup.Addon>
+        <InputGroup.Addon align="inline-end">
+          <InputGroup.Text>px</InputGroup.Text>
+        </InputGroup.Addon>
       </InputGroup>
     </label>
   );
@@ -2761,12 +2765,12 @@ function EditorStageView({
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="icon-sm"
             title="Fit to window"
             aria-label="Fit to window"
             onClick={onFitZoom}
           >
-            <ScanIcon aria-hidden size={15} />
+            <Button.Icon icon={ScanIcon} />
             <span>{Math.round(zoom * 100)}%</span>
           </Button>
         </div>

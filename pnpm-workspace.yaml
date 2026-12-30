@@ -11,3 +11,7 @@ onlyBuiltDependencies:
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - '@pickle-ui/core@1.0.0-beta.12'
+  - '@pickle-ui/react@1.0.0-beta.27'

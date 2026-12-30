@@ -1,6 +1,6 @@
 import { CameraIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Text } from 'pickle-ui';
+import { Text } from '@pickle-ui/react/text';
 import { ShellSurface } from '@/components/shell/shell-surface';
 import { WindowControl } from '@/components/shell/window-control';
 import { APP_DISPLAY_NAME } from '@/lib/app-name';

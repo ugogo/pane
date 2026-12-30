@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { CopyIcon, QrCodeIcon, WifiIcon, XIcon } from 'lucide-react';
-import { Button, Card, Switch, Text, XStack, YStack } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { Card } from '@pickle-ui/react/card';
+import { Switch } from '@pickle-ui/react/switch';
+import { Text } from '@pickle-ui/react/text';
+import { XStack } from '@pickle-ui/react/x-stack';
+import { YStack } from '@pickle-ui/react/y-stack';
 import { WebQRCode } from '@/components/WebQRCode';
 import { PageSpinner } from '@/components/features/page-spinner';
 import { PageSection } from '@/components/page-section';
@@ -117,11 +122,12 @@ function CompanionPage() {
                   {pairing ? (
                     <Button
                       aria-label="Cancel pairing"
+                      size="icon"
                       disabled={busy}
                       variant="outline"
                       onClick={() => void update(cancelCompanionPairing)}
                     >
-                      <XIcon aria-hidden size={16} />
+                      <Button.Icon icon={XIcon} />
                     </Button>
                   ) : null}
                   <Button
@@ -129,7 +135,7 @@ function CompanionPage() {
                     variant="outline"
                     onClick={() => void update(startCompanionPairing)}
                   >
-                    <QrCodeIcon aria-hidden size={16} />
+                    <Button.Icon icon={QrCodeIcon} />
                     Pair
                   </Button>
                 </XStack>
@@ -148,7 +154,7 @@ function CompanionPage() {
                       void navigator.clipboard.writeText(pairing.pairingUri)
                     }
                   >
-                    <CopyIcon aria-hidden size={16} />
+                    <Button.Icon icon={CopyIcon} />
                     Copy URI
                   </Button>
                 </XStack>

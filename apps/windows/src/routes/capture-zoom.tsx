@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { createFileRoute } from '@tanstack/react-router';
 import { XIcon } from 'lucide-react';
-import { Button } from 'pickle-ui';
+import { Button } from '@pickle-ui/react/button';
+import { cn } from '@/lib/cn';
 import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
+import { overlayControl } from '@/lib/overlay-control';
 import { useEffectEvent } from '@/lib/use-effect-event';
 
 export const Route = createFileRoute('/capture-zoom')({
@@ -92,12 +94,13 @@ function CaptureZoomPage() {
 
         <Button
           aria-label="Close preview"
+          size="icon"
           variant="outline"
-          className="absolute right-2 top-2"
+          className={cn('absolute right-2 top-2', overlayControl)}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => void hideCaptureZoom()}
         >
-          <XIcon aria-hidden size={16} />
+          <Button.Icon icon={XIcon} />
         </Button>
       </div>
     </div>
