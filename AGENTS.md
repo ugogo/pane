@@ -69,7 +69,12 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
   match save-on-format output without a manual pass.
 - **Pre-commit**: husky + lint-staged run Prettier + ESLint `--fix` on staged
   JS/TS and rustfmt on staged Rust; clippy runs when any Rust file is staged.
-- **CI** re-checks `lint`, `format:check`, `cargo fmt --check`, and clippy.
+- **CI** re-checks `typecheck`, `lint`, `format:check`, the frontend build,
+  `cargo fmt --check`, clippy, `cargo test`, and `tauri:gen:check`.
+  A pull request skips the Rust steps when nothing under
+  `apps/windows/tauri/` changed, and runs only `format:check` when only docs
+  changed; pushes to `main` run everything. If Rust starts to read files outside
+  its folder, add their path to "Detect Rust changes" in `ci.yml`.
 - **React Compiler** is enabled (`babel-plugin-react-compiler` in Babel), so components are auto-memoized — don't hand-add
   `useMemo`/`useCallback` (the `react-compiler-no-manual-memoization` rule
   enforces this). Effects that need the latest props/state without re-subscribing
