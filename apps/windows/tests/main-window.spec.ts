@@ -301,9 +301,10 @@ test('an update can be installed', async ({ pane, page }) => {
 
 test('Pane looks for an update once a day', async ({ pane, page }) => {
   await page.clock.install();
-  await pane.open('capture');
+  await pane.open('startup');
   const checks = () => pane.calls('plugin:updater|check');
-  await expect.poll(checks).toHaveLength(1);
+  await expect(page.getByText('Pane is up to date.')).toBeVisible();
+  expect(checks()).toHaveLength(1);
 
   pane.reply('plugin:updater|check', { rid: 1, version: '2.1.0' });
   await page.clock.fastForward('24:00:00');
