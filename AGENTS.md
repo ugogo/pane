@@ -69,12 +69,29 @@ pnpm run rust:clippy    # cargo clippy --all-targets -- -D warnings
   match save-on-format output without a manual pass.
 - **Pre-commit**: husky + lint-staged run Prettier + ESLint `--fix` on staged
   JS/TS and rustfmt on staged Rust; clippy runs when any Rust file is staged.
-- **CI** re-checks `lint`, `format:check`, `cargo fmt --check`, and clippy.
+- **CI** re-checks `lint`, `format:check`, `cargo fmt --check`, and clippy, and runs the Rust and frontend tests.
 - **React Compiler** is enabled (`babel-plugin-react-compiler` in Babel), so components are auto-memoized — don't hand-add
   `useMemo`/`useCallback` (the `react-compiler-no-manual-memoization` rule
   enforces this). Effects that need the latest props/state without re-subscribing
   use `useEffectEvent`; data fetched in an effect sets state from a deferred
   `.then`/`.catch` callback so it doesn't trip `set-state-in-effect`.
+
+## Frontend tests
+
+`pnpm run test` builds the frontend and runs Playwright (`apps/windows/tests/`)
+against it, with a fake Rust backend. Run
+`pnpm --filter @pane/windows exec playwright install chromium` once first.
+
+- `views.spec.ts` compares every view with an image in `tests/screenshots/`.
+  Images are compared on Linux only, because fonts render differently elsewhere.
+- After an intended visual change, download `playwright-report` from the failed
+  CI run and replace the image with the new one. On Linux, run
+  `pnpm --filter @pane/windows test --update-snapshots`. Look at the image before
+  committing it.
+- A test also fails on any console error, and on a call that the real backend
+  would refuse: a command that is missing from `lib.rs` or belongs to another
+  window.
+- Add a reply to `tests/fake-data.ts` for a new command that returns data.
 
 ## UI Guidelines
 

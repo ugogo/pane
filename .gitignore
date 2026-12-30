@@ -23,3 +23,7 @@ apps/windows/tauri/resources/identity/pane-codesign.cer
 
 # Transient lock written by scheduled/background agent tasks.
 .claude/scheduled_tasks.lock
+
+# Playwright output
+apps/windows/test-results/
+apps/windows/playwright-report/

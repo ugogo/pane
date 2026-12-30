@@ -104,10 +104,9 @@ one pull request.
 ### Phase 0: Safety net
 
 1. ~~CI: `cargo test`, and clippy with `--all-targets`.~~ Done.
-2. Frontend tests: Vitest for logic, plus Playwright against the built app with a
-   mocked Tauri IPC, comparing screenshots of 14 views. A prototype of
-   that harness found this migration's visual regressions, so the older advice
-   that the UI cannot be checked in a browser no longer holds.
+2. ~~Frontend tests: Playwright against the built app with a fake Rust backend,
+   comparing screenshots of 14 views.~~ Done. Vitest joins with the first pure
+   logic to test, in phase 4.
 3. Turn React Compiler on, then check that the built chunks contain its output.
 4. Fix or remove the commit message hook.
 

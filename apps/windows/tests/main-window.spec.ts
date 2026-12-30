@@ -1,0 +1,83 @@
+import { monitors } from './fake-data';
+import { expect, test } from './pane';
+
+test('leaving Display sends the last slider change', async ({ pane }) => {
+  await pane.open('display');
+  await pane.slider('Brightness').press('ArrowRight');
+  await pane.goTo('Sound');
+
+  await expect
+    .poll(() => pane.calls('set_monitor_brightness'))
+    .toEqual([{ id: '0', value: 71 }]);
+});
+
+test('leaving Sound sends the last volume change', async ({ pane }) => {
+  await pane.open('sound');
+  await pane.slider('Volume').press('ArrowRight');
+  await pane.goTo('Display');
+
+  await expect
+    .poll(() => pane.calls('set_output_volume'))
+    .toEqual([{ volume: 0.61 }]);
+});
+
+test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
+  await pane.open('lights');
+  await page.getByRole('button', { name: 'Adjust' }).click();
+  await pane.slider('Brightness').press('ArrowRight');
+  await pane.goTo('Sound');
+
+  await expect
+    .poll(() => pane.calls('save_ambient_settings'))
+    .toEqual([{ settings: expect.objectContaining({ brightness: 0.61 }) }]);
+
+  await pane.goTo('Lights');
+  await page.getByRole('button', { name: 'Adjust' }).click();
+
+  await expect(pane.slider('Brightness')).toHaveValue('61');
+});
+
+test('a slow monitor read does not undo a slider change', async ({ pane }) => {
+  const [monitor, other] = monitors;
+  const reads = () => pane.calls('list_monitors').length;
+
+  // Pane reads again until every monitor is ready.
+  pane.reply('list_monitors', [monitor, { ...other, ready: false }]);
+  await pane.open('display');
+  await expect(pane.slider('Brightness')).toHaveValue('70');
+
+  pane.reply('list_monitors', [monitor, other]);
+  pane.hold('list_monitors');
+  await expect.poll(reads).toBe(2);
+  await pane.slider('Brightness').press('ArrowRight');
+
+  const moved = { ...monitor.brightness, value: 71 };
+  pane.reply('list_monitors', [{ ...monitor, brightness: moved }, other]);
+  pane.release('list_monitors');
+
+  // The second answer is dropped, so a third read follows.
+  await expect.poll(reads).toBe(3);
+  await expect(pane.slider('Brightness')).toHaveValue('71');
+});
+
+test('the volume slider follows Windows', async ({ pane }) => {
+  await pane.open('sound');
+  await expect(pane.slider('Volume')).toHaveValue('60');
+
+  await pane.emit('audio-volume-changed', {
+    kind: 'output',
+    volume: 0.25,
+    muted: false,
+  });
+
+  await expect(pane.slider('Volume')).toHaveValue('25');
+});
+
+test('a failed capture shows the error', async ({ pane, page }) => {
+  pane.fail('capture_fullscreen', 'The screen could not be read.');
+  await pane.open('capture');
+  await page.getByRole('button', { name: 'Capture full screen' }).click();
+
+  await expect(page.getByText('The screen could not be read.')).toBeVisible();
+  expect(pane.calls('show_capture_preview')).toEqual([]);
+});
