@@ -1,0 +1,56 @@
+.capture-preview[data-phase='hidden'],
+.capture-preview[data-phase='painting'] {
+  opacity: 0;
+}
+
+.capture-preview[data-phase='sliding-in'] {
+  animation: capture-slide-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.capture-preview[data-phase='shrinking'] {
+  animation: capture-shrink 130ms ease-in both;
+}
+
+.capture-preview[data-phase='growing'] {
+  animation: capture-grow 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.capture-preview[data-phase='closing'] {
+  animation: capture-slide-out 200ms ease-in both;
+}
+
+/* The end of an animation starts the next step, so it still has to run. */
+@media (prefers-reduced-motion: reduce) {
+  .capture-preview {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* Each step needs its own name: one that keeps its name does not start again. */
+@keyframes capture-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes capture-slide-out {
+  to {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes capture-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes capture-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}

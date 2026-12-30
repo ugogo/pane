@@ -25,7 +25,7 @@ import { invoke } from '@/lib/invoke';
 ";
 
 /// Types the UI needs that no command mentions: errors and event payloads.
-const MORE_TYPES: [&str; 3] = ["AccentPayload", "ErrorCode", "VolumeChange"];
+const MORE_TYPES: [&str; 2] = ["ErrorCode", "VolumeChange"];
 
 /// Arguments that Tauri fills in itself.
 const FROM_TAURI: [&str; 3] = ["AppHandle", "State", "WebviewWindow"];
