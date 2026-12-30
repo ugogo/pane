@@ -21,44 +21,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {
-              name: test-c,
-              home: 'C:\Users\runneradmin\.cargo',
-              run: test,
-              linker: rust-lld,
-            }
-          - { name: test-d, home: 'D:\cargo', run: test, linker: rust-lld }
-          - { name: test-d-link, home: 'D:\cargo', run: test, linker: link.exe }
-          - {
-              name: clippy-d,
-              home: 'D:\cargo',
-              run: 'clippy --all-targets -- -D warnings',
-              linker: rust-lld,
-            }
-          - {
-              name: test-fresh-toolchain,
-              home: 'D:\cargo',
-              rustup: 'D:\rustup',
-              run: test,
-              linker: rust-lld,
-            }
+          - { name: lld, edit: '' }
+          - { name: lld-rlib-only, edit: rlib }
+          - { name: stale-schema-must-fail, edit: capability }
     env:
-      RUSTUP_HOME: ${{ matrix.rustup || 'C:\Users\runneradmin\.rustup' }}
-      CARGO_HOME: ${{ matrix.home }}
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: ${{ matrix.linker }}
+      RUSTUP_HOME: D:\rustup
+      CARGO_HOME: D:\cargo
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Fresh toolchain on D
-        if: matrix.rustup
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/windows/tauri
-          shared-key: exp1-${{ matrix.name }}
+          shared-key: exp1-test-fresh-toolchain
 
       - name: Placeholders
         run: |
@@ -69,15 +50,23 @@ jobs:
         working-directory: apps/windows/tauri
         run: cargo fetch --locked --target x86_64-pc-windows-msvc
 
-      - name: cargo ${{ matrix.run }}
+      - name: Edit
+        shell: bash
         working-directory: apps/windows/tauri
-        run: cargo ${{ matrix.run }}
-
-      - name: Sizes
         run: |
-          foreach ($d in "$env:CARGO_HOME/registry/index", "$env:CARGO_HOME/registry/cache", "$env:CARGO_HOME/registry/src", "apps/windows/tauri/target/debug/deps", "apps/windows/tauri/target/debug/build") {
-            if (Test-Path $d) { $m = Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum; "$d files=$($m.Count) MB=$([int]($m.Sum/1MB))" }
-          }
+          case '${{ matrix.edit }}' in
+            rlib) sed -i 's/^crate-type = .*/crate-type = ["rlib"]/' Cargo.toml; grep crate-type Cargo.toml ;;
+            capability) sed -i '0,/"core:default"/s//"core:default", "core:window:allow-center"/' capabilities/main.json; git diff --stat -- capabilities ;;
+          esac
+
+      - name: cargo test
+        working-directory: apps/windows/tauri
+        run: cargo test --timings
 
       - name: Schemas
-        run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
+        run: git diff --exit-code --stat -- apps/windows/tauri/gen/schemas/
+
+      - name: Timings
+        if: always()
+        shell: bash
+        run: grep -A400 'const UNIT_DATA' apps/windows/tauri/target/cargo-timings/cargo-timing.html | grep -E '"(name|target|start|duration)"|mode' | paste - - - - - | grep pane || true

@@ -15,109 +15,135 @@ concurrency:
 permissions:
   contents: read
 
+# Every job always runs and always reports. When a pull request does not touch
+# what a step checks, the step is skipped inside the job, so these jobs can be
+# made required checks. Pushes to main always run everything, which also keeps
+# the Rust caches that pull requests restore up to date.
 jobs:
-  # Frontend quality gates need neither Rust nor Windows, so run them on the
-  # faster/cheaper Linux runner. This job also produces the dist/ bundle and
-  # hands it to the Rust job as an artifact, so Windows never runs pnpm install or
-  # the web build.
   frontend:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # A pull request is checked out as its merge commit; the second level
+          # is the base branch, which the next step compares against.
+          fetch-depth: 2
+
+      - name: Detect code changes
+        id: changes
+        # If the comparison itself fails, run everything.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs' ':(exclude,glob)**/*.md'; then
+            echo 'code=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
           run_install: false
 
+      # No pnpm cache: downloading the packages takes 2-3 s, as long as
+      # restoring them does.
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Install pnpm dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Type-check frontend
-        run: pnpm run typecheck
-
-      - name: Lint frontend (ESLint)
-        run: pnpm run lint
-
       - name: Check formatting (Prettier)
         run: pnpm run format:check
 
-      - name: Build frontend
-        run: pnpm run build
-
-      - name: Upload frontend bundle
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: apps/windows/dist
-          if-no-files-found: error
-          retention-days: 1
+      - name: Type-check, lint (ESLint) and build frontend
+        if: steps.changes.outputs.code == 'true'
+        # Runs the three scripts at the same time; any failure fails the step.
+        run: pnpm run --no-bail "/^(typecheck|lint|build)$/"
 
   # Rust is Windows-only (windows / ddc-winapi / windows-sys), so clippy and the
-  # tauri:gen `cargo build` must run on Windows. tauri-build reads
-  # tauri.conf.json frontendDist (../dist), so it needs dist/ to exist — supplied
-  # by the frontend job's artifact rather than rebuilt here. That lets this job
-  # skip pnpm install and the web build entirely; it only needs node for the gen script.
+  # tests run on Windows, side by side: they share no build output.
   rust:
+    name: rust (${{ matrix.check }})
     runs-on: windows-latest
-    needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [clippy, test]
+    env:
+      # Nothing here reads debug info, and without it the build is faster and
+      # the cache is a third of the size.
+      CARGO_PROFILE_DEV_DEBUG: 0
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          fetch-depth: 2 # See the frontend job.
+
+      - name: Detect Rust changes
+        id: changes
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- \
+            apps/windows/tauri .cargo 'rust-toolchain*' .gitattributes .github/workflows/ci.yml ':(exclude,glob)**/*.md'; then
+            echo 'rust=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'rust=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      # The preinstalled toolchain is on the C: drive, which is slow enough to
+      # double compile times. Keep the toolchain and crates on the work drive.
+      - name: Move Rust to the work drive
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          "RUSTUP_HOME=$env:RUNNER_TEMP\rustup" >> $env:GITHUB_ENV
+          "CARGO_HOME=$env:RUNNER_TEMP\cargo" >> $env:GITHUB_ENV
 
       - name: Setup Rust
+        if: steps.changes.outputs.rust == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
 
       - name: Cache Rust build
+        if: steps.changes.outputs.rust == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/windows/tauri
-          # Pin the cache key independent of the job name. rust-cache otherwise
-          # folds the job name into the key, so renaming this job would silently
-          # bust the cache and force a full from-scratch compile. "build" matches
-          # the pre-split key so existing main-branch caches keep being reused.
-          shared-key: build
+          # Keep the key independent of the job name, so renaming the job does
+          # not force a full compile.
+          shared-key: ${{ matrix.check }}
 
-      - name: Download frontend bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: apps/windows/dist
+      - name: Stage placeholder resources
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          # The build needs these configured paths to exist, but debug builds do not read them: the frontend job builds the real
+          # dist/, and release builds generate the signed identity artifacts before packaging.
+          New-Item -ItemType Directory -Force apps/windows/dist, apps/windows/tauri/resources/identity | Out-Null
+          New-Item -ItemType File -Force apps/windows/dist/index.html, apps/windows/tauri/resources/identity/Pane-identity.msix, apps/windows/tauri/resources/identity/pane-codesign.cer | Out-Null
 
       - name: Check Rust formatting (rustfmt)
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
         run: cargo fmt -- --check
 
-      - name: Stage placeholder identity resources
-        run: |
-          # Release builds generate the signed identity artifacts before packaging; clippy only needs the configured resource paths to exist.
-          New-Item -ItemType Directory -Force apps/windows/tauri/resources/identity | Out-Null
-          New-Item -ItemType File -Force apps/windows/tauri/resources/identity/Pane-identity.msix | Out-Null
-          New-Item -ItemType File -Force apps/windows/tauri/resources/identity/pane-codesign.cer | Out-Null
-
       - name: cargo clippy
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'clippy'
         working-directory: apps/windows/tauri
         run: cargo clippy --all-targets -- -D warnings
 
       - name: cargo test
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
         working-directory: apps/windows/tauri
         run: cargo test
 
+      # Same check as `pnpm run tauri:gen:check`, minus its `cargo build`: the
+      # build script that writes the schemas has just run for `cargo test`.
       - name: Check Tauri generated schemas match capabilities
-        run: node scripts/sync-tauri-gen.ts --check
+        if: steps.changes.outputs.rust == 'true' && matrix.check == 'test'
+        run: git diff --exit-code -- apps/windows/tauri/gen/schemas/
