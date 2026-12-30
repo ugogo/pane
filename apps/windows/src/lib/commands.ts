@@ -211,65 +211,36 @@ export function clearCaptureHotkey(action: CaptureAction) {
 
 // ── Monitor controls (DDC/CI) ──────────────────────────────────────────────────
 
-/** One adjustable DDC/CI control. `supported` is false when the VCP code is absent. */
-export interface Feature {
+/** What Pane can change on a monitor. The gains set the white balance. */
+export type MonitorControl =
+  'brightness' | 'contrast' | 'redGain' | 'greenGain' | 'blueGain';
+
+export interface MonitorFeature {
   value: number;
-  /** Max VCP value for this monitor (often 100). */
+  /** The monitor's own maximum, often 100. */
   max: number;
+  /** False when the monitor doesn't expose this control. */
   supported: boolean;
 }
 
-export interface MonitorInfo {
-  /** Enumeration index as a string — stable within a session. */
+export type MonitorInfo = Record<MonitorControl, MonitorFeature> & {
+  /** Stable while nothing is plugged in or out. */
   id: string;
   name: string;
   /**
-   * True once the monitor's DDC/CI bus answered (the brightness canary read
-   * succeeded). False means the bus wasn't ready, so the feature values below
-   * are not trustworthy yet and the UI should keep waiting rather than show
-   * them. Lets the UI tell "couldn't read yet" apart from "control absent".
+   * False when the monitor has not answered yet. Its values then mean nothing:
+   * read again instead of showing them.
    */
   ready: boolean;
-  brightness: Feature;
-  contrast: Feature;
-  redGain: Feature;
-  greenGain: Feature;
-  blueGain: Feature;
-}
+};
 
-/** Enumerate monitors and read each control once (seeds the cache). */
+/** Read every control of every monitor. */
 export function listMonitors() {
   return invoke<MonitorInfo[]>('list_monitors');
 }
 
-/** Re-enumerate after a monitor is plugged/unplugged. */
-export function refreshMonitors() {
-  return invoke<MonitorInfo[]>('refresh_monitors');
-}
-
-export function setMonitorBrightness(id: string, value: number) {
-  return invoke<void>('set_monitor_brightness', { id, value });
-}
-
-export function setMonitorContrast(id: string, value: number) {
-  return invoke<void>('set_monitor_contrast', { id, value });
-}
-
-export function setMonitorRedGain(id: string, value: number) {
-  return invoke<void>('set_monitor_red_gain', { id, value });
-}
-
-export function setMonitorGreenGain(id: string, value: number) {
-  return invoke<void>('set_monitor_green_gain', { id, value });
-}
-
-export function setMonitorBlueGain(id: string, value: number) {
-  return invoke<void>('set_monitor_blue_gain', { id, value });
-}
-
-/** Step every brightness-capable monitor by `delta`; returns the new values. */
-export function adjustAllBrightness(delta: number) {
-  return invoke<MonitorInfo[]>('adjust_all_brightness', { delta });
+export function setMonitor(id: string, control: MonitorControl, value: number) {
+  return invoke<void>('set_monitor', { id, control, value });
 }
 
 /** A reusable monitor target, stored as percentages (Rust `Preset`). */
@@ -454,57 +425,45 @@ export function applyLightPreset(name: string) {
 
 // ── Sound ─────────────────────────────────────────────────────────────────────
 
+export type AudioDirection = 'input' | 'output';
+
 export interface AudioDevice {
-  /** Opaque MMDevice endpoint ID, used to set the default. */
+  /** Opaque Windows id, used to set the default. */
   id: string;
   name: string;
   isDefault: boolean;
 }
 
-export interface VolumeInfo {
-  /** Scalar 0.0–1.0. */
+export interface Volume {
+  /** 0..1 */
   volume: number;
   muted: boolean;
 }
 
-export function listOutputDevices() {
-  return invoke<AudioDevice[]>('list_output_devices');
+/** Sent as `audio-volume-changed`, whatever app changed the volume. */
+export interface VolumeChange extends Volume {
+  direction: AudioDirection;
 }
 
-export function listInputDevices() {
-  return invoke<AudioDevice[]>('list_input_devices');
+export function listAudioDevices(direction: AudioDirection) {
+  return invoke<AudioDevice[]>('list_audio_devices', { direction });
 }
 
-export function setDefaultOutputDevice(deviceId: string) {
-  return invoke<void>('set_default_output_device', { deviceId });
+/** Whether the device plays or records is part of its id. */
+export function setDefaultAudioDevice(deviceId: string) {
+  return invoke<void>('set_default_audio_device', { deviceId });
 }
 
-export function setDefaultInputDevice(deviceId: string) {
-  return invoke<void>('set_default_input_device', { deviceId });
+export function getVolume(direction: AudioDirection) {
+  return invoke<Volume>('get_volume', { direction });
 }
 
-export function getOutputVolume() {
-  return invoke<VolumeInfo>('get_output_volume');
+export function setVolume(direction: AudioDirection, volume: number) {
+  return invoke<void>('set_volume', { direction, volume });
 }
 
-export function setOutputVolume(volume: number) {
-  return invoke<void>('set_output_volume', { volume });
-}
-
-export function setOutputMute(muted: boolean) {
-  return invoke<void>('set_output_mute', { muted });
-}
-
-export function getInputVolume() {
-  return invoke<VolumeInfo>('get_input_volume');
-}
-
-export function setInputVolume(volume: number) {
-  return invoke<void>('set_input_volume', { volume });
-}
-
-export function setInputMute(muted: boolean) {
-  return invoke<void>('set_input_mute', { muted });
+export function setMute(direction: AudioDirection, muted: boolean) {
+  return invoke<void>('set_mute', { direction, muted });
 }
 
 // ── Accent popup ──────────────────────────────────────────────────────────────

@@ -19,14 +19,13 @@ import { PageSpinner } from '@/components/features/page-spinner';
 import { LabeledSlider } from '@/components/labeled-slider';
 import { PageStatus } from '@/components/page-status';
 import {
-  setDefaultOutputDevice,
-  setDefaultInputDevice,
-  setOutputVolume,
-  setInputVolume,
-  setOutputMute,
-  setInputMute,
+  setDefaultAudioDevice,
+  setMute,
+  setVolume,
   type AudioDevice,
-  type VolumeInfo,
+  type AudioDirection,
+  type Volume,
+  type VolumeChange,
 } from '@/lib/commands';
 import {
   orderDevices,
@@ -40,27 +39,6 @@ import { useActionStatus } from '@/lib/use-action-status';
 import { useDebouncedWrite } from '@/lib/use-debounced-write';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { formatAppError } from '@/lib/format-app-error';
-
-type Kind = 'output' | 'input';
-
-interface VolumeChange {
-  kind: Kind;
-  volume: number;
-  muted: boolean;
-}
-
-const setVolumeFor: Record<Kind, (v: number) => Promise<void>> = {
-  output: setOutputVolume,
-  input: setInputVolume,
-};
-const setMuteFor: Record<Kind, (muted: boolean) => Promise<void>> = {
-  output: setOutputMute,
-  input: setInputMute,
-};
-const setDefaultFor: Record<Kind, (id: string) => Promise<void>> = {
-  output: setDefaultOutputDevice,
-  input: setDefaultInputDevice,
-};
 
 function vpct(volume: number) {
   return Math.round(volume * 100);
@@ -88,33 +66,36 @@ function SoundPage() {
 
   const status = useActionStatus();
   const schedule = useDebouncedWrite();
-  const [favorites, setFavorites] = useState<Record<Kind, Set<string>>>(() => ({
+  const [favorites, setFavorites] = useState<
+    Record<AudioDirection, Set<string>>
+  >(() => ({
     output: readFavorites('output'),
     input: readFavorites('input'),
   }));
 
-  function patchVolume(kind: Kind, info: VolumeInfo) {
+  function patchVolume(direction: AudioDirection, info: Volume) {
     queryClient.setQueryData(
       queryKeys.sound,
       (prev: SoundQueryData | undefined) =>
-        prev ? { ...prev, volumes: { ...prev.volumes, [kind]: info } } : prev,
+        prev
+          ? { ...prev, volumes: { ...prev.volumes, [direction]: info } }
+          : prev,
     );
   }
 
   useTauriEvent<VolumeChange>('audio-volume-changed', (event) => {
-    const { kind, volume, muted } = event.payload;
-    const prev = volumes[kind];
+    const { direction, volume, muted } = event.payload;
+    const prev = volumes[direction];
     if (prev && vpct(prev.volume) === vpct(volume) && prev.muted === muted) {
       return;
     }
-    patchVolume(kind, { volume, muted });
+    patchVolume(direction, { volume, muted });
   });
 
   useTauriEvent('audio-devices-changed', () => void soundQuery.refetch());
 
   const selectDevice = useMutation({
-    mutationFn: ({ kind, id }: { kind: Kind; id: string }) =>
-      setDefaultFor[kind](id),
+    mutationFn: setDefaultAudioDevice,
     onMutate: () => status.clear(),
     onSuccess: () => void soundQuery.refetch(),
     onError: (err) => status.set('fail', formatAppError(err)),
@@ -122,38 +103,41 @@ function SoundPage() {
 
   const busy = soundQuery.isFetching || selectDevice.isPending;
 
-  function onVolume(kind: Kind, percent: number) {
-    const cur = volumes[kind];
-    patchVolume(kind, { volume: percent / 100, muted: cur?.muted ?? false });
-    schedule(kind, () => {
-      void setVolumeFor[kind](percent / 100).catch((e) =>
+  function onVolume(direction: AudioDirection, percent: number) {
+    const cur = volumes[direction];
+    patchVolume(direction, {
+      volume: percent / 100,
+      muted: cur?.muted ?? false,
+    });
+    schedule(direction, () => {
+      void setVolume(direction, percent / 100).catch((e) =>
         status.set('fail', formatAppError(e)),
       );
     });
   }
 
-  function onToggleMute(kind: Kind) {
-    const cur = volumes[kind];
+  function onToggleMute(direction: AudioDirection) {
+    const cur = volumes[direction];
     if (!cur) return;
     const muted = !cur.muted;
-    patchVolume(kind, { ...cur, muted });
-    void setMuteFor[kind](muted).catch((e) =>
+    patchVolume(direction, { ...cur, muted });
+    void setMute(direction, muted).catch((e) =>
       status.set('fail', formatAppError(e)),
     );
   }
 
-  function onSelectDevice(kind: Kind, id: string) {
-    if (!id || devices[kind].find((d) => d.id === id)?.isDefault) return;
-    selectDevice.mutate({ kind, id });
+  function onSelectDevice(direction: AudioDirection, id: string) {
+    if (!id || devices[direction].find((d) => d.id === id)?.isDefault) return;
+    selectDevice.mutate(id);
   }
 
-  function toggleFavorite(kind: Kind, id: string) {
+  function toggleFavorite(direction: AudioDirection, id: string) {
     setFavorites((prev) => {
-      const next = new Set(prev[kind]);
+      const next = new Set(prev[direction]);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      writeFavorites(kind, next);
-      return { ...prev, [kind]: next };
+      writeFavorites(direction, next);
+      return { ...prev, [direction]: next };
     });
   }
 
@@ -185,7 +169,7 @@ function SoundPage() {
 
       <YStack gap={3}>
         <Section
-          kind="output"
+          direction="output"
           label="Output"
           devices={devices.output}
           vol={volumes.output}
@@ -197,7 +181,7 @@ function SoundPage() {
           onToggleFavorite={toggleFavorite}
         />
         <Section
-          kind="input"
+          direction="input"
           label="Input"
           devices={devices.input}
           vol={volumes.input}
@@ -214,7 +198,7 @@ function SoundPage() {
 }
 
 function Section({
-  kind,
+  direction,
   label,
   devices,
   vol,
@@ -225,16 +209,16 @@ function Section({
   onVolume,
   onToggleFavorite,
 }: {
-  kind: Kind;
+  direction: AudioDirection;
   label: string;
   devices: AudioDevice[];
-  vol: VolumeInfo | null;
+  vol: Volume | null;
   busy: boolean;
   favs: Set<string>;
-  onSelect: (kind: Kind, id: string) => void;
-  onToggleMute: (kind: Kind) => void;
-  onVolume: (kind: Kind, percent: number) => void;
-  onToggleFavorite: (kind: Kind, id: string) => void;
+  onSelect: (direction: AudioDirection, id: string) => void;
+  onToggleMute: (direction: AudioDirection) => void;
+  onVolume: (direction: AudioDirection, percent: number) => void;
+  onToggleFavorite: (direction: AudioDirection, id: string) => void;
 }) {
   const muted = vol?.muted ?? false;
   const ordered = orderDevices(devices, favs);
@@ -258,8 +242,8 @@ function Section({
                 device={d}
                 isFavorite={favs.has(d.id)}
                 showTopBorder={index > 0}
-                onSelect={() => onSelect(kind, d.id)}
-                onToggleFavorite={() => onToggleFavorite(kind, d.id)}
+                onSelect={() => onSelect(direction, d.id)}
+                onToggleFavorite={() => onToggleFavorite(direction, d.id)}
               />
             ))}
           </div>
@@ -270,14 +254,16 @@ function Section({
             <XStack align="center" gap={2.5}>
               <Button
                 aria-label={
-                  kind === 'output' ? 'Toggle output mute' : 'Toggle input mute'
+                  direction === 'output'
+                    ? 'Toggle output mute'
+                    : 'Toggle input mute'
                 }
                 aria-pressed={muted}
                 size="icon"
                 variant="secondary"
-                onClick={() => onToggleMute(kind)}
+                onClick={() => onToggleMute(direction)}
               >
-                {kind === 'output' ? (
+                {direction === 'output' ? (
                   muted ? (
                     <Button.Icon icon={VolumeXIcon} />
                   ) : (
@@ -297,7 +283,7 @@ function Section({
                   step={1}
                   value={vpct(vol.volume)}
                   formatValue={(n) => (muted ? 'Muted' : `${n}%`)}
-                  onValueChange={(value) => onVolume(kind, value)}
+                  onValueChange={(value) => onVolume(direction, value)}
                 />
               </div>
             </XStack>

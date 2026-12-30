@@ -66,6 +66,11 @@ const monitorPresets: Reply<'getMonitorPresets'> = ['Day', 'Night'].map(
   }),
 );
 
+const byDirection =
+  <Value>(values: Record<Commands.AudioDirection, Value>) =>
+  ({ direction }: { direction: Commands.AudioDirection }) =>
+    values[direction];
+
 /** What each command answers unless a test says otherwise. Others give null. */
 export const replies = {
   'plugin:app|version': '2.0.0',
@@ -94,24 +99,19 @@ export const replies = {
   area_selector_origin: [100, 50] satisfies Reply<'areaSelectorOrigin'>,
 
   list_monitors: monitors,
-  refresh_monitors: monitors,
   get_monitor_presets: monitorPresets,
 
-  list_output_devices: [
-    { id: 'a', name: 'Speakers (Realtek)', isDefault: true },
-    { id: 'b', name: 'Headphones', isDefault: false },
-  ] satisfies Reply<'listOutputDevices'>,
-  list_input_devices: [
-    { id: 'c', name: 'Microphone (USB)', isDefault: true },
-  ] satisfies Reply<'listInputDevices'>,
-  get_output_volume: {
-    volume: 0.6,
-    muted: false,
-  } satisfies Reply<'getOutputVolume'>,
-  get_input_volume: {
-    volume: 0.8,
-    muted: true,
-  } satisfies Reply<'getInputVolume'>,
+  list_audio_devices: byDirection<Reply<'listAudioDevices'>>({
+    output: [
+      { id: 'a', name: 'Speakers (Realtek)', isDefault: true },
+      { id: 'b', name: 'Headphones', isDefault: false },
+    ],
+    input: [{ id: 'c', name: 'Microphone (USB)', isDefault: true }],
+  }),
+  get_volume: byDirection<Reply<'getVolume'>>({
+    output: { volume: 0.6, muted: false },
+    input: { volume: 0.8, muted: true },
+  }),
 
   list_lights: {
     lights: [

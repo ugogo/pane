@@ -132,7 +132,8 @@ _Done when:_ B1, B2, B3, B4 and B6 are closed.
    UI as a `CommandError`.
 4. ~~A trait per kind of light and typed ids to replace the string dispatch.~~ Done:
    `LightDriver` and `LightId`.
-5. Services for monitors, lights and audio, on top of the existing queues.
+5. ~~Services for monitors, lights and audio, on top of the existing queues.~~ Done.
+   Sound has no rules of its own, so its commands call `platform/audio.rs`.
 
 _Done when:_ `pane-core` tests run on Linux, and no hardware call runs on the main
 thread.

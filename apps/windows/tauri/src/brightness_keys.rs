@@ -9,7 +9,7 @@
 //! We register for the Consumer Control collection on a dedicated thread that
 //! owns a message-only window (so we receive `WM_INPUT` regardless of focus via
 //! `RIDEV_INPUTSINK`), decode the pressed usage, and step every DDC/CI monitor
-//! through [`crate::commands::brightness::adjust_all`]. The new values are
+//! through the monitors service. The new values are
 //! emitted as a `brightness-changed` event so an open UI slider tracks the key.
 //!
 //! This catches the key whether the keyboard toggle is in Mac or Windows mode,
@@ -29,6 +29,7 @@ mod imp {
     use std::mem::size_of;
 
     use once_cell::sync::OnceCell;
+    use tauri::async_runtime::block_on;
     use tauri::{AppHandle, Emitter};
 
     use windows::core::{w, Result as WResult};
@@ -42,6 +43,9 @@ mod imp {
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
         TranslateMessage, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_INPUT, WNDCLASSW,
     };
+
+    use crate::hardware::MONITORS;
+    use crate::services::monitors::monitors;
 
     /// Consumer (Consumer Control) HID usage page / usage.
     const USAGE_PAGE_CONSUMER: u16 = 0x0C;
@@ -129,6 +133,19 @@ mod imp {
         DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
+    /// Waits for its turn on the monitors queue, which only holds up this
+    /// module's own thread.
+    fn step_brightness(app: &AppHandle, delta: i32) {
+        let stepped = block_on(MONITORS.run(move || Ok(monitors().step_brightness(delta))));
+
+        match stepped {
+            Ok(changed) => {
+                let _ = app.emit("brightness-changed", changed);
+            }
+            Err(e) => eprintln!("[brightness-keys] step failed: {e}"),
+        }
+    }
+
     unsafe fn handle_raw_input(lparam: LPARAM) {
         let hrawinput = HRAWINPUT(lparam.0 as *mut c_void);
         let header_size = size_of::<RAWINPUTHEADER>() as u32;
@@ -186,8 +203,7 @@ mod imp {
 
         if delta != 0 {
             if let Some(app) = APP.get() {
-                let infos = crate::commands::brightness::adjust_all(delta);
-                let _ = app.emit("brightness-changed", infos);
+                step_brightness(app, delta);
             }
         }
     }

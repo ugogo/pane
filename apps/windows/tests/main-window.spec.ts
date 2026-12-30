@@ -7,8 +7,8 @@ test('leaving Display sends the last slider change', async ({ pane }) => {
   await pane.goTo('Sound');
 
   await expect
-    .poll(() => pane.calls('set_monitor_brightness'))
-    .toEqual([{ id: '0', value: 71 }]);
+    .poll(() => pane.calls('set_monitor'))
+    .toEqual([{ id: '0', control: 'brightness', value: 71 }]);
 });
 
 test('leaving Sound sends the last volume change', async ({ pane }) => {
@@ -17,8 +17,8 @@ test('leaving Sound sends the last volume change', async ({ pane }) => {
   await pane.goTo('Display');
 
   await expect
-    .poll(() => pane.calls('set_output_volume'))
-    .toEqual([{ volume: 0.61 }]);
+    .poll(() => pane.calls('set_volume'))
+    .toEqual([{ direction: 'output', volume: 0.61 }]);
 });
 
 test('screen sync settings survive leaving Lights', async ({ pane, page }) => {
@@ -65,12 +65,41 @@ test('the volume slider follows Windows', async ({ pane }) => {
   await expect(pane.slider('Volume')).toHaveValue('60');
 
   await pane.emit('audio-volume-changed', {
-    kind: 'output',
+    direction: 'output',
     volume: 0.25,
     muted: false,
   });
 
   await expect(pane.slider('Volume')).toHaveValue('25');
+});
+
+test('warmth changes the color balance of the monitor', async ({ pane }) => {
+  await pane.open('display');
+  await pane.slider('Warmth').fill('100');
+
+  await expect
+    .poll(() => pane.calls('set_monitor'))
+    .toEqual([
+      { id: '0', control: 'redGain', value: 100 },
+      { id: '0', control: 'greenGain', value: 65 },
+      { id: '0', control: 'blueGain', value: 15 },
+    ]);
+});
+
+test('muting and choosing a device act on the right side', async ({
+  pane,
+  page,
+}) => {
+  await pane.open('sound');
+  await page.getByRole('button', { name: 'Toggle input mute' }).click();
+  await page.getByRole('button', { name: 'Headphones' }).click();
+
+  await expect
+    .poll(() => pane.calls('set_mute'))
+    .toEqual([{ direction: 'input', muted: false }]);
+  await expect
+    .poll(() => pane.calls('set_default_audio_device'))
+    .toEqual([{ deviceId: 'b' }]);
 });
 
 test('a failed capture shows the error', async ({ pane, page }) => {

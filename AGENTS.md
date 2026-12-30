@@ -148,11 +148,13 @@ Every saved setting is a field of `Settings` in `pane-core`, one JSON file each.
 
 - `platform/` talks to devices and Windows. It holds no state and no rules.
 - `services/` joins `platform` and `pane-core`. Commands, hotkeys and power events all call these.
-- `commands/` only passes a call on to a service, through a queue.
+- `commands/` only passes a call on to a service, through a queue. When there is no rule to apply, as for sound, it calls `platform` directly.
 
 Some modules in `commands/` still mix these; split them when you change them.
 
 To support a new kind of light, implement `LightDriver` in `platform/` and add it to `services/lights.rs`. The Lights page, presets, sleep and wake then work without changes.
+
+The drivers are traits in `pane-core` (`LightDriver`, `MonitorDriver`), so its tests use fake devices.
 
 ### Errors
 

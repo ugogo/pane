@@ -60,6 +60,7 @@ class Pane {
       .map((call) => call.args);
   }
 
+  /** What a command answers: a value, or a function of the arguments. */
   reply(command: string, value: unknown) {
     this.#replies[command] = value;
   }
@@ -119,9 +120,9 @@ class Pane {
     }
 
     const error = this.#failures.get(command);
-    const answer = error
-      ? { error }
-      : { value: this.#replies[command] ?? null };
+    const reply = this.#replies[command];
+    const value: unknown = typeof reply === 'function' ? reply(args) : reply;
+    const answer = error ? { error } : { value: value ?? null };
 
     const waiting = this.#held.get(command);
     if (waiting) await new Promise<void>((resume) => waiting.push(resume));
