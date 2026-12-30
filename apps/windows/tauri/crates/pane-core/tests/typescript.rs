@@ -73,8 +73,8 @@ fn generate() -> String {
 #[derive(Default)]
 struct Source {
     lib: String,
-    /// By module, then name.
-    functions: HashMap<(String, String), ItemFn>,
+    /// The functions of `commands/`, by module, then name.
+    commands: HashMap<(String, String), ItemFn>,
     types: HashMap<String, Vec<Item>>,
 }
 
@@ -93,6 +93,8 @@ impl Source {
     }
 
     fn read_folder(&mut self, folder: &Path) {
+        let has_commands = folder.ends_with("commands");
+
         for entry in fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
 
@@ -101,21 +103,31 @@ impl Source {
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let module = path.file_stem().unwrap().to_str().unwrap().to_string();
                 let file = syn::parse_file(&fs::read_to_string(&path).unwrap()).unwrap();
-                self.add(&module, file.items);
+
+                if has_commands {
+                    self.add_commands(&module, &file.items);
+                }
+
+                self.add_types(file.items);
             }
         }
     }
 
-    fn add(&mut self, module: &str, items: Vec<Item>) {
+    fn add_commands(&mut self, module: &str, items: &[Item]) {
+        for item in items {
+            if let Item::Fn(function) = item {
+                let name = function.sig.ident.to_string();
+                self.commands
+                    .insert((module.into(), name), function.clone());
+            }
+        }
+    }
+
+    fn add_types(&mut self, items: Vec<Item>) {
         for item in items {
             match item {
-                Item::Fn(function) => {
-                    let name = function.sig.ident.to_string();
-                    self.functions.insert((module.into(), name), function);
-                }
                 Item::Mod(inner) if inner.ident != "tests" => {
-                    let items = inner.content.map(|(_, items)| items);
-                    self.add(&inner.ident.to_string(), items.unwrap_or_default());
+                    self.add_types(inner.content.map(|(_, items)| items).unwrap_or_default());
                 }
                 Item::Struct(ItemStruct { ref ident, .. })
                 | Item::Enum(ItemEnum { ref ident, .. }) => {
@@ -135,7 +147,7 @@ impl Source {
             .map(|path| {
                 let (module, name) = path.split_once("::").unwrap();
                 let key = (module.to_string(), name.to_string());
-                self.functions.get(&key).expect(path)
+                self.commands.get(&key).expect(path)
             })
             .collect();
 
