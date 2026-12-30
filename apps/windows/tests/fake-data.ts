@@ -19,7 +19,7 @@ const sampleImage = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 
 const capture: Reply<'takeLatestCaptureFull'> = {
-  dataUrl: sampleImage,
+  url: sampleImage,
   width: 1280,
   height: 720,
 };

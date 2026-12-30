@@ -28,12 +28,13 @@ export type AudioDirection = 'input' | 'output';
 /** The capture actions that can be bound to a global shortcut. */
 export type CaptureAction = 'fullscreen' | 'area';
 
-export interface CaptureEditResult {
+/** The size is that of the image: the capture is the crop. */
+export interface CaptureEdit {
   sessionId: number;
-  dataUrl: string;
+  url: string;
   width: number;
   height: number;
-  crop: EditRect;
+  crop: CropArea;
 }
 
 export interface CaptureHotkeys {
@@ -41,14 +42,15 @@ export interface CaptureHotkeys {
   area: string;
 }
 
-export interface CaptureResult {
-  /** Fast preview data URL, ready to drop into an <img src>. */
-  dataUrl: string;
+/** The size is that of the capture: the image can be smaller. */
+export interface CaptureImage {
+  url: string;
   width: number;
   height: number;
 }
 
-export interface EditRect {
+/** In pixels of the capture. */
+export interface CropArea {
   x: number;
   y: number;
   width: number;
@@ -211,25 +213,20 @@ export function sleepComputer() {
   return invoke<void>('sleep_computer');
 }
 
-/** Fetched by the preview window after it opens. */
 export function takeLatestCapture() {
-  return invoke<CaptureResult | null>('take_latest_capture');
+  return invoke<CaptureImage | null>('take_latest_capture');
 }
 
-/**
- * Full-resolution capture as a PNG data URL, for the enlarged preview. The card
- * uses the cheap downscaled preview; the enlarged view fetches this on demand so
- * it stays crisp when scaled up.
- */
 export function takeLatestCaptureFull() {
-  return invoke<CaptureResult>('take_latest_capture_full');
+  return invoke<CaptureImage>('take_latest_capture_full');
 }
 
 export function takeLatestCaptureEdit() {
-  return invoke<CaptureEditResult>('take_latest_capture_edit');
+  return invoke<CaptureEdit>('take_latest_capture_edit');
 }
 
-export function commitLatestCaptureEdit(sessionId: number, crop: EditRect) {
+/** Only crops, so the user can still change the crop later. */
+export function commitLatestCaptureEdit(sessionId: number, crop: CropArea) {
   return invoke<void>('commit_latest_capture_edit', { sessionId, crop });
 }
 
@@ -241,12 +238,9 @@ export function saveLatestCaptureToDesktop() {
   return invoke<string>('save_latest_capture_to_desktop');
 }
 
-/**
- * Replace the latest capture with an edited image from the image editor and
- * ask the floating preview to refresh against the new capture state.
- */
-export function replaceLatestCaptureWithEdit(dataUrl: string) {
-  return invoke<void>('replace_latest_capture_with_edit', { dataUrl });
+/** Replaces the latest capture with this PNG, from the editor. */
+export function replaceLatestCaptureWithEdit(bytes: Uint8Array) {
+  return invoke<void>('replace_latest_capture_with_edit', bytes);
 }
 
 export function listLights() {

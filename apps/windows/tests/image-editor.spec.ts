@@ -1,4 +1,58 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from './pane';
+
+const tauriConfig = JSON.parse(
+  readFileSync(new URL('../tauri/tauri.conf.json', import.meta.url), 'utf8'),
+) as { app: { security: { csp: string } } };
+
+test('a capture can be edited when Rust serves its image', async ({
+  pane,
+  page,
+}) => {
+  const url = 'http://capture.localhost/7/editor';
+  let requests = 0;
+
+  await page.route(url, (route) => {
+    requests += 1;
+
+    return route.fulfill({
+      path: new URL('screenshots/accent.png', import.meta.url).pathname,
+      headers: {
+        'access-control-allow-origin': '*',
+        'cache-control': 'no-store',
+      },
+    });
+  });
+
+  // The app's own policy, which the test server does not send.
+  await page.route('**/image-editor', async (route) => {
+    const response = await route.fetch();
+    const csp = tauriConfig.app.security.csp;
+
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'content-security-policy': csp },
+    });
+  });
+
+  pane.reply('take_latest_capture_edit', {
+    sessionId: 1,
+    url,
+    width: 900,
+    height: 1100,
+    crop: { x: 0, y: 0, width: 900, height: 1100 },
+  });
+
+  await pane.open('image-editor');
+  await pane.slider('Padding').press('ArrowRight');
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect
+    .poll(() => pane.calls('replace_latest_capture_with_edit'))
+    .toHaveLength(1);
+
+  expect(requests).toBe(1);
+});
 
 test('saving a crop sends only its position', async ({ pane, page }) => {
   await pane.open('image-editor');
@@ -23,7 +77,8 @@ test('saving with padding sends a new image and closes', async ({
 
   await expect
     .poll(() => pane.calls('replace_latest_capture_with_edit'))
-    .toEqual([{ dataUrl: expect.stringMatching(/^data:image\/png;base64,/) }]);
+    // How every PNG starts, in base64.
+    .toEqual([{ bytes: expect.stringMatching(/^iVBORw0KGgo/) }]);
 
   expect(pane.calls('hide_image_editor')).toHaveLength(1);
 });

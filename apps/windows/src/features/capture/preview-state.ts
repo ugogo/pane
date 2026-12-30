@@ -1,4 +1,4 @@
-import type { CaptureResult } from '@/lib/commands';
+import type { CaptureImage } from '@/lib/commands';
 
 /**
  * hidden → painting → sliding-in → shown, and closing → hidden. Another capture
@@ -14,7 +14,7 @@ type Phase =
   | 'closing';
 
 /** `id` is new each time a capture shows. */
-export type PreviewCapture = CaptureResult & { id: number };
+export type PreviewCapture = CaptureImage & { id: number };
 
 export interface PreviewState {
   phase: Phase;
@@ -48,7 +48,7 @@ export function previewReducer(
     case 'show': {
       const isOpen = phase !== 'hidden' && phase !== 'closing';
 
-      if (isOpen && action.capture.dataUrl === (next ?? capture)?.dataUrl) {
+      if (isOpen && action.capture.url === (next ?? capture)?.url) {
         return { ...state, error: null };
       }
 

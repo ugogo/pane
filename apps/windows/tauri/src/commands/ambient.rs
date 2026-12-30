@@ -24,10 +24,10 @@ use std::time::{Duration, Instant};
 use pane_core::screen_sync::{finalize_color, zone_colors, AmbientSettings, Frame};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::capture;
 use crate::hardware::LIGHTS;
 use crate::platform::desktop_duplication::DesktopDuplicator;
 use crate::platform::dx_light::{self, DxLight};
+use crate::platform::screen;
 use crate::services::lights::lights;
 use crate::settings::settings;
 
@@ -99,7 +99,7 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<AmbientSettings>>) {
         Ok(d) => CaptureSource::Dupl(d),
         Err(e) => {
             eprintln!("[ambient] desktop duplication unavailable ({e}); falling back to xcap");
-            match capture::primary_monitor() {
+            match screen::primary_monitor() {
                 Ok(m) => CaptureSource::Xcap(m),
                 Err(e2) => {
                     eprintln!("[ambient] no monitor to sync: {e2}");
@@ -184,7 +184,7 @@ fn run_loop(running: Arc<AtomicBool>, settings: Arc<Mutex<AmbientSettings>>) {
             // one whether we're on duplication or the xcap fallback.
             let rebuilt = match source {
                 CaptureSource::Dupl(_) => DesktopDuplicator::new().map(CaptureSource::Dupl),
-                CaptureSource::Xcap(_) => capture::primary_monitor().map(CaptureSource::Xcap),
+                CaptureSource::Xcap(_) => screen::primary_monitor().map(CaptureSource::Xcap),
             };
             match rebuilt {
                 Ok(s) => {

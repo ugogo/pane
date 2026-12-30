@@ -4,8 +4,16 @@ import { Button } from '@pickle-ui/react/button';
 import { cn } from '@/lib/cn';
 import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
+import { loadImage } from '@/lib/load-image';
 import { overlayControl } from '@/lib/overlay-control';
 import { useTauriEvent } from '@/lib/use-tauri-event';
+
+async function loadCapture() {
+  const { url } = await takeLatestCaptureFull();
+  await loadImage(url);
+
+  return url;
+}
 
 /** The latest capture in a large window, over the small preview. */
 export function CaptureZoomPage() {
@@ -17,9 +25,9 @@ export function CaptureZoomPage() {
     latestRequest.current += 1;
     const request = latestRequest.current;
 
-    takeLatestCaptureFull().then(
-      ({ dataUrl }) => {
-        if (request === latestRequest.current) setSrc(dataUrl);
+    loadCapture().then(
+      (url) => {
+        if (request === latestRequest.current) setSrc(url);
       },
       (e: unknown) => {
         if (request === latestRequest.current) setError(formatAppError(e));
@@ -63,6 +71,7 @@ export function CaptureZoomPage() {
           alt="Enlarged capture preview"
           className="pointer-events-none size-full object-contain outline -outline-offset-1 outline-white/10"
           data-tauri-drag-region
+          crossOrigin="anonymous"
           draggable={false}
           src={src}
         />

@@ -30,6 +30,9 @@ const MORE_TYPES: [&str; 2] = ["ErrorCode", "VolumeChange"];
 /// Arguments that Tauri fills in itself.
 const FROM_TAURI: [&str; 3] = ["AppHandle", "State", "WebviewWindow"];
 
+/// The argument of a command that receives plain bytes, which has no other one.
+const BYTES: &str = "Request";
+
 const LINE_WIDTH: usize = 80;
 
 #[test]
@@ -305,6 +308,7 @@ fn function(types: &mut Types, command: &ItemFn) -> String {
     let command_name = command.sig.ident.to_string();
     let mut names = Vec::new();
     let mut parameters = Vec::new();
+    let mut has_bytes = false;
 
     for input in &command.sig.inputs {
         let FnArg::Typed(input) = input else {
@@ -316,6 +320,12 @@ fn function(types: &mut Types, command: &ItemFn) -> String {
         };
 
         if from_tauri(&input.ty) {
+            continue;
+        }
+
+        if is_named(&input.ty, BYTES) {
+            has_bytes = true;
+            parameters.push("bytes: Uint8Array".into());
             continue;
         }
 
@@ -339,7 +349,13 @@ fn function(types: &mut Types, command: &ItemFn) -> String {
 
     let start = format!("  return invoke<{returned}>('{command_name}'");
 
+    assert!(
+        !has_bytes || names.is_empty(),
+        "{command_name}: bytes are the only argument"
+    );
+
     let mut call = match names.len() {
+        0 if has_bytes => format!("{start}, bytes);"),
         0 => format!("{start});"),
         _ => format!("{start}, {{ {} }});", names.join(", ")),
     };
@@ -352,12 +368,11 @@ fn function(types: &mut Types, command: &ItemFn) -> String {
 }
 
 fn from_tauri(ty: &Type) -> bool {
-    let Type::Path(path) = ty else {
-        return false;
-    };
+    FROM_TAURI.iter().any(|name| is_named(ty, name))
+}
 
-    let name = &path.path.segments.last().unwrap().ident;
-    FROM_TAURI.iter().any(|known| name == known)
+fn is_named(ty: &Type, name: &str) -> bool {
+    matches!(ty, Type::Path(path) if path.path.segments.last().unwrap().ident == name)
 }
 
 /// The first paragraph of a doc comment: the rest is for Rust readers.

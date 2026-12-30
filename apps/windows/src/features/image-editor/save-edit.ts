@@ -20,6 +20,6 @@ export async function saveEdit(
     return;
   }
 
-  const dataUrl = renderEdit(image, edit, padding, background);
-  await Promise.all([replaceLatestCaptureWithEdit(dataUrl), hideImageEditor()]);
+  const png = await renderEdit(image, edit, padding, background);
+  await Promise.all([replaceLatestCaptureWithEdit(png), hideImageEditor()]);
 }

@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use pane_core::{Error, Result};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
-use crate::commands::capture::{self, LatestCapture};
+use crate::accent_popup;
 use crate::hardware::CAPTURE;
+use crate::platform::capture_sound;
 use crate::popups::{self, Popup};
-use crate::{accent_popup, commands::capture_sound};
+use crate::services::captures::{self, captures};
 
 /// Loads the popups in the background, so that the first use of each is fast.
 #[tauri::command]
@@ -24,7 +25,7 @@ pub async fn prepare_popups(app: AppHandle) -> Result<()> {
 /// Takes the picture and shows it, for the button and for the shortcut.
 #[tauri::command]
 pub async fn capture_fullscreen(app: AppHandle) -> Result<()> {
-    take_and_show(app, capture::perform_fullscreen_capture).await
+    take_and_show(app, captures::take_screen).await
 }
 
 /// Takes the picture of the selected area, in physical pixels of the main screen.
@@ -41,26 +42,15 @@ pub async fn commit_region_capture(
     // Windows still draws the selection for a few frames.
     tokio::time::sleep(Duration::from_millis(120)).await;
 
-    take_and_show(app, move |app| {
-        capture::perform_region_capture(app, x, y, width, height)
-    })
-    .await
+    take_and_show(app, move || captures::take_area(x, y, width, height)).await
 }
 
 async fn take_and_show(
     app: AppHandle,
-    take: impl FnOnce(&AppHandle) -> Result<()> + Send + 'static,
+    take: impl FnOnce() -> Result<()> + Send + 'static,
 ) -> Result<()> {
-    let capture_app = app.clone();
-
-    CAPTURE
-        .run(move || {
-            take(&capture_app)?;
-            capture_sound::play_capture_sound(&capture_app);
-            Ok(())
-        })
-        .await?;
-
+    CAPTURE.run(take).await?;
+    capture_sound::play_capture_sound(&app);
     show_preview(&app)
 }
 
@@ -145,7 +135,7 @@ pub async fn toggle_capture_zoom(app: AppHandle) -> Result<bool> {
     }
 
     let (_, screen) = popups::main_screen(&app)?;
-    let size = app.state::<LatestCapture>().size();
+    let size = captures().latest().ok().map(|capture| capture.size());
     let window = popups::open(&app, Popup::CaptureZoom, screen.capture_zoom(size), &[])?;
 
     popups::refresh(&app, Popup::CaptureZoom)?;

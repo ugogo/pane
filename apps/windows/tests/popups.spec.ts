@@ -4,7 +4,7 @@ import { expect, test } from './pane';
 /** A capture that differs from the one in the preview. */
 async function otherCapture(page: Page) {
   const src = await page.getByRole('img').getAttribute('src');
-  return { dataUrl: `${src}#2`, width: 640, height: 480 };
+  return { url: `${src}#2`, width: 640, height: 480 };
 }
 
 test('the preview copies, saves, edits, enlarges and closes', async ({

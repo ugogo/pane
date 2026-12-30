@@ -15,7 +15,7 @@ export class CommandError extends Error {
 /** Call a Rust command. Its errors arrive as a {@link CommandError}. */
 export async function invoke<T>(
   command: string,
-  args?: Record<string, unknown>,
+  args?: Record<string, unknown> | Uint8Array,
 ): Promise<T> {
   try {
     return await tauriInvoke<T>(command, args);

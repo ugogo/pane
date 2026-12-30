@@ -2709,7 +2709,6 @@ name = "pane"
 version = "2.0.0-beta.1"
 dependencies = [
  "arboard",
- "base64 0.23.1",
  "ddc",
  "ddc-winapi",
  "hidapi",
@@ -2739,6 +2738,7 @@ dependencies = [
 name = "pane-core"
 version = "0.0.0"
 dependencies = [
+ "image",
  "serde",
  "serde_json",
  "syn 2.0.119",
