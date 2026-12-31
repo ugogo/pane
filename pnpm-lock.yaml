@@ -243,8 +243,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@pickle-ui/react':
-        specifier: 1.0.0-beta.27
-        version: 1.0.0-beta.27(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        specifier: 1.0.0-beta.29
+        version: 1.0.0-beta.29(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@tanstack/react-query':
         specifier: ^5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
@@ -974,13 +974,13 @@ packages:
     resolution: {integrity: sha512-oeQJs1aa8Ghke8JIK9yuq/+KjMiaYeDZ38jx7MhkXncXlUKjqQ3wEm2X3qCKyjo+ZZofZj+WsEEiqkTtRuE2xQ==}
     engines: {node: ^20.9.0 || >=22.0.0, npm: '>=10.8.2'}
 
-  '@pickle-ui/core@1.0.0-beta.12':
-    resolution: {integrity: sha512-PzbiGHs58ain7Z3YiszFCfF1eOJhdAhqQR/WYUrn+7nQOejglsgZVyofVJ3s248EoCuLRRrm8f/vj0736h3RIw==}
+  '@pickle-ui/core@1.0.0-beta.14':
+    resolution: {integrity: sha512-6fstfkmjeRzmQrv/7npvTk/5++ZTjFz0KlqHZY+1FkNMmJjfAjjko3MSCT4bdXMeZfW5zD6VjtAGV6Vul1MBZw==}
     peerDependencies:
       tailwindcss: ^4.0.0
 
-  '@pickle-ui/react@1.0.0-beta.27':
-    resolution: {integrity: sha512-vg6EHI8TEmJcyWIq93bfYFGYlxjkI+jH2tLBdO5tQleXm6/QYmS93Ql2IfJ6wtZVx42nO4k1f8x4QlnwFbtx5w==}
+  '@pickle-ui/react@1.0.0-beta.29':
+    resolution: {integrity: sha512-vkkqR9To/6kozKuTTlGlL6tn69F+nx6PmU7AgFjKqCMYymcJqz2OM9XagHajuVkHHhjBf1a0Cr0qrfkR+9/pTw==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -3199,17 +3199,17 @@ snapshots:
 
   '@phun-ky/typeof@2.0.3': {}
 
-  '@pickle-ui/core@1.0.0-beta.12(tailwindcss@4.3.5)':
+  '@pickle-ui/core@1.0.0-beta.14(tailwindcss@4.3.5)':
     dependencies:
       culori: 4.0.2
       tailwind-merge: 3.7.3
       tailwind-variants: 4.2.2
       tailwindcss: 4.3.5
 
-  '@pickle-ui/react@1.0.0-beta.27(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+  '@pickle-ui/react@1.0.0-beta.29(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
       '@base-ui/react': 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@pickle-ui/core': 1.0.0-beta.12(tailwindcss@4.3.5)
+      '@pickle-ui/core': 1.0.0-beta.14(tailwindcss@4.3.5)
       '@tabler/icons-react': 3.63.0(react@19.3.1)
       clsx: 2.1.1
       culori: 4.0.2

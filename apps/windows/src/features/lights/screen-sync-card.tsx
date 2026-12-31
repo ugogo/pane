@@ -51,9 +51,7 @@ export function ScreenSyncCard() {
             <MonitorIcon size={16} aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <Text weight="bold" truncate>
-              Screen sync
-            </Text>
+            <Card.Title truncate>Screen sync</Card.Title>
             <Text tone="muted" truncate>
               DX Light strip follows your screen's color
             </Text>

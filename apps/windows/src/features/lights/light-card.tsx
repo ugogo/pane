@@ -112,9 +112,9 @@ export function LightCard({
             <LightIcon light={light} />
           </div>
           <div className="min-w-0 flex-1">
-            <Text title={name} weight="bold" truncate>
+            <Card.Title title={name} truncate>
               {name}
-            </Text>
+            </Card.Title>
             <Text tone="muted" truncate>
               {light.description}
             </Text>

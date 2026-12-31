@@ -1,6 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@pickle-ui/react/button';
-import { pressed } from '@/lib/pressed';
 import { heldModifiers, keyLabels, keyName } from './shortcut';
 
 /** Records the next shortcut pressed. Escape cancels, Backspace clears. */
@@ -57,7 +56,8 @@ export function ShortcutInput({
     <Button
       variant="outline"
       aria-label={label}
-      {...pressed(held !== null)}
+      aria-pressed={held !== null}
+      data-pressed={held ? '' : undefined}
       className="w-full justify-start"
       title={shown}
       onFocus={() => setHeld([])}

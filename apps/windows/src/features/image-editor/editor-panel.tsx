@@ -8,6 +8,7 @@ import {
 import { Button } from '@pickle-ui/react/button';
 import { ScrollArea } from '@pickle-ui/react/scroll-area';
 import { Separator } from '@pickle-ui/react/separator';
+import { Toggle } from '@pickle-ui/react/toggle';
 import { Hint } from '@/components/hint';
 import type { Dispatch, EditorState } from './editor-state';
 import { fills } from './geometry';
@@ -45,22 +46,29 @@ export function EditorPanel({
         classNames={{ content: 'flex flex-col gap-3.5 p-4' }}
       >
         <SectionTitle>Tools</SectionTitle>
-        <div className="-mt-1 grid grid-cols-6 gap-1.5">
+        <Toggle.Group
+          aria-label="Tools"
+          className="-mt-1 grid w-full grid-cols-6 gap-1.5"
+          required
+          size="icon-sm"
+          value={[tool]}
+          variant="secondary"
+          onValueChange={([tool]) => {
+            if (tool) dispatch({ type: 'set-tool', tool });
+          }}
+        >
           {tools.map(({ id, label, icon, hint }) => (
             <Hint key={id} text={`${label} (${hint})`}>
-              <Button
+              <Toggle
                 aria-label={label}
-                aria-pressed={tool === id}
                 className="aspect-square w-full"
-                size="icon-sm"
-                variant={tool === id ? 'default' : 'secondary'}
-                onClick={() => dispatch({ type: 'set-tool', tool: id })}
+                value={id}
               >
-                <Button.Icon icon={icon} />
-              </Button>
+                <Toggle.Icon icon={icon} />
+              </Toggle>
             </Hint>
           ))}
-        </div>
+        </Toggle.Group>
 
         <div className="mb-1.5 flex gap-1.5">
           <Hint text="Undo (Ctrl+Z)">
@@ -99,6 +107,7 @@ export function EditorPanel({
       <div className="flex flex-col gap-2 border-t border-border p-4">
         <Button
           disabled={isUnchanged}
+          size="sm"
           variant="ghost"
           onClick={() => dispatch({ type: 'reset' })}
         >
@@ -110,6 +119,7 @@ export function EditorPanel({
             <Button
               className="flex-1"
               disabled={!capture || save === 'busy'}
+              size="sm"
               variant="secondary"
               onClick={onCopy}
             >
@@ -121,6 +131,7 @@ export function EditorPanel({
             <Button
               className="flex-1"
               disabled={!capture || save === 'busy'}
+              size="sm"
               onClick={onSave}
             >
               <Button.Icon icon={CheckIcon} />

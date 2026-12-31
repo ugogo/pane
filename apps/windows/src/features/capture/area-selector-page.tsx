@@ -7,7 +7,6 @@ import {
   hideAreaSelector,
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
-import { overlayControl } from '@/lib/overlay-control';
 import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
@@ -126,7 +125,6 @@ export function AreaSelectorPage() {
               'absolute left-0 tabular-nums',
               // Above the area, unless that is off the screen.
               area.top < 28 ? 'top-1.5' : '-top-6',
-              overlayControl,
             )}
             variant="outline"
           >
@@ -141,7 +139,6 @@ export function AreaSelectorPage() {
         className={cn(
           'pointer-events-none absolute left-1/2 -translate-x-1/2',
           area && area.top < 52 ? 'bottom-3' : 'top-3',
-          overlayControl,
         )}
         variant="outline"
       >

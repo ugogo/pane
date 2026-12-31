@@ -21,7 +21,6 @@ import {
 } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
-import { overlayControl } from '@/lib/overlay-control';
 import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 import { ActionButton, CornerButton, onHover } from './preview-buttons';
@@ -217,7 +216,6 @@ export function PreviewPage() {
             <Badge
               className={cn(
                 'pointer-events-none absolute bottom-1.5 left-1.5 font-mono',
-                overlayControl,
                 onHover,
                 error && 'hidden',
               )}

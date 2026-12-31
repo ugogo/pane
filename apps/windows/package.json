@@ -15,7 +15,7 @@
   "dependencies": {
     "@fontsource/geist": "^6.0.1",
     "@fontsource/jetbrains-mono": "^6.0.1",
-    "@pickle-ui/react": "1.0.0-beta.27",
+    "@pickle-ui/react": "1.0.0-beta.29",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.172.1",
     "@tauri-apps/api": "^2.13.0",

@@ -245,7 +245,7 @@ test('a hint shows for the keyboard, and Escape still closes the editor', async 
 }) => {
   await pane.open('image-editor');
   await page.getByRole('button', { name: 'Crop', exact: true }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByText('Hand (pan) (Space)')).toBeVisible();
 
   await page.keyboard.press('Escape');

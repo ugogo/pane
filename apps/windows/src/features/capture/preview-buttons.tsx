@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { CheckIcon, type LucideIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
 import { cn } from '@/lib/cn';
-import { overlayControl } from '@/lib/overlay-control';
 import { isCtrl, useKeyDown } from '@/lib/use-key-down';
 
 /** For what shows only while the preview is hovered or has the focus. A touch screen
@@ -26,12 +25,7 @@ export function CornerButton({
   return (
     <Button
       aria-label={label}
-      className={cn(
-        'absolute top-1.5 z-[2]',
-        overlayControl,
-        onHover,
-        className,
-      )}
+      className={cn('absolute top-1.5 z-[2]', onHover, className)}
       size="icon-sm"
       title={hint}
       variant="outline"
@@ -97,7 +91,6 @@ export function ActionButton({
 
   return (
     <Button
-      className={overlayControl}
       data-busy={status === 'busy' ? '' : undefined}
       data-done={isDone ? '' : undefined}
       disabled={status === 'busy'}

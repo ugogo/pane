@@ -1,11 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
-import { cn } from '@/lib/cn';
 import { hideCaptureZoom, takeLatestCaptureFull } from '@/lib/commands';
 import { formatAppError } from '@/lib/format-app-error';
 import { loadImage } from '@/lib/load-image';
-import { overlayControl } from '@/lib/overlay-control';
 import { useKeyDown } from '@/lib/use-key-down';
 import { useTauriEvent } from '@/lib/use-tauri-event';
 
@@ -74,7 +72,7 @@ export function CaptureZoomPage() {
 
       <Button
         aria-label="Close preview"
-        className={cn('absolute top-2 right-2', overlayControl)}
+        className="absolute top-2 right-2"
         size="icon"
         title="Close (Esc)"
         variant="outline"
