@@ -23,9 +23,7 @@ export function SettingCard({
           <XStack align="center" gap={4} justify="between" wrap="wrap">
             <div className="min-w-60 flex-1">
               <YStack gap={1}>
-                <Card.Title render={(props) => <h2 {...props} />}>
-                  {title}
-                </Card.Title>
+                <Card.Title>{title}</Card.Title>
                 <Text as="div" tone="muted">
                   {description}
                 </Text>

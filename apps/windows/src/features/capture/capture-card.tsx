@@ -25,7 +25,7 @@ export function CaptureCard({
     <Card>
       <Card.Content>
         <YStack gap={2}>
-          <Card.Title render={(props) => <h2 {...props} />}>{title}</Card.Title>
+          <Card.Title>{title}</Card.Title>
           <div className="grid">
             <Button disabled={busy} onClick={onCapture}>
               {action}

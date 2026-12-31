@@ -50,7 +50,7 @@ export function SoundCard({
   return (
     <Card>
       <Card.Content>
-        <Card.Title render={(props) => <h2 {...props} />}>{label}</Card.Title>
+        <Card.Title>{label}</Card.Title>
 
         {devices.length === 0 ? (
           <div className="mt-3">

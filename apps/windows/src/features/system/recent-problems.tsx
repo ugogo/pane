@@ -14,9 +14,7 @@ export function RecentProblems({
   return (
     <Card>
       <Card.Content>
-        <Card.Title render={(props) => <h2 {...props} />}>
-          Recent problems
-        </Card.Title>
+        <Card.Title>Recent problems</Card.Title>
 
         {problems && problems.length > 0 ? (
           <ul className="mt-3 divide-y divide-border rounded-lg border border-border">

@@ -136,7 +136,7 @@ Shared Windows composites: `Hint`, `LabeledSlider`, `PageStatus`, `PageSection`,
 
 Button variants: `default` for the one main action of a card, `outline` for the others (Refresh, Change), `ghost` for list rows and quiet actions (a device, Save preset), `secondary` for preset names. A button that stays pressed is a Pickle `Toggle`, and the tools of the editor are a `Toggle.Group`. Only the color swatches are buttons, which show the choice with a ring.
 
-The title of a card is a `Card.Title`. It renders an `h3`: outside a `PageSection`, make it an `h2` with `render={(props) => <h2 {...props} />}`.
+The title of a card is a `Card.Title`, as it is.
 
 ### Folders
 
