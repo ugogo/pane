@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { ScanIcon } from 'lucide-react';
 import { Button } from '@pickle-ui/react/button';
 import { Hint } from '@/components/hint';
-import { overlayControl } from '@/lib/overlay-control';
 import { drawCapture, SHADOW } from './canvas';
 import type { Capture, Dispatch, EditorState } from './editor-state';
 import { gradientCss } from './gradients';
@@ -115,7 +114,7 @@ export function EditorStage({
         <Hint text="Fit to window">
           <Button
             aria-label="Fit to window"
-            className={`absolute top-3 right-3 z-10 ${overlayControl}`}
+            className="absolute top-3 right-3 z-10"
             size="sm"
             variant="outline"
             onClick={zoom.reset}

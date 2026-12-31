@@ -163,6 +163,7 @@ function CropField({
       </Text>
       <InputGroup>
         <InputGroup.Input
+          size="sm"
           type="number"
           min={side === 'x' || side === 'y' ? 0 : 1}
           value={text ?? edit.crop[side]}

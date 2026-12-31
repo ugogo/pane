@@ -9,9 +9,6 @@
 /* The colors of Pickle and Tailwind come first. These are for what lies on top of
  * a capture or the desktop, which can have any color. */
 @theme static {
-  /* Pickle's outline fill is translucent, and unreadable on a light capture. */
-  --color-overlay-control: rgb(31 31 31);
-  --color-overlay-control-hover: rgb(48 48 48);
   --color-preview-overlay: rgb(24 23 19 / 0.72);
   --color-selection-dim: rgb(24 23 19 / 0.58);
   --color-selection-outline: rgb(255 254 250 / 0.55);

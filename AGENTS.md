@@ -121,7 +121,7 @@ against it, with a fake Rust backend. Run
 
 ### UI surfaces
 
-Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `apps/windows/src/styles/app.css` adds a few for what lies on top of a capture or the desktop:
+Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `apps/windows/src/styles/app.css` adds a few for what lies on top of a capture or the desktop. Pickle's `outline` fill is opaque, so its buttons and badges can lie there as they are:
 
 | Surface                               | Implementation                                                                                                        |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -129,13 +129,14 @@ Use the colors of Pickle, with an opacity where needed (`bg-foreground/10`). `ap
 | Cards                                 | Pickle `Card` / `Card.Content`                                                                                        |
 | Inset panels, device lists            | `bg-muted` + `border-border`                                                                                          |
 | Section separators on muted           | Pickle `Separator` with `bg-foreground/14`                                                                            |
-| Controls over a capture or desktop    | `overlayControl` from `apps/windows/src/lib/overlay-control.ts` — Pickle's outline fill is translucent                |
 | Popup overlays (transparent webviews) | `bg-preview-overlay`, `bg-selection-dim`, `shadow-popup`. `bg-muted` is translucent, so use `bg-popover` or `bg-card` |
 
 Shared Windows composites: `Hint`, `LabeledSlider`, `PageStatus`, `PageSection`, `SettingCard` in
 `apps/windows/src/components/`.
 
-Button variants: `default` for the one main action of a card, `outline` for the others (Refresh, Change), `ghost` for list rows and quiet actions (a device, Save preset), `secondary` for what stays pressed (`pressed()` from `src/lib/pressed.ts`) and preset names.
+Button variants: `default` for the one main action of a card, `outline` for the others (Refresh, Change), `ghost` for list rows and quiet actions (a device, Save preset), `secondary` for preset names. A button that stays pressed is a Pickle `Toggle`, and the tools of the editor are a `Toggle.Group`. Only the color swatches are buttons, which show the choice with a ring.
+
+The title of a card is a `Card.Title`, as it is.
 
 ### Folders
 

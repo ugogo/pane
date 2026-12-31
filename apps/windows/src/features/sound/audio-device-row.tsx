@@ -1,6 +1,7 @@
 import { CheckIcon, StarIcon } from 'lucide-react';
 import { Badge } from '@pickle-ui/react/badge';
 import { Button } from '@pickle-ui/react/button';
+import { Toggle } from '@pickle-ui/react/toggle';
 import { Hint } from '@/components/hint';
 import { cn } from '@/lib/cn';
 import type { AudioDevice } from '@/lib/commands';
@@ -51,19 +52,19 @@ export function AudioDeviceRow({
         ) : null}
       </Button>
       <Hint text={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
-        <Button
+        <Toggle
           aria-label={`Favorite ${device.name}`}
-          aria-pressed={isFavorite}
-          size="icon"
           disabled={busy}
+          pressed={isFavorite}
+          size="icon"
           variant="ghost"
-          onClick={onToggleFavorite}
+          onPressedChange={onToggleFavorite}
         >
-          <Button.Icon
+          <Toggle.Icon
             icon={StarIcon}
             fill={isFavorite ? 'currentColor' : 'none'}
           />
-        </Button>
+        </Toggle>
       </Hint>
     </div>
   );

@@ -11,7 +11,7 @@ export function PageSection({
 }) {
   return (
     <YStack gap={3}>
-      <Text as="h2" weight="bold">
+      <Text as="h2" variant="h4">
         {title}
       </Text>
       {children}

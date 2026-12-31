@@ -14,9 +14,7 @@ export function RecentProblems({
   return (
     <Card>
       <Card.Content>
-        <Text as="h2" weight="bold">
-          Recent problems
-        </Text>
+        <Card.Title>Recent problems</Card.Title>
 
         {problems && problems.length > 0 ? (
           <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
